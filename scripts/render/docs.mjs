@@ -37,7 +37,7 @@ export const DOC_THEME_OVERRIDE = `
   --line:var(--border);
   --line2:var(--border-strong);
   --ink:var(--text-strong);
-  --faint:color-mix(in srgb, var(--muted) 70%, transparent);
+  --faint:var(--muted);
   --gold:var(--accent);
   --gold-dim:var(--accent-line);
   --call:var(--pos);
@@ -333,7 +333,7 @@ export const DOC_PAGES = {
     body: `<div class="wrap">
 
   <header>
-    <a class="backlink reveal" href="/">← Back to stonks</a>
+    <a class="backlink reveal" href="/">← Back to Mingstreet</a>
     <div class="kicker reveal">Options Trading · Reference Card</div>
     <h1 class="reveal">The Buyer's<br><em>Field Manual</em></h1>
     <p class="sub reveal">Everything that matters for buying calls and puts — the concepts, the levers you actually control, and the habits that keep you in the game. Built to scan, not to read cover to cover.</p>
@@ -426,7 +426,7 @@ export const DOC_PAGES = {
   <!-- 03 GREEKS -->
   <section id="manual-greeks">
     <div class="shead"><span class="snum">03</span><h2>The Greeks</h2><p>what moves your option's price</p></div>
-    <div class="tablewrap">
+    <div class="tablewrap" tabindex="0" role="region" aria-label="Greeks table">
       <table>
         <thead><tr><th>Greek</th><th>Measures</th><th>What it means for a buyer</th><th>Hook</th></tr></thead>
         <tbody>
@@ -735,7 +735,7 @@ export const DOC_PAGES = {
     body: `<div class="wrap">
 
   <header>
-    <a class="backlink reveal" href="/">← Back to stonks</a>
+    <a class="backlink reveal" href="/">← Back to Mingstreet</a>
     <div class="kicker reveal">Technical Analysis · Reference Card</div>
     <h1 class="reveal">Chart <em>Patterns</em></h1>
     <p class="sub reveal">The eight classic chart formations — drawn the way they actually look, with the tell, the trigger, and the trap for each. Built to eyeball, not to memorize.</p>
@@ -974,7 +974,7 @@ export const DOC_PAGES = {
   <section id="pattern-usage">
     <div class="shead"><span class="snum">i</span><h2>How to use this page</h2><p>reference only</p></div>
     <div class="note">
-      <p>This page is a <b>reference only</b>. stonks no longer reads chart patterns automatically: the AI pattern read was retired in October 2026 after its confirmed calls proved right only about half the time. Patterns do not affect grades, Top Picks, entry timing or Strategies. Use this guide when you read a chart yourself, and pair any shape you spot with its named confirmation and invalidation levels.</p>
+      <p>This page is a <b>reference only</b>. Mingstreet no longer reads chart patterns automatically: the AI pattern read was retired in October 2026 after its confirmed calls proved right only about half the time. Patterns do not affect grades, Top Picks, entry timing or Strategies. Use this guide when you read a chart yourself, and pair any shape you spot with its named confirmation and invalidation levels.</p>
       <p><a href="/?tab=stock">Open a stock's price chart →</a><span data-owner-link>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="/?tab=strategies">Model the payoff only after timing clears →</a></span></p>
     </div>
   </section>
@@ -1410,12 +1410,12 @@ export const DOC_PAGES = {
 
   <header>
     <div class="kicker">ming street &middot; legal</div>
-    <h1>stonks Terms of Use <em>&amp; Conditions</em></h1>
+    <h1>Mingstreet Terms of Use <em>&amp; Conditions</em></h1>
     <div class="dates">
       <span>Effective Date: <b>June 14, 2026</b></span>
       <span>Last Updated: <b>August 2, 2026</b></span>
     </div>
-    <p class="intro">These Terms of Use and Conditions govern your access to and use of the stonks service operated by Ming Street. Please read them carefully &mdash; by using the Site or Service you agree to be bound by them.</p>
+    <p class="intro">These Terms of Use and Conditions govern your access to and use of the Mingstreet service operated by Ming Street. Please read them carefully &mdash; by using the Site or Service you agree to be bound by them.</p>
   </header>
 
   <nav class="toc" aria-label="Table of contents">

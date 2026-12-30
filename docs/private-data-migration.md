@@ -1,5 +1,7 @@
 # Private data migration + Discord-role gating (Path B)
 
+> **Production split (December 2026).** Each Vercel project has its own private Blob store and R2 bucket. See [Sports deployment](sports-deployment.md) for current sign-in, storage and job ownership.
+
 > **Status:** implemented. The historical cutover notes remain below. As of the
 > free-public pivot, there is no member or paid premium tier. Most research is
 > public; Market Analysis, Top Picks, Stock Picks, Sector Rotation, Leveraged

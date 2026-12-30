@@ -37,3 +37,6 @@ r2.env
 
 # research/new-data-history raw downloads (reused on a rerun, never committed)
 /.new-data-cache/
+
+/sports/public/
+/sports/.vercel/

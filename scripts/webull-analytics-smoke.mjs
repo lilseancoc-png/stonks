@@ -89,6 +89,8 @@ const context = vm.createContext({ Date, console, isFinite, escapeHtml, $: id =>
   ACC_STATUS_LABEL: {}, chHoverAttr: p => ' data-hover-count="' + p.length + '"',
   // app.js resolves a record's sector bucket from its symbol (lib/sector-groups.mjs).
   accSectorOf: e => (e && (sectorGroupOfLabel(SECTORS[e.symbol]) || e.sector)) || 'Unknown',
+  // The site-down gap label comes from the engines client (its words: site-down-smoke).
+  engGapNote: () => '',
 });
 const tradeIdStart = app.indexOf('  function tlTradeId(');
 vm.runInContext(app.slice(tradeIdStart, app.indexOf('  function tlEtTime(', tradeIdStart)), context);

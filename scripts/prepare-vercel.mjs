@@ -1,8 +1,11 @@
 // The data workflows already commit the rendered site. Vercel only needs to
 // copy these browser assets; API functions and middleware are built separately.
-import { copyFile, mkdir, rm } from "node:fs/promises";
+// app.js and styles.css ship as smaller copies (lib/deploy-assets.mjs).
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { minifyAsset, minifyOn, pointPageAt } from "../lib/deploy-assets.mjs";
+import { siteLocale } from "../lib/site-locales.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const output = resolve(root, "public");
@@ -36,6 +39,33 @@ await rm(output, { recursive: true, force: true });
 for (const asset of assets) {
   const target = resolve(output, asset);
   await mkdir(dirname(target), { recursive: true });
-  await copyFile(resolve(root, asset), target);
+  const source = resolve(root, asset);
+  if (asset.startsWith("i18n/")) {
+    await writeFile(target, siteLocale("stocks", await readFile(source, "utf8")));
+  } else {
+    await copyFile(source, target);
+  }
 }
 console.log(`Staged ${assets.length} browser assets in public/.`);
+
+if (minifyOn()) {
+  const page = resolve(output, "index.html");
+  let html = await readFile(page, "utf8");
+  for (const name of ["app.js", "styles.css"]) {
+    const { code, note } = await minifyAsset(name, await readFile(resolve(root, name), "utf8"));
+    const next = code && pointPageAt(html, name, code);
+    if (!next) {
+      console.warn(`${name}: shipping the readable file (${code ? "its address was not found in index.html" : note}).`);
+      continue;
+    }
+    await writeFile(resolve(output, name), code, "utf8");
+    html = next;
+    console.log(`${name}: ${note}.`);
+  }
+  await writeFile(page, html, "utf8");
+}
+
+if (process.env.VERCEL_ENV === 'production') {
+  const { deploymentBackup } = await import('../lib/site-storage.mjs');
+  await deploymentBackup('stocks');
+}

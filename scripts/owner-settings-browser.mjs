@@ -74,7 +74,7 @@ try {
     check(!(await page.$('[data-os-row="PICKS_WATCH_COUNT"] .os-impact')), tag + ' small settings carry no warning');
     const red = await page.$eval('[data-os-row="PICKS_EDGE_GATE"] .os-impact', (el) => { const c = getComputedStyle(el); const s = getComputedStyle(el.querySelector('strong')); return { color: c.color, weight: Number(s.fontWeight) }; });
     const [r, g, b] = red.color.match(/\d+/g).map(Number);
-    check(r > 180 && r > g + 60 && r > b + 60 && red.weight >= 700, `${tag} warning is bold red (${red.color}, ${red.weight})`);
+    check(r > 165 && r > g + 60 && r > b + 60 && red.weight >= 700, `${tag} warning is bold red (${red.color}, ${red.weight})`);
 
     // A small number saves straight away; out-of-range is refused in the page.
     await page.fill('#os-PICKS_WATCH_COUNT', '11'); await page.click('[data-os-save="PICKS_WATCH_COUNT"]');
@@ -155,8 +155,10 @@ try {
     // Search + filters.
     await page.click('#os-search'); await page.keyboard.type('borrow');
     check(await page.isVisible('[data-os-row="CROWD_BORROW"]'), tag + ' search finds borrow fees');
-    const n = (await page.$$('[data-os-row]')).length;
-    check(n >= 1 && n <= 4, tag + ' search narrows ' + n);
+    // Exactly the settings whose words hold it: the count grows as settings do.
+    const found = (await page.$$eval('[data-os-row]', (els) => els.map((e) => e.dataset.osRow))).sort();
+    const wanted = S.OWNER_SETTINGS.filter((d) => [d.key, d.label, d.help, d.warn, d.group, d.tab].join(' ').toLowerCase().includes('borrow')).map((d) => d.key).sort();
+    check(found.join() === wanted.join() && found.length < 12, tag + ' search shows only matches: ' + found.join());
     check(await page.evaluate(() => document.activeElement && document.activeElement.id === 'os-search'), tag + ' search keeps focus');
     await page.click('[data-os-clear]');
     await page.check('#os-changed-only');

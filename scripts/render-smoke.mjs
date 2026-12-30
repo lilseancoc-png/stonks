@@ -313,8 +313,8 @@ try {
   assert.match(appJs, /var lastAnalyticsTabPath = null;[\s\S]*?function trackPageTab\(name\)\{[\s\S]*?var path = '\/tabs\/' \+ name;[\s\S]*?if \(path === lastAnalyticsTabPath \|\| typeof window\.va !== 'function'\) return;[\s\S]*?window\.va\('pageview', \{ path: path \}\);[\s\S]*?lastAnalyticsTabPath = path;/);
   // Split-view panes (IS_EMBED) report their page to the main window instead
   // of counting a second pageview; the main window still tracks every tab.
-  assert.match(appJs, /syncTabToUrl\(name, IS_EMBED \|\| !!\(nav && nav\.replace\)\);\s*if \(name !== 'grade'\) document\.title = 'stonks';\s*if \(IS_EMBED\) splitReportTab\(name\); else if \(!splitInternalNav\) trackPageTab\(name\);/);
-  assert.match(html, /<title>stonks<\/title>/);
+  assert.match(appJs, /syncTabToUrl\(name, IS_EMBED \|\| !!\(nav && nav\.replace\)\);\s*if \(name !== 'grade'\) document\.title = 'Mingstreet';\s*if \(IS_EMBED\) splitReportTab\(name\); else if \(!splitInternalNav\) trackPageTab\(name\);/);
+  assert.match(html, /<title>Mingstreet<\/title>/);
   assert.doesNotMatch(html, /<span class="brand-tag">Option Rater<\/span>/);
 
   // Client regression coverage: URL cleanup, DST-aware option expiry, stale
@@ -466,9 +466,13 @@ try {
   const watchlistSource = await readFile(resolve("api/watchlist.js"), "utf8");
   assert.match(watchlistSource, /session\.tr !== true \|\| session\.tp !== true/);
   assert.doesNotMatch(watchlistSource, /session\.tp === false/);
-  const authSource = await readFile(resolve("api/auth/[action].js"), "utf8");
-  assert.match(authSource, /const hasOwnerRole = roles\.some/);
-  assert.match(authSource, /tr: true,[\s\S]*?tp: true,/);
+  const authSource = await readFile(resolve("lib/discord-auth.mjs"), "utf8");
+  // The callback mints both claims only behind the one shared role check.
+  assert.match(authSource, /if \(!result\.check\?\.ok\) return redirect\(res, "\/welcome\.html\?denied="/);
+  assert.match(authSource, /tr: true,[\s\S]*?tp: true\b/);
+  const ownerCheckSource = await readFile(resolve("lib/mcp/oauth.mjs"), "utf8");
+  assert.match(ownerCheckSource, /if \(!roles\.some\(\(role\) => ids\.has\(role\)\)\) return \{ ok: false/);
+  assert.doesNotMatch(ownerCheckSource, /DISCORD_TRACKRECORD_ROLE_ID/);
   assert.doesNotMatch(authSource, /DISCORD_TRACKRECORD_ROLE_ID/);
 
   // The public Brief is a derived payload, so its build inputs and carried AI

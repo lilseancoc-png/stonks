@@ -58,6 +58,20 @@ non-Top-Picks bake the same day.
   for the next non-Top-Picks bake. If reads stay low, Owner Settings `GDELT_NEWS`
   turns the source off.
 
+### Dates ahead: hearings and rules (2026-12-22)
+
+- **Congress hearings** (`lib/congress-hearings.mjs`, `hearings` in `policy-news.json`,
+  Owner-only, switch `CONGRESS_HEARINGS`): read once a day in the same slot. The Senate's own
+  committee schedule file needs no key. The House comes from the Library of Congress API,
+  which needs a free key (`CONGRESS_API_KEY`, a GitHub secret passed to the build step); with
+  it the Senate file is only the stand-in. At most 60 meeting details a day. Tagged from the
+  title and the witnesses' organizations with the Federal Register topic words, exact company
+  names, and the agency head (Commerce or BIS: chip export names; FDA and CMS: drug names).
+- **Rule dates**: documents keep `effectiveOn` and `commentsClose`; a tagged one stays in
+  the file past 30 days while a date is still ahead (`datesAhead`).
+
+Both feed the event desk's company cards ([news-pipeline.md](news-pipeline.md)).
+
 ## Tagging rules (Federal Register)
 
 `lib/policy-news/federal-register.mjs`:

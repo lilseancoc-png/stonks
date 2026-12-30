@@ -84,7 +84,7 @@ check('a split headline names the camps instead of one arbitrary neutral desk', 
   assert.doesNotMatch(view.headline, /Gamma exposure/);
   const html = riskStack.present(desks);
   assert.match(html, /more disagreement/);
-  assert.match(html, /aria-label="Heatmap, Mixed tape/);
+  assert.match(html, /<b>Heatmap<\/b><strong>Mixed tape/);
 });
 
 check('extreme greed without a confirming tape stays a crowded-sentiment warning', () => {

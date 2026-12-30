@@ -5,6 +5,7 @@ import { resolve, dirname } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { attachCompanyResearch, buildIndustryEvidence } from '../lib/company-research.mjs';
 import { LAB_VERSION, companyOrigins, originsKey, buildHistoryLab, archiveConsensus, forecastBands } from '../lib/earnings-forecast-lab.mjs';
+import { archiveEstimates } from '../lib/estimate-history.mjs';
 import { quarterlyFacts, FORECAST_KEY, FORECAST_STATE_KEY, contentHash, makeObservation, normalizeCompanyFacts, mergeObservations, selectCohort, forecastQuarter, evaluateRuns, buildForecastPayload, businessMix, finite, conservativePublication, reconstructedBacktest, knownReportedPeriod, cohortDue, acceptCohort, rerankCohort, segmentInputMix } from '../lib/earnings-forecast.mjs';
 
 const DAY=86400000;
@@ -140,6 +141,11 @@ export async function prepareEarningsForecast({previous,chains,universe,sectors,
     }catch(e){state.sourceStatus[sym]={...old,issuerId,accessions,checkedAt:now(),error:String(e.message).slice(0,200)};}
   }
   const cutoffAt=now();
+  // Both fiscal years' EPS and sales estimates for every covered stock, kept
+  // when they change (lib/estimate-history.mjs, 2026-12-22): free sources keep
+  // no history of the sales estimate.
+  state.estimates ||= {};
+  for(const [sym,data] of Object.entries(chains||{})){try{archiveEstimates(state.estimates,sym,data?.fundamentals,cutoffAt.slice(0,10));}catch{/* one stock's bad row never stops the forecast */}}
   state.evaluations=evaluateRuns(state.runs,state.observations,cutoffAt);
   // History test (lib/earnings-forecast-lab.mjs): each company's replay is
   // reused until its public facts change. A failure keeps the last test.

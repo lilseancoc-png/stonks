@@ -9,7 +9,7 @@ import { handleSportsRequest } from '../lib/sports/http.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
 import { normalizeQuotes } from '../lib/sports/nba-market.mjs';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const root = resolve(new URL('..', import.meta.url).pathname), now = Date.parse('2026-11-05T18:00Z'), at = new Date(now).toISOString();
+const root = resolve(new URL('../sports/public/', import.meta.url).pathname), now = Date.parse('2026-11-05T18:00Z'), at = new Date(now).toISOString();
 const game = { sport: 'nfl', game_id: 'g', season: 2026, season_type: 'REG', week: 10, status: 'scheduled', local_date: '2026-11-05', start_utc: '2026-11-05T23:00Z', home_team: 'la', away_team: 'sea' };
 const HOME = 'Los Angeles Rams', AWAY = 'Seattle Seahawks';
 const players = ['One', 'Two'].map((name, i) => ({ sport: 'nfl', player_id: 'p' + i, name: 'Test ' + name, position: 'WR', team: i === 0 ? 'la' : 'sea', status: 'ACT', provider_ids: { espn: String(i + 1) } }));
@@ -44,7 +44,7 @@ const server = createServer(async (req, res) => {
   res.send = (b) => res.end(b);
   if (url.pathname === '/api/auth/me') {
     req.headers['x-forwarded-proto'] = 'http'; req.query = Object.fromEntries(url.searchParams);
-    if (req.query.sports) return handleSportsRequest(req, res, { store, now: () => now, env: { PRIVATE_DATA_ENABLED: '1' }, getSession: async () => ({ sub: 'fixture-owner', tr: true, tp: true }), loadPropSources: sources });
+    if (req.query.sports) return handleSportsRequest(req, res, { store, now: () => now, env: { PRIVATE_DATA_ENABLED: '1', SPORTS_REFRESH_ONLY: '0' }, getSession: async () => ({ sub: 'fixture-owner', tr: true, tp: true }), loadPropSources: sources });
     return res.json({ enabled: true, authed: true, trackRecord: true, topPicks: true, user: { name: 'Fixture Owner' } });
   }
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/data/')) return res.json({});

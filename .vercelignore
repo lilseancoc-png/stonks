@@ -34,3 +34,6 @@ api/config.js
 api/portfolio-review.js
 api/close-position.js
 api/delete-trade.js
+
+# Separate Vercel project. Never upload the Sports site with Stocks.
+/sports/

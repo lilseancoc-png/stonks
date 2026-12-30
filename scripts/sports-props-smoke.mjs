@@ -399,7 +399,10 @@ const deps = { env: { PRIVATE_DATA_ENABLED: '1' }, getSession: async () => null,
 const req = { method: 'GET', query: { sports: 'props', sport: 'nba' }, headers: {} };
 const denied = res(); await handleSportsRequest(req, denied, deps);
 assert.equal(denied.code, 403); assert.equal(feedCalls, 0, 'no upstream calls before Owner authorization');
-const accepted = res(); await handleSportsRequest(req, accepted, { ...deps, getSession: async () => ({ sub: 'owner', tr: true, tp: true }) });
+const owned = { ...deps, getSession: async () => ({ sub: 'owner', tr: true, tp: true }) };
+const asked = res(); await handleSportsRequest(req, asked, owned);
+assert.deepEqual([asked.code, asked.body.state, feedCalls], [200, 'needs_refresh', 0], 'a page open never builds a board (2026-12-24)');
+const accepted = res(); await handleSportsRequest({ ...req, query: { ...req.query, refresh: '1' } }, accepted, owned);
 assert.equal(accepted.code, 200); assert.equal(feedCalls, 1);
 assert.equal(accepted.headers['Cache-Control'], 'private, no-store');
 assert.ok(!JSON.stringify(accepted.body).includes('fixture-secret'));

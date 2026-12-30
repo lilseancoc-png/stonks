@@ -87,6 +87,14 @@ const response=value=>({ok:true,status:200,headers:new Headers(),json:async()=>v
 let calls=0;
 const fetchImpl=async url=>{calls++;if(url.includes('company_tickers'))return response({0:{ticker:'ATLS',title:b.company,cik_str:1}});if(url.includes('search-index'))return response({hits:{total:{value:0},hits:[]}});if(url.includes('/submissions/'))return response({filings:{recent:{form:['DEF 14A'],filingDate:['2026-10-23'],accessionNumber:[b.accessionNumber],primaryDocument:['doc.htm']}}});return response('<html><p>'+b.excerpt+'</p></html>');};
 const collected=await collectLiquidationSec({universe:['ATLS'],now,fetchImpl,delayMs:0});eq(collected.coverage.status,'ok');eq(collected.observations.length,1);eq(collected.coverage.requestsThisRun,calls);
+// A search that answers HTTP 500 once is asked again; one that keeps failing
+// still leaves the scan partial, and a 4xx is not asked twice (2026-12-28).
+const flaky=(status,times)=>{let left=times,n=0;return {count:()=>n,fetchImpl:async url=>{if(url.includes('search-index')){n++;if(left-->0)return {...response(null),ok:false,status};}return fetchImpl(url);}};};
+const scan=f=>collectLiquidationSec({universe:['ATLS'],now,fetchImpl:f.fetchImpl,delayMs:0});
+const steady=flaky(500,0);await scan(steady);
+const once=flaky(500,1),onceScan=await scan(once);eq(onceScan.coverage.status,'ok','one passing 500 does not leave the scan partial');eq(onceScan.coverage.retriesThisRun,1);eq(once.count(),steady.count()+1);
+const twice=flaky(500,2),twiceScan=await scan(twice);eq(twiceScan.coverage.status,'partial');ok(twiceScan.coverage.errors.some(e=>/SEC HTTP 500/.test(e.message)));eq(twice.count(),steady.count()+1,'asked once more, not forever');
+const refused=flaky(403,1),refusedScan=await scan(refused);eq(refusedScan.coverage.retriesThisRun,0);eq(refusedScan.coverage.status,'partial');
 const cached=await collectLiquidationSec({prior:{version:1,...collected},universe:['ATLS'],now,fetchImpl:()=>{throw new Error('unexpected fetch');},delayMs:0});eq(cached.coverage.requestsThisRun,0);
 const failed=await collectLiquidationSec({prior:fixture.payload,universe:Object.keys(fixture.chains),now:'2026-10-27T20:00:00Z',fetchImpl:async()=>{throw new Error('offline');},delayMs:0});eq(failed.coverage.status,'unavailable');eq(failed.observations.length,fixture.observations.length);eq(failed.coverage.lastSuccessAt,now);
 const marketFallback=await collectLiquidationMarkets({observations:[b],previous:{ATLS:market},quoteClient:{quote:async()=>{throw new Error('quote unavailable');},chart:async()=>({quotes:[]}),quoteSummary:async()=>({})},now});eq(marketFallback.markets.ATLS.quoteAsOf,market.quoteAsOf);eq(marketFallback.coverage.errors.length,1);

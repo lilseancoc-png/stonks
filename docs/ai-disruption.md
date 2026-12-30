@@ -155,7 +155,9 @@ availability, autonomy and how it hits. A post goes:
   and a plan, has launch words, and does not read as company news;
 - **to the Owner review queue** with the rules' best guess and the reasons when
   any of those is missing;
-- **nowhere** (listed under skipped) when it is company news with no capability
+- **nowhere** (listed under skipped) when its title is about a feature being
+  switched off or is a weekly round-up (`notALaunch`, 2026-12-26; one already
+  logged leaves the log unless the Owner confirmed it), company news with no capability
   (funding, the IPO, hires, policy, papers), not about AI on a general
   newsroom, or not a Copilot post on the GitHub changelog.
 

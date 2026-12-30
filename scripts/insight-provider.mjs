@@ -55,7 +55,7 @@ export function isOpenAiModel(model, env = process.env) {
 export function openaiFallbackModel(model, env = process.env) {
   const { fast, analysis } = openaiModels(env);
   const m = String(model || "");
-  const heavy = m === SONNET || (/^gemini-/.test(m) && /flash/.test(m) && !/lite/.test(m)) || /pro\b/.test(m);
+  const heavy = isSonnet(m) || (/^gemini-/.test(m) && /flash/.test(m) && !/lite/.test(m)) || /pro\b/.test(m);
   return heavy ? analysis : fast;
 }
 
@@ -64,17 +64,44 @@ export function isClaudeModel(model) {
 }
 
 export function geminiFallbackModel(model) {
-  return model === SONNET ? "gemini-3.6-flash" : "gemini-3.1-flash-lite";
+  return isSonnet(model) ? "gemini-3.6-flash" : "gemini-3.1-flash-lite";
 }
 
 const HAIKU = "claude-haiku-5-5";
 const SONNET = "claude-sonnet-5-5";
-// Both Claude models share one account: when its credit or spend limit runs
-// out, both stop at once (classifyAiError in build.mjs marks them together).
-export const CLAUDE_INSIGHT_MODELS = Object.freeze([HAIKU, SONNET]);
+// The Briefs use Sonnet 5.6 since 2026-12-23. The earnings-call summaries and
+// the market stories can too, each behind its own switch, off by default
+// because an engine or the stock grade reads them. Every other Sonnet job, the
+// Top Picks grader first, stays on 5.5. Same list price, but 5.6 always thinks
+// and writes a longer answer (writeupModelNow in build.mjs holds the day's
+// limit on what that adds).
+export const CLAUDE_WRITEUP_MODEL = "claude-sonnet-5-6";
+// Of the text 5.6 writes, the share counted as added over 5.5. Its stories ran
+// about a tenth longer over twelve test calls on 2026-12-23 (11,800 tokens to
+// 10,600) and up to a third in one pair, so a fifth errs on the high side.
+const WRITEUP_LONGER_SHARE = 0.2;
+export const CLAUDE_ANALYSIS_MODEL = SONNET;
+function isSonnet(model) { return model === SONNET || model === CLAUDE_WRITEUP_MODEL; }
+// Which write-ups run on Sonnet 5.6 (Owner Settings, AI & cost). The Briefs do
+// unless AI_BRIEFS_SONNET56=0, which gives them back the requests they had
+// before; the other two only with AI_CALLS_SONNET56=1 / AI_STORIES_SONNET56=1.
+export function onSonnet56(tier, env = process.env) {
+  const says = (value, words) => words.test(String(value ?? "").trim());
+  if (tier === "briefs") return !says(env.AI_BRIEFS_SONNET56, /^(?:0|false|off)$/i);
+  if (tier === "calls") return says(env.AI_CALLS_SONNET56, /^(?:1|true|on)$/i);
+  if (tier === "stories") return says(env.AI_STORIES_SONNET56, /^(?:1|true|on)$/i);
+  return false;
+}
+// The Claude models share one account: when its credit or spend limit runs
+// out, all stop at once (classifyAiError in build.mjs marks them together).
+export const CLAUDE_INSIGHT_MODELS = Object.freeze([HAIKU, SONNET, CLAUDE_WRITEUP_MODEL]);
+// Tiers: "fast" (Haiku), "analysis" (Sonnet 5.5) and the three write-ups,
+// "briefs", "calls" (earnings-call summaries) and "stories" (the market
+// narratives), on 5.5 or 5.6.
 export function insightModel(geminiModel, tier = "fast") {
   if (INSIGHT_PROVIDER === "gemini") return geminiModel;
-  return tier === "analysis" ? SONNET : HAIKU;
+  if (onSonnet56(tier)) return CLAUDE_WRITEUP_MODEL;
+  return ["analysis", "briefs", "calls", "stories"].includes(tier) ? SONNET : HAIKU;
 }
 
 // Convert the OpenAPI subset used by these jobs. Claude closes each object,
@@ -103,16 +130,27 @@ export function claudeUsage(model, usage, batch) {
   const output = usage.output_tokens || 0;
   const thoughts = usage.output_tokens_details?.thinking_tokens || 0;
   const searches = usage.server_tool_use?.web_search_requests || 0;
-  const inputRate = model === SONNET ? 2 : (prompt > 100_000 ? 0.50 : 0.10);
-  const cacheRate = model === SONNET ? 0.10 : inputRate / 10;
+  const inputRate = isSonnet(model) ? 2 : (prompt > 100_000 ? 0.50 : 0.10);
+  const cacheRate = isSonnet(model) ? 0.10 : inputRate / 10;
   const writeCost = inputRate * (1.25 * (writes - hourWrites) + 2 * hourWrites);
   const tokenCost = (inputRate * input + cacheRate * cached + writeCost + 5 * inputRate * output) / 1_000_000;
   const usd = tokenCost * (batch ? 0.5 : 1) + 0.01 * searches;
+  // What Sonnet 5.6 costs over 5.5 at the same prices: thinking, longer text.
+  const extraTokens = model === CLAUDE_WRITEUP_MODEL ? thoughts + WRITEUP_LONGER_SHARE * (output - thoughts) : 0;
+  const extraUsd = 5 * inputRate * extraTokens / 1_000_000 * (batch ? 0.5 : 1);
   return {
     promptTokenCount: prompt, cachedContentTokenCount: cached, candidatesTokenCount: output - thoughts,
     thoughtsTokenCount: thoughts, totalTokenCount: prompt + output, searchQueries: searches, estimatedUsd: usd,
+    ...(extraUsd ? { extraUsd } : {}),
   };
 }
+
+// From Anthropic's Sonnet 5.6 prompting guide, for calls that ran with
+// thinking off before. Unspent output room costs nothing.
+const MINIMAL_THINKING = "Use absolutely minimal thinking, however long or hard the request is. Go on instinct and reply immediately. "
+  + "Even one line of thinking is a noticeable delay. The one exception is arithmetic that takes several steps: always work that out "
+  + "in your thinking, using only numbers. Your reply should still be complete.";
+const ALWAYS_THINKS_ROOM = 4000;
 
 // `cacheSystem` (a request field, not a Gemini config field) marks the system
 // prompt for Anthropic's prompt cache, for a pass that sends the same long
@@ -120,7 +158,7 @@ export function claudeUsage(model, usage, batch) {
 // `searchUses` (a request field, like cacheSystem) caps the web searches one
 // grounded call may run; unset keeps 3. The Gemini wrapper drops it.
 function claudeRequest({ model, contents, config, cacheSystem = false, searchUses }) {
-  if (model !== HAIKU && model !== SONNET) throw new Error("Unsupported Claude insight model: " + model);
+  if (!CLAUDE_INSIGHT_MODELS.includes(model)) throw new Error("Unsupported Claude insight model: " + model);
   const search = Boolean(config.tools?.some(tool => tool.googleSearch));
   const useThinking = config.thinkingConfig?.thinkingBudget > 0;
   const output = { effort: useThinking ? "medium" : "low" };
@@ -131,14 +169,20 @@ function claudeRequest({ model, contents, config, cacheSystem = false, searchUse
   if (!config.responseSchema && config.responseMimeType === "application/json") {
     system += "\nReturn only the JSON object specified in the instructions.";
   }
+  // Sonnet 5.6 cannot turn thinking off (a `thinking` field that tries to is a
+  // 400), and what it thinks counts toward max_tokens, so every call gets room
+  // on top of the answer. A call that asked for no thinking runs at low effort
+  // with Anthropic's own short-thinking instruction last in the prompt.
+  const alwaysThinks = model === CLAUDE_WRITEUP_MODEL;
+  if (alwaysThinks && !useThinking) system = [system, MINIMAL_THINKING].filter(Boolean).join("\n\n");
   const request = {
-    model, max_tokens: config.maxOutputTokens, output_config: output,
+    model, max_tokens: config.maxOutputTokens + (alwaysThinks ? ALWAYS_THINKS_ROOM : 0), output_config: output,
     messages: [{ role: "user", content: contents }],
   };
-  // Both models otherwise think by default. Keep the short extraction tasks'
-  // existing output budgets available for the answer. Sonnet 5.5 uses
+  // Haiku and Sonnet 5.5 otherwise think by default. Keep the short extraction
+  // tasks' existing output budgets available for the answer. Sonnet 5.5 uses
   // between_tools when it should answer without any up-front thinking.
-  if (!useThinking) request.thinking = { type: model === SONNET ? "between_tools" : "disabled" };
+  if (!useThinking && !alwaysThinks) request.thinking = { type: model === SONNET ? "between_tools" : "disabled" };
   if (system) {
     request.system = cacheSystem
       ? [{ type: "text", text: system, cache_control: { type: "ephemeral" } }]
@@ -186,6 +230,14 @@ async function claudeFetch(path, { apiKey, workspaceId, timeout }, request) {
   return response;
 }
 
+// The stop reason, with a refusal's category, as plain words for a public log.
+function stopWord(message) {
+  const word = value => (/^[a-z_]{1,40}$/.test(String(value || "")) ? value : "");
+  const reason = word(message.stop_reason) || "no stop reason";
+  const category = word(message.stop_details?.category);
+  return category ? `${reason}: ${category}` : reason;
+}
+
 function claudeResult(message, { model = message.model, search = false, batch = false } = {}) {
   const lastSearch = search ? message.content.findLastIndex(block => block.type === "web_search_tool_result") : -1;
   const foundResults = search && message.content.some(block => block.type === "web_search_tool_result"
@@ -197,10 +249,15 @@ function claudeResult(message, { model = message.model, search = false, batch = 
   // Keep partial JSON for the transcript recovery path. A paused or uncited
   // search must never turn the model's preliminary prose into fresh evidence.
   const complete = message.stop_reason === "end_turn";
-  const text = blocks.map(block => block.text).join("");
+  // Sonnet 5.6 may write a line before the answer; its JSON is in the last block.
+  const answer = !search && model === CLAUDE_WRITEUP_MODEL ? blocks.slice(-1) : blocks;
+  const text = answer.map(block => block.text).join("");
   const usable = Boolean(text.trim()) && (search
     ? complete && foundResults && sources.length > 0
     : complete || message.stop_reason === "max_tokens");
+  // Why an answer was lost (refusal, schema_enforcement_failed, ...): the
+  // reason word only, since the build log is public.
+  if (!usable && !search) console.log(`    ⚠ no usable answer from ${model} (${stopWord(message)})`);
   return {
     text: usable ? text : "",
     modelVersion: message.model || model,
@@ -418,20 +475,60 @@ export function createOpenAiClient(timeout, env = process.env, fetchImpl = null)
   };
 }
 
+// Even pacing (Owner Settings AI_CLAUDE_PACING; the Owner said yes 2026-12-23,
+// but it stays off by default until the grader's blind check has reported,
+// because it moves some stock news reads from Gemini to Claude and the grade
+// reads those): build.mjs starts Claude calls evenly instead of in
+// bursts, and a busy Claude is asked again three times instead of once.
+export function claudePacingOn(env = process.env) {
+  return /^(?:1|true|on)$/i.test(String(env.AI_CLAUDE_PACING ?? "").trim());
+}
 // One Claude retry on a plain rate limit (2026-12-03). With the Gemini
 // fallback on, build.mjs sends a Claude 429 straight to Gemini, so a short
 // burst limit used to hand the call to the weaker model. Wait out the
-// retry-after (5 s when the header is missing) and try Claude once more; a
-// wait over 30 s, an account or spend limit, or a second 429 still goes to
-// Gemini as before. Without the fallback, build.mjs's own backoff retries.
-// AI_CLAUDE_429_RETRY=0 turns it off.
+// retry-after (5 s when the header is missing) and try Claude again. With even
+// pacing on there are two more, after at least 10 and 20 s, because calls
+// refused together all waited the same 5 s and 33 of 56 were refused again
+// (12 builds, Dec 21-22); each wait is then also stretched by a random 0-50%.
+// A wait over 30 s, an account or spend limit, or a 429 after the last try
+// still goes to Gemini as before. Without the fallback, build.mjs's own
+// backoff retries. AI_CLAUDE_429_RETRY=0 turns it off.
 export const CLAUDE_429_MAX_WAIT_S = 30;
-export function claudeRateLimitWaitMs(error, { fallback = true, env = process.env } = {}) {
-  if (!fallback || error?.status !== 429 || error?.accountLimit) return null;
+const CLAUDE_429_WAITS_S = [5, 10, 20];
+function claude429Tries(env = process.env) { return claudePacingOn(env) ? CLAUDE_429_WAITS_S.length : 1; }
+export function claudeRateLimitWaitMs(error, { fallback = true, env = process.env, attempt = 0 } = {}) {
+  if (!fallback || error?.status !== 429 || error?.accountLimit || attempt >= claude429Tries(env)) return null;
   if (/^(?:0|false|off)$/i.test(String(env.AI_CLAUDE_429_RETRY ?? "").trim())) return null;
-  const s = Number.isFinite(error.retryAfterS) ? error.retryAfterS : 5;
-  if (s > CLAUDE_429_MAX_WAIT_S) return null;
-  return Math.max(1, s) * 1000;
+  const asked = Number.isFinite(error.retryAfterS) ? error.retryAfterS : CLAUDE_429_WAITS_S[0];
+  if (asked > CLAUDE_429_MAX_WAIT_S) return null;
+  return Math.max(1, asked, attempt ? CLAUDE_429_WAITS_S[attempt] : 0) * 1000;
+}
+
+async function claudeSend(options, params, fallback) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await claudeFetch("", options, params);
+    } catch (error) {
+      const wait = claudeRateLimitWaitMs(error, { fallback, attempt });
+      if (wait == null) throw error;
+      const spread = claudePacingOn() ? Math.round(wait * (1 + Math.random() / 2)) : wait;
+      console.log(`    ⌛ Claude rate limit on ${params.model}; waiting ${Math.round(spread / 1000)}s and trying Claude again before the fallback (${attempt + 1}/${claude429Tries()})`);
+      await new Promise((resolve) => setTimeout(resolve, spread));
+    }
+  }
+}
+
+// A failure that another Sonnet may not share: the API turned this request or
+// model down, or is overloaded. A timeout, a lost connection, a bad key or an
+// account limit would hit Sonnet 5.5 too, so those go on to the next provider.
+function sonnet55MayAnswer(error) {
+  return Number.isInteger(error?.status) && !error.accountLimit && ![401, 402, 408].includes(error.status);
+}
+
+function addUsage(a, b) {
+  const sum = { ...a };
+  for (const [key, value] of Object.entries(b)) if (typeof value === "number") sum[key] = (a[key] || 0) + value;
+  return sum;
 }
 
 export function createInsightClient(timeout, provider) {
@@ -453,6 +550,7 @@ export function createInsightClient(timeout, provider) {
 }
 
 function createPrimaryClient(timeout, provider, { optional = false } = {}) {
+  const explicit = Boolean(provider);
   const fallback = !provider && INSIGHT_PROVIDER === "claude" && geminiFallbackEnabled();
   const openaiOn = !provider && openaiFallbackEnabled();
   provider ||= INSIGHT_PROVIDER;
@@ -475,21 +573,36 @@ function createPrimaryClient(timeout, provider, { optional = false } = {}) {
   }
   const options = { apiKey, workspaceId: process.env.ANTHROPIC_WORKSPACE_ID?.trim(), timeout };
   const gemini = fallback ? createPrimaryClient(timeout, "gemini") : null;
+  // A caller that names Claude (the Sports paragraphs) has no backoff of its
+  // own, so it waits out a rate limit here too.
+  const waitOut429 = Boolean(gemini) || openaiOn || explicit;
+  const ask = async (request) => {
+    const params = claudeRequest(request);
+    const response = await claudeSend(options, params, waitOut429);
+    return claudeResult(await response.json(), { model: params.model, search: Boolean(params.tools) });
+  };
   return {
     async generateContent(request) {
       if (gemini && !isClaudeModel(request.model)) return gemini.generateContent(request);
-      const params = claudeRequest(request);
-      let response;
+      if (request.model !== CLAUDE_WRITEUP_MODEL) return ask(request);
+      // A write-up Sonnet 5.6 did not answer (turned down, overloaded, refused,
+      // broken JSON, all thinking and no text) is asked once more on Sonnet
+      // 5.5, the model that wrote it before, instead of being lost.
+      let first = null, reason;
       try {
-        response = await claudeFetch("", options, params);
+        first = await ask(request);
+        if (first.text) return first;
+        reason = "no usable answer";
       } catch (error) {
-        const wait = claudeRateLimitWaitMs(error, { fallback: Boolean(gemini) || openaiOn });
-        if (wait == null) throw error;
-        console.log(`    ⌛ Claude rate limit on ${params.model}; waiting ${Math.round(wait / 1000)}s and trying Claude once more before the fallback`);
-        await new Promise((resolve) => setTimeout(resolve, wait));
-        response = await claudeFetch("", options, params);
+        if (!sonnet55MayAnswer(error)) throw error;
+        reason = "HTTP " + error.status;
       }
-      return claudeResult(await response.json(), { model: params.model, search: Boolean(params.tools) });
+      console.log(`    ↪ ${CLAUDE_WRITEUP_MODEL}: ${reason}; asking ${CLAUDE_ANALYSIS_MODEL} once`);
+      const second = await ask({ ...request, model: CLAUDE_ANALYSIS_MODEL });
+      return {
+        ...second, fallbackModel: CLAUDE_ANALYSIS_MODEL,
+        ...(first ? { usageMetadata: { ...addUsage(second.usageMetadata, first.usageMetadata), extraUsd: first.usageMetadata.estimatedUsd, usable: second.usageMetadata.usable } } : {}),
+      };
     },
     batches: claudeBatches(options),
   };

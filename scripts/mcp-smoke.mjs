@@ -189,21 +189,23 @@ const authQuery = { client_id: clientId, redirect_uri: REDIRECT, response_type: 
   assert.equal(badResource.headers.location, undefined);
 }
 
+const consentOf = (r) => decodeURIComponent(/consent=([^"]+)"/.exec(r.body)[1]);
 async function fullLogin(query = authQuery) {
   const consentPage = await call(oauth.authorize, { query });
   assert.equal(consentPage.statusCode, 200);
   assert.match(consentPage.body, /Connect “ChatGPT” to Mingstreet/);
   assert.match(consentPage.body, /chatgpt\.com/);
-  const consent = decodeURIComponent(/consent=([^"]+)"/.exec(consentPage.body)[1]);
-  const toDiscord = await call(oauth.authorize, { query: { consent } });
+  const consent = consentOf(consentPage);
+  const opened = cookiesFrom(consentPage);
+  const toDiscord = await call(oauth.authorize, { query: { consent }, headers: { cookie: cookieHeader(opened) } });
   assert.equal(toDiscord.statusCode, 302);
   const discordUrl = new URL(toDiscord.headers.location);
   assert.equal(discordUrl.hostname, "discord.com");
   assert.equal(discordUrl.searchParams.get("redirect_uri"), `${ORIGIN}/api/auth/discord-callback`);
-  const jar = cookiesFrom(toDiscord);
+  const jar = { ...opened, ...cookiesFrom(toDiscord) };
   assert.ok(jar.stonks_mcp_pending && jar.stonks_oauth_state);
   const cb = await call(authHandler, { query: { action: "discord-callback", code: "discord-code", state: discordUrl.searchParams.get("state") }, headers: { cookie: cookieHeader(jar) } });
-  return { cb, jar, discordState: discordUrl.searchParams.get("state") };
+  return { cb, jar, consent, discordState: discordUrl.searchParams.get("state") };
 }
 
 let accessToken, refreshToken;
@@ -228,6 +230,69 @@ let accessToken, refreshToken;
   assert.equal(tok.body.token_type, "Bearer");
   accessToken = tok.body.access_token;
   refreshToken = tok.body.refresh_token;
+}
+
+// The connect page and the Discord step belong to one browser.
+{
+  const COOKIE = oauth.connectCookie(true);
+  const open = (cookie, extra = {}) => call(oauth.authorize, { query: authQuery, headers: { ...(cookie ? { cookie } : {}), ...extra } });
+  const next = (consent, cookie, extra = {}) => call(oauth.authorize, { query: { consent }, headers: { ...(cookie ? { cookie } : {}), ...extra } });
+  const refused = (r, why) => {
+    assert.equal(r.statusCode, 400, why);
+    assert.equal(r.headers.location, undefined, why);
+    assert.equal(r.headers["set-cookie"], undefined, why);
+    assert.match(r.body, /Start again from your AI app/, why);
+  };
+  const one = await open(), two = await open();
+  assert.match(String(one.headers["set-cookie"]), /^__Host-stonks_mcp_connect=[A-Za-z0-9_-]{43}; Max-Age=600; Path=\/; HttpOnly; Secure; SameSite=Lax$/);
+  assert.equal(one.headers["cache-control"], "no-store");
+  const id = cookiesFrom(one)[COOKIE], id2 = cookiesFrom(two)[COOKIE];
+  assert.notEqual(id, id2, "each browser gets its own id");
+  assert.ok(!one.body.includes(id), "the page never shows the id");
+  refused(await next(consentOf(one)), "no cookie");
+  refused(await next(consentOf(one), cookieHeader({ [COOKIE]: id2 })), "the cookie of another browser");
+  for (const bad of ["", "x", id + "x", id.slice(1), "undefined"]) refused(await next(consentOf(one), cookieHeader({ [COOKIE]: bad })), "a made-up cookie " + bad);
+  refused(await next(consentOf(one), cookieHeader({ stonks_mcp_connect: id })), "the name without its prefix, on https");
+  const { tokens, hashId } = await import("../lib/mcp/tokens.mjs");
+  const { br, ...bare } = await tokens.verifyConsent(ENV, consentOf(one));
+  assert.equal(br, hashId(id));
+  refused(await next(await tokens.signConsent(ENV, bare), cookieHeader({ [COOKIE]: id })), "a page from before this check");
+  assert.equal((await next("not-a-token", cookieHeader({ [COOKIE]: id }))).statusCode, 400);
+  const go = await next(consentOf(one), cookieHeader({ [COOKIE]: id }));
+  assert.equal(go.statusCode, 302);
+  assert.equal(new URL(go.headers.location).hostname, "discord.com");
+  const pending = await tokens.verifyPending(ENV, cookiesFrom(go).stonks_mcp_pending);
+  assert.equal(pending.br, undefined);
+  assert.equal(pending.ruri, REDIRECT);
+  // Two connect pages open in one browser both work, and so does a double click.
+  const again = await open(cookieHeader({ [COOKIE]: id }));
+  assert.equal(cookiesFrom(again)[COOKIE], id);
+  for (const c of [consentOf(again), consentOf(one), consentOf(one)]) assert.equal((await next(c, cookieHeader({ [COOKIE]: id }))).statusCode, 302);
+  // Discord's answer counts only in the browser that was sent to Discord.
+  const state = new URL(go.headers.location).searchParams.get("state");
+  const answer = (cookie) => call(authHandler, { query: { action: "discord-callback", code: "discord-code", state }, headers: cookie ? { cookie } : {} });
+  for (const cookie of [undefined, cookieHeader({ [COOKIE]: id2 }), cookieHeader({ stonks_oauth_state: "0".repeat(32) })]) {
+    const r = await answer(cookie);
+    assert.match(r.headers.location, /denied=state/);
+    assert.ok(!cookiesFrom(r).stonks_session);
+  }
+  // Discord down at that moment: no code, no session, and a later try works.
+  discordDown = true;
+  const down = await answer(cookieHeader({ [COOKIE]: id, ...cookiesFrom(go) }));
+  assert.match(down.headers.location, /^\/welcome\.html\?denied=/);
+  assert.ok(!cookiesFrom(down).stonks_session);
+  discordDown = false;
+  const done = await fullLogin();
+  assert.ok(new URL(done.cb.headers.location).searchParams.get("code"));
+  assert.equal(cookiesFrom(done.cb)[COOKIE], "", "the id is cleared once the app is connected");
+  assert.match([].concat(done.cb.headers["set-cookie"]).find((c) => c.startsWith(COOKIE)), /Max-Age=0; Path=\/; HttpOnly; Secure/);
+  refused(await next(done.consent, cookieHeader(cookiesFrom(done.cb))), "after it is cleared");
+  // A local copy on http has no __Host- cookies.
+  const http = { "x-forwarded-proto": "http" };
+  const local = await call(oauth.authorize, { query: { ...authQuery, resource: undefined }, headers: http });
+  assert.deepEqual(Object.keys(cookiesFrom(local)), ["stonks_mcp_connect"]);
+  assert.doesNotMatch(String(local.headers["set-cookie"]), /Secure/);
+  assert.equal((await next(consentOf(local), cookieHeader(cookiesFrom(local)), http)).statusCode, 302);
 }
 
 // A stale pending cookie never hijacks an ordinary site login.
@@ -308,8 +373,7 @@ let accessToken, refreshToken;
   const { readFile } = await import("node:fs/promises");
   const vercel = JSON.parse(await readFile(new URL("../vercel.json", import.meta.url), "utf8"));
   const mcpRewrites = vercel.rewrites.filter((r) => r.destination.startsWith("/api/auth/mcp"));
-  for (const need of ["/mcp", "/mcp/", "/.well-known/oauth-protected-resource", "/.well-known/oauth-authorization-server", "/.well-known/openid-configuration", "/mcp/.well-known/openid-configuration",
-    "/mcp/sports", "/mcp/sports/", "/.well-known/oauth-protected-resource/mcp/sports", "/.well-known/oauth-authorization-server/mcp/sports", "/.well-known/openid-configuration/mcp/sports", "/mcp/sports/.well-known/openid-configuration"]) {
+  for (const need of ["/mcp", "/mcp/", "/.well-known/oauth-protected-resource", "/.well-known/oauth-authorization-server", "/.well-known/openid-configuration", "/mcp/.well-known/openid-configuration"]) {
     assert.ok(mcpRewrites.some((r) => r.source === need), "vercel.json rewrites " + need);
   }
   for (const r of mcpRewrites) {
@@ -401,21 +465,19 @@ async function rpc(method, params, { headers = auth, extra = {}, scope } = {}) {
   assert.deepEqual(both.body, { jsonrpc: "2.0", id: both.body.id, result: {} }, "JSON when the client takes both");
   assert.deepEqual((await rpc("logging/setLevel", { level: "info" })).body.result, {});
 
-  // Two addresses (2026-12-23): /mcp lists every tool but Sports, /mcp/sports
-  // only the sports_* tools; together they are the whole catalog, and with
-  // MCP_SPLIT_SPORTS=0 /mcp lists everything again.
+  // Each website has its own catalog, even with a stale pre-split setting.
   const stockList = await rpc("tools/list", {});
   const sportsList = await rpc("tools/list", {}, { scope: "sports" });
   const stockNames = stockList.body.result.tools.map((t) => t.name);
   const sportsNames = sportsList.body.result.tools.map((t) => t.name);
   assert.ok(stockNames.length > 30 && !stockNames.some((n) => n.startsWith("sports_")), "/mcp has no Sports tool");
-  assert.ok(sportsNames.length >= 28 && sportsNames.every((n) => n.startsWith("sports_")), "/mcp/sports has only Sports tools");
+  assert.ok(sportsNames.length >= 28 && sportsNames.every((n) => n.startsWith("sports_")), "the Sports endpoint has only Sports tools");
   assert.deepEqual([...stockNames, ...sportsNames].sort(), TOOLS.map((t) => t.name).sort(), "the two lists are the whole catalog");
   const joined = await rpc("tools/list", {}, { extra: { MCP_SPLIT_SPORTS: "0" } });
-  assert.deepEqual(joined.body.result.tools.map((t) => t.name).sort(), TOOLS.map((t) => t.name).sort(), "MCP_SPLIT_SPORTS=0 puts every tool back on /mcp");
-  assert.deepEqual((await rpc("tools/list", {}, { scope: "sports", extra: { MCP_SPLIT_SPORTS: "0" } })).body.result.tools.map((t) => t.name), sportsNames, "/mcp/sports works either way");
+  assert.deepEqual(joined.body.result.tools, stockList.body.result.tools, "a stale switch cannot join catalogs");
+  assert.deepEqual((await rpc("tools/list", {}, { scope: "sports", extra: { MCP_SPLIT_SPORTS: "0" } })).body.result.tools.map((t) => t.name), sportsNames, "the Sports endpoint works either way");
   assert.deepEqual((await rpc("tools/list", {}, { scope: "sports", extra: { SPORTS_ENABLED: "0" } })).body.result.tools, [], "Sports off empties /mcp/sports");
-  const stockBytes = Buffer.byteLength(JSON.stringify(stockList.body.result.tools)), allBytes = Buffer.byteLength(JSON.stringify(joined.body.result.tools));
+  const stockBytes = Buffer.byteLength(JSON.stringify(stockList.body.result.tools)), allBytes = Buffer.byteLength(JSON.stringify([...stockList.body.result.tools, ...sportsList.body.result.tools]));
   assert.ok(stockBytes < allBytes * 0.6, `the stock list is under 60% of the joined list (${stockBytes} of ${allBytes} bytes)`);
   const list = { body: { result: { tools: [...stockList.body.result.tools, ...sportsList.body.result.tools] } } };
   // Every tool is read-only except the Sports entry check, which appends to the payout log (2026-12-02).
@@ -719,6 +781,18 @@ async function tool(name, args, opts) {
   const rx = await tool("get_odds_reactions", {});
   assert.equal(rx.isError, false, JSON.stringify(rx).slice(0, 400));
   assert.equal(rx.structuredContent.access, "owner");
+  assert.ok((await tool("get_odds_reactions", { limit: 1 })).structuredContent.results.alerts.length <= 1, "limit applies to the summary's lists");
+  // A contract past its end date with no result yet goes last and says so.
+  {
+    const theme = files["prediction-odds.json"].themes.find((t) => t.contracts.length > 1), first = theme.contracts[0], end = first.closeTime;
+    first.closeTime = new Date(now - 5 * 86_400_000).toISOString();
+    const past = (await tool("get_prediction_markets", { topic: theme.id, limit: 60 })).structuredContent;
+    const last = past.results.contracts[past.results.contracts.length - 1];
+    assert.ok(last.id === first.id && last.awaiting_result === true && past.results.contracts.filter((c) => c.awaiting_result).length === 1, "listed last, marked");
+    assert.ok(past.warnings.some((w) => /^AWAITING_RESULT: 1 /.test(w)));
+    assert.ok((await tool("get_prediction_markets", { contract_id: first.id })).structuredContent.warnings.some((w) => /^AWAITING_RESULT/.test(w)));
+    first.closeTime = end;
+  }
   assert.ok(rx.structuredContent.results.alerts.length >= 1 && rx.structuredContent.results.verdict_counts, "summary has alerts and verdict counts");
   const tests = (await tool("get_odds_reactions", { view: "tests", ticker: "SPY" })).structuredContent.results;
   assert.ok(tests.families.length && tests.families.every((f) => f.ticker === "SPY" && f.jumps.verdict), "tests filtered by stock");
@@ -834,6 +908,15 @@ async function tool(name, args, opts) {
   const capped = boundedJson(wide, { maxItems: 2 });
   assert.equal(capped.value.length, 3, "2 rows and a 'more' marker");
   assert.equal(boundedJson(wide, { maxItems: 100 }).value.length <= 13, true, "a large max_items still shrinks to fit");
+  // A list that runs into the future keeps today and the days after; a log
+  // keeps its newest rows (fixed 2026-12-26: the calendar kept its last days).
+  const daysFrom = (d, n) => Array.from({ length: n }, (_, i) => ({ date: new Date(Date.parse(d) + i * 86_400_000).toISOString().slice(0, 10) }));
+  const datesOf = (v) => v.filter((x) => typeof x === "object").map((x) => x.date);
+  const ahead = boundedJson(daysFrom("2026-10-30", 30), { maxItems: 4, nowMs: now }).value;
+  assert.deepEqual(datesOf(ahead), ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05"], "today and the days after it");
+  assert.ok(/3 earlier items/.test(ahead[0]) && /23 later items/.test(ahead[ahead.length - 1]), JSON.stringify([ahead[0], ahead[ahead.length - 1]]));
+  assert.deepEqual(datesOf(boundedJson(daysFrom("2026-10-04", 30), { maxItems: 4, nowMs: now }).value), ["2026-10-30", "2026-10-31", "2026-11-01", "2026-11-02"], "a log that ends today keeps its newest rows");
+  assert.deepEqual(datesOf(boundedJson(daysFrom("2026-10-06", 30), { maxItems: 4, nowMs: now }).value), ["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04"], "two days ahead of today: the last rows still fill the list");
 
   // Option chains.
   const oc = await tool("get_option_chain", { ticker: "nvda", strikes: 3 });
@@ -841,7 +924,10 @@ async function tool(name, args, opts) {
   const ocr = oc.structuredContent.results;
   assert.deepEqual(ocr.expirations.map((e) => e.date), ["2026-11-06", "2026-11-20"]);
   assert.equal(ocr.expiry, "2026-11-20", "defaults to the first expiry at least a week out");
-  assert.equal(ocr.dte, 17);
+  assert.equal(ocr.dte, 18, "calendar days from today's Eastern date (counting hours to midnight UTC read 17)");
+  // 9:30 PM ET is already the next day in UTC; the count stays on the Eastern date.
+  const lateCtx = { principal: { owner: true }, store, env: {}, now: () => Date.parse("2026-11-03T02:30:00Z") };
+  assert.equal((await TOOLS.find((t) => t.name === "get_option_chain").run(lateCtx, { ticker: "NVDA" })).results.dte, 18, "same count late in the evening");
   assert.equal(ocr.spot_as_of, "2026-11-02T14:58:00Z");
   assert.deepEqual(ocr.calls.map((c) => c.strike), [195, 200, 205], "nearest strikes to spot, in strike order");
   assert.deepEqual(ocr.calls[1], { strike: 200, bid: 2, ask: 3, mid: 2.5, last: 2.5, iv: 0.45, oi: 1000, volume: 50, moneyness_pct: 0 });
@@ -1230,6 +1316,15 @@ async function tool(name, args, opts) {
   // Shares.
   const sh = (await tool("evaluate_position", { symbol: "NVDA", kind: "shares", quantity: 150, cost: 180 }, ko)).structuredContent;
   assert.equal(sh.results.position.pnl_usd, Math.round((101 - 180) * 150), "live stock quote");
+  assert.ok(!sh.warnings.some((w) => /^STALE_BOOK/.test(w)), "a bid beside the last price is used");
+  // A closed market's old bid (717.24 against a last price of 632.60) is left
+  // out: selling is priced at the last price, and the answer says so.
+  files["QQQ.json"] = { builtAtIso: "2026-11-02T14:00:00Z", symbol: "QQQ", spot: 632.6 };
+  const qq = (await tool("evaluate_position", { symbol: "QQQ", kind: "shares", quantity: 10, cost: 600 }, ko)).structuredContent;
+  assert.ok(qq.warnings.some((w) => /^STALE_BOOK/.test(w)), JSON.stringify(qq.warnings || qq).slice(0, 300));
+  const sellAll = qq.results.alternatives.find((a) => a.id === "sell");
+  assert.ok(!/717/.test(JSON.stringify(sellAll)) && /6,?326/.test(JSON.stringify(sellAll)), JSON.stringify(sellAll));
+  delete files["QQQ.json"];
   // Switch off: hidden.
   const offSw = { headers: ko.headers, extra: { MCP_OWNER_KEY: kKey, MCP_POSITION_EVAL: "0" } };
   assert.ok(!(await rpc("tools/list", {}, offSw)).body.result.tools.some((t) => t.name === "evaluate_position"), "the switch removes the tool");
@@ -1308,6 +1403,18 @@ async function tool(name, args, opts) {
     const all = await R("get_storylines", {}); assert.deepEqual(all.results.storylines.map((x) => x.symbol), ["NVDA"], "severity 2 and up unless asked");
     assert.deepEqual((await R("get_storylines", { min_severity: 1 })).results.storylines.map((x) => x.symbol), ["NVDA", "AAPL"], "worst first");
     assert.equal((await R("get_storylines", { symbol: "nvda" })).results.storylines.length, 1);
+    // What the status rests on, and which way each story points: the newest
+    // can be good news on a matter that has been getting worse (2026-12-26).
+    const turned = files["news-storylines.json"].lines.NVDA;
+    Object.assign(turned, { lead: "probe" });
+    Object.assign(turned.threads[0], { why: "4 bad-news items in 5 days, 1 in the 5 before", items: [{ at: "2026-11-01T14:00:00Z", title: "Judge tosses the made-up probe", dir: 1 }, { at: "2026-10-31T14:00:00Z", title: "Made-up probe widens", dir: -1 }] });
+    let sl = (await R("get_storylines", { symbol: "NVDA" })).results.storylines[0];
+    assert.deepEqual([sl.status, sl.direction, sl.latest_direction, sl.status_why, sl.threads[0].status_why], ["escalating", "bad news", "good news", "4 bad-news items in 5 days, 1 in the 5 before", "4 bad-news items in 5 days, 1 in the 5 before"]);
+    assert.deepEqual(sl.threads[0].latest.map((x) => x.direction), ["good news", "bad news"]);
+    // The model's read set the status: the story it quotes, not the rule's reason.
+    Object.assign(turned, { status: "developing", by: "read", read: { on: "2026-11-01", statusTitle: "Judge tosses the made-up probe" } });
+    sl = (await R("get_storylines", { symbol: "NVDA" })).results.storylines[0];
+    assert.equal(sl.status_why, "Judge tosses the made-up probe");
   }
 
   // Fixtures for the stock tools.
@@ -1336,6 +1443,14 @@ async function tool(name, args, opts) {
     { date: "2026-08-26", session: "PM", surprisePct: -2, impliedMoveEstPct: 0.06, movePct: 0.02, pre10Pct: -0.01, week1Pct: 0.03 },
   ], longRun: { n: 30, since: "2018-01-01", avgAbsMovePct: 0.0662, maxAbsMovePct: 0.1618 } };
   files["NVDA.json"].fundamentals = { revenue: 1e11, forwardPE: 30, revenueGrowthYoy: 50, grossMargin: 0.75, nextEarningsDate: "2026-11-05" };
+  // A rating shown beside newer news of a cut says so in the warnings.
+  const nvFile = files["NVDA.json"];
+  files["NVDA.json"] = { ...nvFile, credit: { v: 1, status: "ok", rating: "AA", ratingAgency: "S&P", ratingAsOf: "2025-06-01", outlook: "stable", spreadBp: 60, level: "ok", why: [], ratingNews: { title: "Moody's downgrades Nvidia", date: "2026-10-20", dir: "down", link: null } } };
+  const rated = await R("get_stock", { ticker: "NVDA" });
+  assert.ok(rated.warnings.some((w) => w.startsWith("RATING_NEWS: NVDA's rating here is AA from S&P as of 2025-06-01, but newer news (2026-10-20) says \"Moody's downgrades Nvidia\"")), JSON.stringify(rated.warnings));
+  files["NVDA.json"].credit.ratingNews = null;
+  assert.ok(!(await R("get_stock", { ticker: "NVDA" })).warnings.some((w) => w.startsWith("RATING_NEWS")), "no rating news, no warning");
+  files["NVDA.json"] = nvFile;
   // The earnings files in the shapes the build writes them: the call index
   // keyed by symbol (rows name it `sym`), the call's detail, the event plan
   // keyed by symbol, and the forecast's `companies` array.
@@ -1427,6 +1542,29 @@ async function tool(name, args, opts) {
   assert.ok(!("top_picks_event_plan" in esPub.results) && !("earnings_forecast" in esPub.results), "public: no Owner fields");
   assert.equal(esPub.results.last_call.headline, "Data center sales rose again", "the call is public");
   assert.equal((await R("get_earnings_setup", { symbol: "AAPL" })).results.last_call, null, "no call saved: null");
+  // A stock outside the earnings week board reads its own upcoming report
+  // (`earningsHx.next`): date, session and implied move (fixed 2026-12-26).
+  files["AAPL.json"].earningsHx = { events: [], next: { date: "2026-12-03", session: "PM", impliedMovePct: 0.045 } };
+  const esNext = (await R("get_earnings_setup", { symbol: "AAPL" })).results.next_report;
+  assert.deepEqual([esNext.date, esNext.session, esNext.implied_move_pct], ["2026-12-03", "PM", 4.5]);
+  // Sources that name another day are listed and warned about; tastytrade's
+  // date is the Owner's only; a day apart, or the last report under a wrong
+  // date, is not a disagreement (2026-12-26).
+  const calWas = files["calendar.json"].events, tastyWas = files["tastytrade-metrics.json"];
+  files["calendar.json"].events = [...calWas, { type: "earnings", symbol: "AAPL", date: "2026-11-24", session: "AM", source: "Nasdaq" }, { type: "earnings", symbol: "NVDA", date: "2026-11-12", session: "PM", source: "Nasdaq" }];
+  files["tastytrade-metrics.json"] = { asOf: "2026-11-02T14:00:00Z", rows: { AAPL: { earn: { date: "2026-12-10", session: "PM" } } } };
+  const esOwn = await R("get_earnings_setup", { symbol: "AAPL" }), esAny = await R("get_earnings_setup", { symbol: "AAPL" }, pub);
+  assert.deepEqual(esOwn.results.next_report.other_dates, [{ date: "2026-11-24", session: "AM", sources: ["Calendar page (Nasdaq)"] }, { date: "2026-12-10", session: "PM", sources: ["tastytrade"] }]);
+  assert.ok(esOwn.warnings.some((x) => /^DATE_DISAGREES: .*2026-12-03 here, 2026-11-24 from Calendar page \(Nasdaq\); 2026-12-10 from tastytrade/.test(x)), JSON.stringify(esOwn.warnings));
+  assert.deepEqual(esAny.results.next_report.other_dates.map((x) => x.date), ["2026-11-24"], "public: the Calendar's date only");
+  assert.ok(!/tastytrade/i.test(JSON.stringify(esAny)), "public: nothing from the Owner's feed, not even its name");
+  files["AAPL.json"].earningsHx.events = [{ date: "2026-10-29", session: "PM", epsActual: 1.9 }];
+  files["tastytrade-metrics.json"].rows.AAPL.earn = { date: "2026-12-04", session: "AM" };
+  const esSame = await R("get_earnings_setup", { symbol: "AAPL" });
+  assert.ok(!("other_dates" in esSame.results.next_report) && !esSame.warnings.some((x) => /DATE_DISAGREES/.test(x)), "one day apart, or 26 days after the last report: the same report");
+  files["calendar.json"].events = calWas;
+  if (tastyWas === undefined) delete files["tastytrade-metrics.json"]; else files["tastytrade-metrics.json"] = tastyWas;
+  delete files["AAPL.json"].earningsHx;
 
   // compare_stocks
   const cs = await R("compare_stocks", { symbols: ["NVDA", "aapl"] });
@@ -1451,6 +1589,7 @@ async function tool(name, args, opts) {
   assert.equal(hv.results.market_risk.fall_odds[0].chance_pct, 22);
   assert.equal(hv.results.market_risk.booms_busts.whole_market_stage, "boom");
   assert.equal(hv.results.book.engine_open, 1);
+  assert.ok(!("not_at_webull" in hv.results.book), "a brief from before the labels says nothing");
   assert.equal(hv.results.top_picks_mode, "auto");
   assert.match(JSON.stringify(await tool("get_house_view", {}, pub)), /Unknown tool/, "hidden from public");
 
@@ -1463,6 +1602,19 @@ async function tool(name, args, opts) {
   const wc = await R("whats_changed_for_me", { since: "2026-11-01" });
   assert.deepEqual(wc.results.held_now.MU, ["fundamentals shares"]);
   assert.deepEqual(wc.results.held_now.SPY, ["macro put"]);
+  // A trade the paper account never bought is labeled and still counted
+  // (Owner decision, 2026-12-24); the label hides with MCP_BOOK_EXPOSURE.
+  files["owner-market-brief.json"].desk.notAtWebull = ["MAC-SPY-2"];
+  const wcTag = await R("whats_changed_for_me", { since: "2026-10-01" });
+  assert.deepEqual(wcTag.results.held_now.SPY, ["macro put (not at Webull)"]);
+  assert.deepEqual(wcTag.results.held_now.MU, ["fundamentals shares"], "a bought trade has no label");
+  assert.equal(wcTag.results.engines.opened.find((t) => t.symbol === "SPY").note, "not at Webull");
+  assert.ok(!("note" in wcTag.results.engines.opened.find((t) => t.symbol === "MU")));
+  const hvTag = (await R("get_house_view", {})).results.book;
+  assert.deepEqual([hvTag.engine_open, hvTag.not_at_webull], [2, { top_picks: 0, engines: 1 }], "still counted as open");
+  const noBook = { headers: so.headers, extra: { ...so.extra, MCP_BOOK_EXPOSURE: "0" } };
+  assert.deepEqual((await R("whats_changed_for_me", { since: "2026-11-01" }, noBook)).results.held_now.SPY, ["macro put"], "the book switch hides the label");
+  delete files["owner-market-brief.json"].desk.notAtWebull;
   files["engines-record.json"].open.pop();
   assert.deepEqual(wc.results.news_flags.map((f) => [f.symbol, f.made_by, f.action, f.rule, f.acted, f.label, f.surprise, f.title]),
     [["AMD", "fundamentals", "close", "guide-cut", true, "guidance", -2, "AMD cuts its outlook"]], "news flags read the rows' own fields");
@@ -1499,7 +1651,7 @@ async function tool(name, args, opts) {
   // Coverage: every site page is reachable through a tool or a reference note.
   const lf = (await R("list_features", {})).results;
   const feats = lf.features || lf;
-  for (const id of ["compare", "strategies", "running-costs", "owner-settings", "update-checker", "stock"]) {
+  for (const id of ["compare", "strategies", "mission-control", "running-costs", "owner-settings", "update-checker", "stock"]) {
     const f = feats.find((x) => x.id === id);
     assert.ok(f && f.read_with, id + " has a tool");
   }
@@ -1519,14 +1671,14 @@ async function tool(name, args, opts) {
   const pKey = "p".repeat(20) + randomBytes(16).toString("hex");
   const po = { headers: { authorization: `Bearer ${pKey}` }, extra: { MCP_OWNER_KEY: pKey } };
   const pub = { headers: {}, extra: { MCP_PUBLIC_ACCESS: "1" } };
-  // The Sports prompts sit with the Sports tools at /mcp/sports (2026-12-23).
+  // The Sports prompts sit with the Sports tools at the Sports endpoint (2026-12-23).
   const ps = { ...po, scope: "sports" };
   const stockPrompts = (await rpc("prompts/list", {}, po)).body.result.prompts;
   const sportsPrompts = (await rpc("prompts/list", {}, ps)).body.result.prompts;
   assert.ok(!stockPrompts.some((p) => p.name.startsWith("sports_")) && sportsPrompts.length && sportsPrompts.every((p) => p.name.startsWith("sports_")), "each address lists its own prompts");
   const ownerList = [...stockPrompts, ...sportsPrompts];
   assert.equal(ownerList.length, PROMPTS.length, "the Owner sees every prompt across the two addresses");
-  assert.equal((await rpc("prompts/list", {}, { ...po, extra: { ...po.extra, MCP_SPLIT_SPORTS: "0" } })).body.result.prompts.length, PROMPTS.length, "joined again with the switch off");
+  assert.equal((await rpc("prompts/list", {}, { ...po, extra: { ...po.extra, MCP_SPLIT_SPORTS: "0" } })).body.result.prompts.length, stockPrompts.length, "a stale switch cannot mix prompts");
   for (const p of ownerList) {
     assert.ok(p.name && p.title && p.description && Array.isArray(p.arguments), p.name);
     for (const a of p.arguments) assert.deepEqual(Object.keys(a).sort(), ["description", "name", "required"], "no internal fields leak");
@@ -1623,7 +1775,7 @@ async function tool(name, args, opts) {
     }
   }
   const aKey = "a".repeat(20) + randomBytes(16).toString("hex");
-  // With every tool on one address (MCP_SPLIT_SPORTS=0) the Owner sees every card.
+  // An old switch cannot restore the merged card list.
   const ao = { headers: { authorization: `Bearer ${aKey}` }, extra: { MCP_OWNER_KEY: aKey, MCP_SPLIT_SPORTS: "0" } };
   const pub = { headers: {}, extra: { MCP_PUBLIC_ACCESS: "1" } };
   const metaOf = (list, name) => list.find((t) => t.name === name)?._meta;
@@ -1632,14 +1784,14 @@ async function tool(name, args, opts) {
   const stockCards = (await rpc("resources/list", {}, splitOwner)).body.result.resources.map((r) => r.uri);
   const sportsCards = (await rpc("resources/list", {}, { ...splitOwner, scope: "sports" })).body.result.resources.map((r) => r.uri);
   assert.ok(!stockCards.includes("ui://mingstreet/game-day.html") && stockCards.length === APP_CARDS.length - 1, "/mcp has the stock cards");
-  assert.deepEqual(sportsCards, ["ui://mingstreet/game-day.html"], "/mcp/sports has the game-day card");
+  assert.deepEqual(sportsCards, ["ui://mingstreet/game-day.html"], "the Sports endpoint has the game-day card");
   assert.equal((await rpc("resources/read", { uri: "ui://mingstreet/game-day.html" }, splitOwner)).body.error.code, -32002, "and only there");
-  const ownerTools = (await rpc("tools/list", {}, ao)).body.result.tools;
+  const ownerTools = [...(await rpc("tools/list", {}, ao)).body.result.tools, ...(await rpc("tools/list", {}, { ...ao, scope: "sports" })).body.result.tools];
   for (const c of APP_CARDS) {
     assert.deepEqual(metaOf(ownerTools, c.tool), { ui: { resourceUri: c.uri }, "ui/resourceUri": c.uri }, `${c.tool} links its card`);
   }
   assert.equal(ownerTools.filter((t) => t._meta).length, APP_CARDS.length, "only the card tools carry _meta");
-  const ownerRes = (await rpc("resources/list", {}, ao)).body.result.resources;
+  const ownerRes = [...(await rpc("resources/list", {}, ao)).body.result.resources, ...(await rpc("resources/list", {}, { ...ao, scope: "sports" })).body.result.resources];
   assert.deepEqual(ownerRes.map((r) => r.uri).sort(), APP_CARDS.map((c) => c.uri).sort());
   for (const r of ownerRes) assert.equal(r.mimeType, UI_MIME);
   const pubRes = (await rpc("resources/list", {}, pub)).body.result.resources.map((r) => r.uri);
@@ -1672,43 +1824,29 @@ async function tool(name, args, opts) {
   assert.equal(writeAttempts.length, 0, "cards write nothing");
 }
 
-// ---- /mcp/sports, the second address (2026-12-23) ----
+// ---- Independent deployments, each with its own /mcp ----
 {
   const route = (url) => mcpRouteOf({ url, query: {} });
-  assert.deepEqual(route("/mcp/sports"), { action: "mcp", scope: "sports" });
-  assert.deepEqual(route("/mcp/sports/"), { action: "mcp", scope: "sports" });
-  assert.deepEqual(route("/api/auth/mcp?scope=sports"), { action: "mcp", scope: "sports" });
-  assert.deepEqual(route("/.well-known/oauth-protected-resource/mcp/sports"), { action: "mcp-meta", kind: "resource", scope: "sports" });
-  assert.deepEqual(route("/.well-known/oauth-authorization-server/mcp/sports"), { action: "mcp-meta", kind: "as" }, "one authorization server for both");
-  assert.deepEqual(route("/mcp"), { action: "mcp" });
-  // Each address has its own resource URL and metadata; one token audience.
-  const meta = await call(authHandler, { query: { action: "mcp-meta", kind: "resource", scope: "sports" } });
-  assert.equal(meta.body.resource, `${ORIGIN}/mcp/sports`);
-  assert.equal(meta.body.resource_name, "Mingstreet Sports");
-  assert.deepEqual(meta.body.authorization_servers, [ORIGIN]);
-  assert.equal((await call(authHandler, { query: { action: "mcp-meta", kind: "resource" } })).body.resource, `${ORIGIN}/mcp`, "the stock address is unchanged");
-  assert.ok(oauth.resourceAllowed(`${ORIGIN}/mcp/sports`, ORIGIN) && oauth.resourceAllowed(`${ORIGIN}/mcp/sports/`, ORIGIN), "a sign-in may ask for /mcp/sports");
-  assert.ok(!oauth.resourceAllowed(`${ORIGIN}/mcp/other`, ORIGIN) && !oauth.resourceAllowed("https://evil.example/mcp/sports", ORIGIN));
+  assert.equal(route("/mcp/sports"), null);
+  assert.equal(route("/.well-known/oauth-protected-resource/mcp/sports"), null);
+  assert.deepEqual(route("/mcp?scope=sports"), { action: "mcp" });
+  assert.ok(!oauth.resourceAllowed(`${ORIGIN}/mcp/sports`, ORIGIN));
+  assert.ok(!oauth.resourceAllowed("https://other.test/mcp", ORIGIN));
   const anon = await rpc("tools/list", {}, { headers: {}, scope: "sports" });
   assert.equal(anon.statusCode, 401);
-  assert.match(anon.headers["www-authenticate"], /resource_metadata="https:\/\/mingstreet\.test\/\.well-known\/oauth-protected-resource\/mcp\/sports"/);
-  // The same access token works at both addresses.
-  assert.equal((await rpc("tools/list", {}, { scope: "sports" })).statusCode, 200);
-  // initialize: each address names itself and points at the other.
+  assert.ok(anon.headers["www-authenticate"].includes(`resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/mcp"`));
   const iStock = (await rpc("initialize", { protocolVersion: "2025-06-18" })).body.result;
   const iSports = (await rpc("initialize", { protocolVersion: "2025-06-18" }, { scope: "sports" })).body.result;
   assert.equal(iStock.serverInfo.name, "mingstreet");
   assert.equal(iSports.serverInfo.name, "mingstreet-sports");
   assert.equal(iSports.serverInfo.version, iStock.serverInfo.version);
   assert.match(iStock.instructions, /list_features/);
-  assert.match(iStock.instructions, /\/mcp\/sports/);
   assert.ok(!/sports_/.test(iStock.instructions), "the stock text names no Sports tool");
   assert.match(iSports.instructions, /NBA, NFL, MLB and soccer/);
   assert.match(iSports.instructions, /sports_game_day/);
-  assert.match(iSports.instructions, /separate server at https:\/\/mingstreet\.test\/mcp\./);
   for (const name of ["sports_best_bets", "sports_evaluate_entry", "sports_get_board"]) assert.ok(iSports.instructions.includes(name), `the Sports text names ${name}`);
   const joinedInit = (await rpc("initialize", { protocolVersion: "2025-06-18" }, { extra: { MCP_SPLIT_SPORTS: "0" } })).body.result.instructions;
-  assert.match(joinedInit, /sports_game_day/, "switch off: /mcp describes both");
+  assert.equal(joinedInit, iStock.instructions);
   // Every tool the instructions name is a real tool.
   for (const text of [iStock.instructions, iSports.instructions]) {
     for (const n of text.match(/\b(?:get|sports|list|value|evaluate|stress|scan|price|schwab)_[a-z_]+\b/g) || []) {
@@ -1716,22 +1854,20 @@ async function tool(name, args, opts) {
       assert.ok(TOOLS.some((t) => t.name === n), `instructions name a real tool: ${n}`);
     }
   }
-  // A Sports tool called at /mcp says where it lives; a caller who may not
-  // use it gets the plain unknown-tool answer.
+  // Neither site advertises or executes the other catalog.
   const misplaced = await rpc("tools/call", { name: "sports_list_games", arguments: { sport: "nba" } });
-  assert.match(misplaced.body.error.message, /sports_list_games is on the Sports server at https:\/\/mingstreet\.test\/mcp\/sports/);
+  assert.equal(misplaced.body.error.message, "Unknown tool: sports_list_games");
   const back = await rpc("tools/call", { name: "list_features", arguments: {} }, { scope: "sports" });
-  assert.match(back.body.error.message, /on the stock server at https:\/\/mingstreet\.test\/mcp$/);
+  assert.equal(back.body.error.message, "Unknown tool: list_features");
   const pubCall = await rpc("tools/call", { name: "sports_list_games", arguments: { sport: "nba" } }, { headers: {}, extra: { MCP_PUBLIC_ACCESS: "1" } });
   assert.equal(pubCall.body.error.message, "Unknown tool: sports_list_games", "no hint for a tool the caller cannot use");
-  // A browser opening /mcp/sports gets its own page; the card lists it.
+  // Sports identifies only its own connector.
   const page = await call((req, res) => handleMcpRequest(req, res, { ...deps(), scope: "sports" }), { method: "GET", headers: { accept: "text/html" } });
   assert.match(String(page.body), /Mingstreet Sports MCP server/);
-  assert.match(String(page.body), /https:\/\/mingstreet\.test\/mcp\/sports/);
+  assert.ok(String(page.body).includes(`${ORIGIN}/mcp`));
   assert.ok(!/sports_/.test(String(page.body)));
   const card = await call(authHandler, { query: { action: "mcp-meta", kind: "card" } });
-  assert.deepEqual(card.body.related[0].remotes, [{ type: "streamable-http", url: `${ORIGIN}/mcp/sports` }]);
-  assert.equal(card.body.related[0].protectedResourceMetadata, `${ORIGIN}/.well-known/oauth-protected-resource/mcp/sports`);
+  assert.equal(card.body.related, undefined);
 }
 
 console.log("mcp-smoke: ok");

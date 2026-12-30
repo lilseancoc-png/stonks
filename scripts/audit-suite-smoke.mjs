@@ -5,13 +5,13 @@
 // the report comparison, the public log (no subject and no finding text), and
 // the in-page probe in a real browser when Playwright is installed.
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { CHECKS, JUDGMENT, AREAS, PRESETS, selectChecks, judgmentFor } from "../lib/audit/checks.mjs";
 import { createContext, dirStore } from "../lib/audit/context.mjs";
 import { runChecks, buildReport, publicLines, compareReports, reportMarkdown } from "../lib/audit/report.mjs";
-import { PAGE_PROBE_JS } from "../lib/audit/site.mjs";
+import { PAGE_PROBE_JS, REUSED_READ, reuseReads } from "../lib/audit/site.mjs";
 import { STANDING_RULES, RULE_CHECKS, rulesTable } from "../lib/audit/rules.mjs";
 import { assessPr, inMergeWindow, claimsOf, statesAudit } from "../lib/audit/threads.mjs";
 import { normalizeDataKey, inCheck, createTouches, sourceRead, setTouchSink } from "../lib/audit/touch.mjs";
@@ -271,7 +271,7 @@ await t("coverage: reads are booked to the check that made them", async () => {
   assert.equal(normalizeDataKey("picks-run-{DATE}.json"), "picks-run-<date>.json");
   assert.equal(endpointIdOf("/.well-known/oauth-authorization-server"), "/api/auth/mcp-meta");
   assert.equal(endpointIdOf("/api/data/manifest.json"), "/api/data");
-  assert.equal(endpointIdOf("/mcp/sports"), "/api/auth/mcp", "the Sports MCP address is the MCP function");
+  assert.notEqual(endpointIdOf("/mcp/sports"), "/api/auth/mcp", "the market site cannot serve Sports");
 });
 await t("coverage map: inventory, live and test touches, earlier runs, never", async () => {
   const at = "2026-12-01T02:00:00.000Z", before = "2026-11-28T02:00:00.000Z", stale = "2026-10-01T02:00:00.000Z";
@@ -356,6 +356,21 @@ await t("public lines carry no subject and no finding text", () => {
   for (const bad of ["AAPL", "MSFT", "UVXY", "NVDA", "E0", "fell from", "never-trade", "2099"]) assert.ok(!text.includes(bad), `public log leaks ${bad}`);
   assert.ok(/^FAIL engines\.rules/m.test(text));
 });
+await t("the paper book's dollar sizes and the record's win rate stay out of the public log", async () => {
+  const rep = { ran: ["risk.book", "risk.stress", "picks.track-record", "cost.ai"], results: {
+    "risk.book": { state: "pass", counts: { trades: 41, netDeltaUsd: 123456, sp500Usd: -98765, grossUsd: 222333, decayDayUsd: -444, badDayUsd: -5555, opposite: 0 } },
+    "risk.stress": { state: "warn", counts: { windows: 6, worstUsd: -77777 } },
+    "picks.track-record": { state: "pass", counts: { open: 1, closed: 45, winRate: 0.654, gainPct: 3.21 } }, "cost.ai": { state: "pass", counts: { avg10: 2.8 } } },
+    summary: { pass: 3, warn: 1, fail: 0, skip: 0 }, changes: { new: [], fixed: [] } };
+  const text = publicLines(rep).join("\n");
+  assert.ok(/risk\.book {2}trades=41 opposite=0$/m.test(text) && /risk\.stress {2}windows=6$/m.test(text) && /track-record {2}open=1 closed=45$/m.test(text) && /avg10=2\.8/.test(text), text);
+  assert.ok(!/usd|rate=|pct|123456|98765|222333|77777|0\.654|3\.21/i.test(text), text);
+  assert.ok(!/\b\w*(?:usd|pct|rate)=/i.test(publicLines(report).join("\n")), "nor in the full run");
+  // A dollar count under another name would print: every `_usd` field of the
+  // book and the stress total must go under a key that ends in Usd.
+  const src = await readFile(new URL("../lib/audit/store.mjs", import.meta.url), "utf8");
+  for (const m of src.matchAll(/([A-Za-z0-9_]+): (?:b\.[a-z0-9_]+_usd\b|worstLoss\b)/g)) assert.match(m[1], /Usd$/, m[0]);
+});
 await t("markdown lists failures first with their items", () => {
   const m = reportMarkdown(report);
   assert.ok(m.indexOf("## Fail") < m.indexOf("## Warn"));
@@ -375,6 +390,56 @@ await t("in-page probe runs on a real page", async () => {
     assert.equal(p.junk.length, 1); assert.equal(p.units.length, 1);
     assert.equal(p.unnamed, 1); assert.equal(p.sortBad.length, 1); assert.ok(p.overflow);
   } finally { await browser.close(); }
+});
+
+// Public files are read once per run and handed to the later page loads
+// (2026-12-24, server time); an error or a refusal is asked again each time.
+await t("page loads share one read of each public file", async () => {
+  for (const yes of ["/data/AAPL.json", "/api/auth/me?data=manifest-free.json", "/api/macro-live?tape=1"]) assert.ok(REUSED_READ.test(yes), yes);
+  for (const no of ["/", "/app.js", "/api/auth/me", "/api/auth/login", "/mcp"]) assert.ok(!REUSED_READ.test(no), no);
+  let pw;
+  try { pw = await import(process.env.PLAYWRIGHT_MODULE || "playwright"); pw = pw.chromium ? pw : pw.default; } catch { console.log("skip: Playwright not installed, reuse not run in a browser"); return; }
+  const { createServer } = await import("node:http");
+  const hits = {};
+  const server = createServer((req, res) => {
+    hits[req.url] = (hits[req.url] || 0) + 1;
+    const send = (status, type, cache, body, more = {}) => { res.writeHead(status, { "content-type": type, "cache-control": cache, ...more }); res.end(body); };
+    if (req.url === "/data/a.json") return send(307, "text/plain", "public", "", { location: "/api/auth/me?data=a.json" });
+    if (req.url === "/api/auth/me?data=a.json") return send(200, "application/json", "public, max-age=60", '{"n":7}');
+    if (req.url === "/data/owner.json") return send(401, "application/json", "private, no-store", "{}");
+    if (req.url === "/data/private.json") return send(200, "application/json", "private, no-store", "{}");
+    if (req.url === "/api/broken") return send(502, "application/json", "no-store", "{}");
+    if (req.url === "/api/auth/me") return send(200, "application/json", "public", "{}");
+    return send(200, "text/html", "no-store", "<p>page</p>");
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const origin = `http://127.0.0.1:${server.address().port}`, kept = new Map();
+  const browser = await pw.chromium.launch({ headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}) });
+  try {
+    const seen = [];
+    const load = async () => {
+      const context = await browser.newContext({ serviceWorkers: "block" });
+      await reuseReads(context, origin, kept);
+      const page = await context.newPage(), statuses = [];
+      page.on("response", (r) => statuses.push(`${r.status()} ${new URL(r.url()).pathname}`));
+      await page.goto(origin + "/");
+      seen.push(await page.evaluate(async () => {
+        const got = {};
+        for (const u of ["/data/a.json", "/data/owner.json", "/data/private.json", "/api/broken", "/api/auth/me"]) { const r = await fetch(u); got[u] = [r.status, await r.text()]; }
+        return got;
+      }));
+      assert.ok(statuses.includes("401 /data/owner.json") && statuses.includes("502 /api/broken"), "the pass still sees refusals and server errors");
+      await context.close();
+    };
+    await Promise.all([load(), load()]); await load();
+    for (const got of seen) {
+      assert.deepEqual(got["/data/a.json"], [200, '{"n":7}']);
+      assert.deepEqual([got["/data/owner.json"][0], got["/api/broken"][0]], [401, 502]);
+    }
+    assert.equal(hits["/api/auth/me?data=a.json"], 1, "three page loads, one read of the public file");
+    for (const u of ["/api/broken", "/data/owner.json", "/data/private.json"]) assert.ok(hits[u] >= 2, `${u} is not kept`);
+    assert.equal(hits["/api/auth/me"], 3, "the sign-in check goes to the site every time");
+  } finally { await browser.close(); server.close(); }
 });
 
 await t("a failed test keeps the assert message that the tail drops", () => {

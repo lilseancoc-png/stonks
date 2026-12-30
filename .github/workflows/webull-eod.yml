@@ -13,6 +13,12 @@ on:
     - cron: '40,50 19 * * 1-5'
     - cron: '40,50 20 * * 1-5'
   workflow_dispatch:
+    inputs:
+      skip_return_check:
+        description: "Run even if the site still serves old code after an outage"
+        type: boolean
+        required: false
+        default: false
 concurrency:
   group: stonks-webull-eod
   cancel-in-progress: false
@@ -31,9 +37,39 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: "22"
+      # Back from an outage on old code? Then wait for a new deploy instead of
+      # running the old mirror over the missed days (docs/site-down.md). One
+      # page read on a normal run; an error never blocks the mirror.
+      - name: Check the site runs current code
+        id: page
+        if: ${{ !inputs.skip_return_check }}
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          WEBULL_MIRROR_URL: ${{ vars.WEBULL_MIRROR_URL }}
+          WEBULL_RETURN_GUARD: ${{ vars.WEBULL_RETURN_GUARD }}
+        run: node scripts/webull-return-guard.mjs page
+      - name: Check when the mirror last ran
+        id: hold
+        if: ${{ steps.page.outputs.stale == '1' }}
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          WEBULL_RETURN_GUARD: ${{ vars.WEBULL_RETURN_GUARD }}
+        run: npm ci --no-audit --no-fund --ignore-scripts && node scripts/webull-return-guard.mjs ledger
+      - name: Wait for a new deploy
+        if: ${{ steps.hold.outputs.hold == '1' }}
+        run: |
+          echo "The site is back but still runs the code from before the outage. Deploy main in Vercel (docs/site-down.md), then run this again."
+          exit 1
       - name: Monitor final entries and emergency closes
         env:
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          WEBULL_MIRROR_URL: ${{ vars.WEBULL_MIRROR_URL }}
           WEBULL_EOD_SCHEDULE: ${{ github.event.schedule }}
           WEBULL_EOD_WAIT_FOR_WINDOW: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
         run: node scripts/webull-eod-trigger.mjs

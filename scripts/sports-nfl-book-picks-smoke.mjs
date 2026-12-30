@@ -113,7 +113,7 @@ assert.equal(bookBand({ market: { state: 'thin', low: 0.7 } }), 'no book price',
   const asked = [];
   const deps = (env) => ({ env: { PRIVATE_DATA_ENABLED: '1', ...env }, getSession: async () => ({ sub: 'owner', tr: true, tp: true }), store: { rawGet: async () => null }, now: () => now,
     loadPropSources: async (a) => { asked.push(a.parts || null); return sources({ state: 'ok', quotes }); } });
-  const req = { method: 'GET', query: { sports: 'props', sport: 'nfl' }, headers: {} };
+  const req = { method: 'GET', query: { sports: 'props', sport: 'nfl', refresh: '1' }, headers: {} };
   const on = res(); await handleSportsRequest(req, on, deps({}));
   assert.equal(on.code, 200);
   assert.deepEqual(asked[0], ['lines', 'injuries', 'reference'], 'the NFL board asks for the book prices');

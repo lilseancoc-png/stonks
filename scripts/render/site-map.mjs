@@ -130,6 +130,7 @@ export const SITE_SECTIONS = [
   {
     id: 'owner', label: 'Owner · Desk', short: 'Owner', desc: 'The private daily read', owner: true,
     items: [
+      { id: 'mission-control', label: 'Mission Control', alias: 'All windows several pages at once multi view dashboard wall watch', blurb: 'Several pages live on one screen. Tap one to jump into it, or leave them all up and watch.' },
       { id: 'owner-market-brief', hub: 'owner-brief', label: 'Owner Market Brief', alias: 'Private digest outlook predictions scenarios research', blurb: 'The full site read, with private research, conditional paths, counterevidence and a curated review shortlist.' },
       { id: 'narratives', hub: 'owner-brief', label: 'Market themes', alias: 'Narratives', blurb: 'The big stories driving money right now, such as AI spending, and which stocks ride them.' },
       { id: 'nightly-analyst', hub: 'owner-brief', label: 'Nightly analyst', alias: 'AI analyst evening review night note engine trades Top Picks Webull fills data health AI spend charts findings', blurb: 'Each trading evening an AI reads the day\'s trades, fills, data checks and AI spend, and writes a short note with charts.' },
@@ -157,7 +158,7 @@ export const SITE_SECTIONS = [
   {
     id: 'owner-research', label: 'Owner · Research', short: 'Research', desc: 'Private studies and data', owner: true,
     items: [
-      { id: 'quant-labs', hub: 'research-labs', label: 'Quant labs', alias: 'Market odds drawdown chance calibration factors volatility forecast annual report risk factors registry', blurb: 'Chance of a market fall, how honest the site\'s stated chances have been, factor and volatility reads, annual report changes.' },
+      { id: 'quant-labs', hub: 'research-labs', label: 'Quant labs', alias: 'Market odds drawdown chance calibration factors volatility forecast annual report risk factors registry', blurb: 'Chance of a market fall, how honest the site\'s stated chances have been, factor and volatility reads, changes in company reports.' },
       { id: 'quant', hub: 'research-labs', label: 'Owner Lab', blurb: 'Research screens, stored records, tests and gates, Regime Lab and the loop.' },
       { id: 'earnings-forecast', hub: 'company-models', label: 'Earnings Forecast', alias: 'Quarterly full-year valuation company history revenue EPS industry model', blurb: 'Quarterly forecasts for the top 20 covered companies, company history, full-year valuation and linked industry evidence.' },
       { id: 'valuation-lab', hub: 'company-models', label: 'Valuation lab', alias: 'Valuation DCF discounted cash flow fair value intrinsic value price discovery multiples peers PEG book value residual income rate sensitivity reverse DCF what is priced in scenarios tariffs taxes election analysts', blurb: 'Value a stock eight ways in 28 environments, then see what the price assumes and what analysts may be missing.' },
@@ -173,17 +174,6 @@ export const SITE_SECTIONS = [
       { id: 'running-costs', hub: 'admin', label: 'Running costs', alias: 'Costs budget spend API bill Claude Gemini Anthropic credit who pays Vercel R2 domain subscriptions', blurb: 'What the site costs to run each day against your budget, and who pays for each service.' },
       { id: 'data-archive', hub: 'admin', label: 'Data archive', alias: 'Archive storage backup history saved data Mac drive copy R2 dated files missing days', blurb: 'Every day of collected data kept in the private store, what is missing, and how to copy it to your Mac and a drive.' },
       { id: 'update-checker', hub: 'admin', label: 'Update Checker', alias: 'Build status failures feature health stale missing updates', blurb: 'Build failures and checks of published feature outputs.' },
-    ],
-  },
-  // Private, separate from the market research. Owner-only like the sections above.
-  {
-    id: 'sports', label: 'Sports', short: 'Sports', desc: 'Private NBA, NFL, MLB and soccer research', owner: true,
-    items: [
-      { id: 'sports-nba', label: 'NBA', alias: 'Basketball players props points rebounds games win bust track record PrizePicks', blurb: 'NBA games, two-player PrizePicks combinations across the slate, supporting analysis and the prop track record.' },
-      { id: 'sports-nfl', label: 'NFL', alias: 'Football players props passing yards receptions games win bust track record PrizePicks', blurb: 'NFL games, the best two PrizePicks props per game, supporting analysis and the prop track record.' },
-      { id: 'sports-mlb', label: 'MLB', alias: 'Baseball players props hits total bases pitcher strikeouts games run line track record PrizePicks', blurb: 'MLB games, the best two PrizePicks props per game, hitter and pitcher analysis and the prop track record.' },
-      { id: 'sports-soccer', label: 'Soccer', alias: 'Football soccer Premier League EPL LaLiga Bundesliga Serie A Ligue 1 MLS Champions League shots saves goals draw PrizePicks', blurb: 'Matches in six top leagues and the Champions League, player props, team bets with the draw, and the prop track record.' },
-      { id: 'sports-pick-builder', label: 'Pick Builder', alias: 'Sports picks entry payout paper journal PrizePicks Betr', blurb: 'Build a 1 to 6 pick entry with its real payout, see the odds and save it as a paper pick.' },
     ],
   },
 ];

@@ -12,6 +12,9 @@ import { sportsKey, isSportsKey, readSportsJson, writeSportsJson, SPORTS_PREFIX 
 import { OWNER_PAGE_IDS, SPORTS_PAGE_IDS } from '../lib/owner-access-policy.mjs';
 import { SITE_SECTIONS } from './render/site-map.mjs';
 import { renderAppJs } from './render/app-js.mjs';
+import { renderSports } from '../sports/render.mjs';
+import { nbaWorkspace } from '../sports/nba.mjs';
+import { nbaRankings } from '../sports/nba-rankings.mjs';
 import { sportsFactory } from './render/sports-client.mjs';
 import { UPDATE_FEATURES } from '../lib/update-checker-catalog.mjs';
 
@@ -217,16 +220,13 @@ eq(statValue(null, 'points'), null);
 ok(validateMarketObservation({ ...obs, stat: 'pra' }).ok, 'a combo line can be captured');
 
 // --- pages and isolation -------------------------------------------------------------
-const sportsSection = SITE_SECTIONS.find((s) => s.id === 'sports');
-ok(sportsSection && sportsSection.owner, 'Sports is its own Owner section');
-eq(sportsSection.items.map((i) => i.id), SPORTS_PAGE_IDS, 'Sports holds exactly NBA, NFL and Pick Builder');
-ok(SPORTS_PAGE_IDS.every((id) => OWNER_PAGE_IDS.includes(id)), 'every Sports page is Owner-only');
-const app = renderAppJs({});
-const ownerTabs = JSON.parse(app.match(/var OWNER_TABS = (\{[^;]+\});/)[1]);
-ok(SPORTS_PAGE_IDS.every((id) => ownerTabs[id] === 1), 'app.js gates every Sports page');
-ok(app.includes("sports.load(name)") && app.includes("'/api/auth/me?sports=' + encodeURIComponent(op)"), 'pages load only through the gated route');
+const { html, app } = renderSports();
+ok(!SITE_SECTIONS.some(s => s.id === 'sports'), 'no Sports group in Stocks');
+ok(!SPORTS_PAGE_IDS.some(id => OWNER_PAGE_IDS.includes(id)), 'no Sports page in the Stocks owner tabs');
+const stockApp = renderAppJs();
+ok(!stockApp.includes('sportsFactory') && !stockApp.includes('sports-nba'), 'Stocks does not ship the Sports client');
+ok(app.includes("sports.load(page)") && app.includes("'/api/auth/me?sports=' + encodeURIComponent(op)"), 'pages load through the Sports API');
 ok((sportsFactory.toString().match(/host\.fetch\(/g) || []).length === 1, 'the Sports pages have exactly one network call site');
-ok(app.includes("document.querySelectorAll('[data-role-group=\"owner\"]')"), 'both Owner groups are revealed or removed');
 ok(!/localStorage\.setItem\(TZ_KEY, (?!tz\))/.test(app), 'only the chosen time zone is stored in localStorage');
 const storageWrites = sportsFactory.toString().match(/(local|session)Storage\.setItem\([A-Z_]+/g) || [];
 eq(storageWrites, ['localStorage.setItem(TZ_KEY', 'sessionStorage.setItem(DRAFT_KEY'], 'the browser keeps only the zone and the unsaved draft');
@@ -243,6 +243,22 @@ eq(storageWrites, ['localStorage.setItem(TZ_KEY', 'sessionStorage.setItem(DRAFT_
   const fine = T.dataChip({ ...src, lines_scan: { scanned_utc: '2026-12-21T17:05:00Z', lines: 'ok', stale: false } }, 'America/New_York');
   ok(fine.includes('sp-state-ok') && !fine.includes('PrizePicks lines'), 'a good scan adds nothing but the hover line');
   ok(T.dataChip({ ...src, lines_scan: { scanned_utc: '2026-12-21T17:05:00Z', lines: 'skipped', stale: false } }, 'America/New_York').includes('sp-state-ok'), 'a skipped read is quiet');
+  // The NBA view grades only standard lines against the Power threshold.
+  const nba = sportsFactory({}, { addEventListener() {}, getElementById() { return null; } }, { nbaWorkspace, nbaRankings }).pageTest;
+  const ranked = nba.league('nba');
+  const example = { list: 'player', tier: 'clears', chance: 0.61, player_id: 'nbacom:123', player_name: 'A & B',
+    book_count: 4, team: 'ny', side: 'under', stat: 'points', line: 20.5, label: 'A & B Under 20.5 Pts' };
+  ranked.best = { games: 1, lists: { player: [example] } };
+  const qualified = nba.bestBetsHtml('nba');
+  ok(qualified.includes('1 qualifies') && qualified.includes('61.0%') && qualified.includes('Under 20.5') &&
+    qualified.includes('A &amp; B') && qualified.includes('260x190/123.png') && !qualified.includes('Pass'), 'NBA qualification and alternate portrait');
+  ranked.best.lists.player = [{ ...example, tier: 'best_of_today', book_count: 2 }];
+  ok(nba.bestBetsHtml('nba').includes('Need prices from at least 3 books'), 'a high two-book estimate cannot qualify');
+  ranked.best.lists.player = [{ ...example, tier: 'best_of_today', chance: 0.5769 }];
+  ok(nba.bestBetsHtml('nba').includes('Best 57.69%') && nba.bestBetsHtml('nba').includes('Pass'), 'a near miss never rounds up to break-even');
+  ranked.best.lists.player = [];
+  const missing = nba.bestBetsHtml('nba');
+  ok(missing.includes('No standard lines') && !missing.includes('Pass'), 'no rankings and a pass are distinct');
   const L = T.league('nfl');
   L.best = { state: 'ok', games: 0, next_day: '2026-12-25' };
   const empty = T.bestBetsHtml('nfl');
@@ -259,13 +275,11 @@ eq(storageWrites, ['localStorage.setItem(TZ_KEY', 'sessionStorage.setItem(DRAFT_
   }
   ok(!/O\.wins \+ ' wins|LP\.wins \+ ' wins|R\.wins \+ ' wins/.test(sportsFactory.toString()), 'one win is not "1 wins"');
 }
-const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-ok(/<details class="side-nav-group" data-nav-group="sports" data-role-group="owner" open hidden>/.test(html), 'the Sports group ships hidden until the Owner check');
+ok(html.includes('<template id="boards">') && app.includes('!me.trackRecord || !me.topPicks'), 'the Owner check precedes mounting the boards');
 for (const id of SPORTS_PAGE_IDS) ok(html.includes('id="page-pane-' + id + '"') && html.includes('id="' + id + '-root"'), id + ' pane ships');
-ok(UPDATE_FEATURES.filter((f) => SPORTS_PAGE_IDS.includes(f.id)).every((f) => f.mode === 'on-demand'), 'Update Checker treats Sports as request-driven');
-const route = readFileSync(new URL('../api/auth/[action].js', import.meta.url), 'utf8');
-ok(/req\.query\?\.sports != null[\s\S]{0,120}lib\/sports\/http\.mjs/.test(route), 'Sports rides inside the existing auth function');
-
+ok(!UPDATE_FEATURES.some(f => SPORTS_PAGE_IDS.includes(f.id)), 'the Stocks checker does not claim Sports pages');
+const route = readFileSync(new URL('../sports/api/auth/[action].js', import.meta.url), 'utf8');
+ok(route.includes('handleSportsRequest(req, res'), 'Sports has a separate API');
 
 // --- chart hover / tap readouts ----------------------------------------------
 // Every Sports chart answers a hover or tap with exact values: SVG charts use

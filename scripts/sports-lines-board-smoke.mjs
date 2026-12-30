@@ -105,7 +105,11 @@ for (const hours of ['0', '73', '2.5', 'x']) eq((await call({ sports: 'lines', s
 eq((await call({ sports: 'lines', sport: 'golf' })).statusCode, 400, 'an unknown league is refused');
 ok([401, 403].includes((await call({ sports: 'lines', sport: 'nba' }, null)).statusCode), 'the board is Owner-only');
 {
-  const r = await call({ sports: 'lines', sport: 'nba' });
+  // Opening the tab never builds the slate (2026-12-24): no copy, ask for Refresh.
+  const w = await call({ sports: 'lines', sport: 'nba' });
+  eq([w.statusCode, w.body.state, w.body.rows.length], [200, 'needs_refresh', 0], 'with no saved copy a plain open asks for Refresh lines');
+  ok(/press Refresh lines/.test(w.body.message), 'and says so');
+  const r = await call({ sports: 'lines', sport: 'nba', refresh: '1' });
   eq(r.statusCode, 200, 'an empty store still answers');
   ok(Array.isArray(r.body.rows) && r.body.rows.length === 0 && ['ok', 'no_games', 'unavailable'].includes(r.body.state), 'with no rows and a state: ' + r.body.state);
   eq(r.headers['cache-control'], 'private, no-store', 'never cached');

@@ -114,7 +114,7 @@ try{
     for(const bad of ['missing','rows','health','coverage']){
       malformedPayload=bad;
       await page.reload();
-      await page.locator('#news-feed-root .news-feed-error').waitFor();
+      await page.locator('#news-feed-root .news-feed-error, #news-feed-root .state-box.is-failed').first().waitFor();
       assert.equal(await page.locator('#news-feed-summary').innerText(),'');
     }
     malformedPayload=false;

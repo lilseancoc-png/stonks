@@ -21,7 +21,7 @@ export function renderWayfindingHelpers() {
     } catch (_) { return []; }
   }
   function wfNoteRecent(entry){
-    if (!entry) return;
+    if (!entry || IN_MISSION) return;
     var list = wfReadRecent();
     if (list[0] === entry) return;
     list = [entry].concat(list.filter(function(v){ return v !== entry; })).slice(0, 8);
@@ -91,7 +91,12 @@ export function renderWayfindingBindings() {
     // The hub's sidebar entry stays lit while any of its pages is open.
     function wfSyncHubNav(hub){
       document.querySelectorAll('[data-hub-lead]').forEach(function(b){
-        b.classList.toggle('is-hub-on', !!hub && b.getAttribute('data-hub') === hub);
+        var on = !!hub && b.getAttribute('data-hub') === hub;
+        b.classList.toggle('is-hub-on', on);
+        // Inside a hub the open page's own button is out of the sidebar, so
+        // its visible entry carries the "you are here" mark for screen readers.
+        if (b.getAttribute('aria-current') === 'page') return;
+        if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
       });
     }
     function wfVisibleSections(){
@@ -132,11 +137,20 @@ export function renderWayfindingBindings() {
       }
       // Leading intro paragraphs (before the card's first real content).
       var kids = Array.prototype.slice.call(card.children);
+      var phone = !!(window.matchMedia && window.matchMedia('(max-width: 640px)').matches);
+      var explained = false;
       for (var i = 0; i < kids.length; i++){
         var k = kids[i];
-        if (k.matches('.card-header, header')) continue;
+        if (k.matches('.card-header, header, .oc-banner')) continue;
         if (k.matches('p.hint')){ about.appendChild(k); moved++; continue; }
-        if (k.matches('details.info-note')){
+        // On a phone the longer intros fold away too, so a page opens on its
+        // content; the one-line summary under the title stays.
+        if (phone && k.matches('p.use-intro')){ about.appendChild(k); moved++; continue; }
+        if (phone && k.matches('.owner-lab-intro')){
+          Array.prototype.forEach.call(k.querySelectorAll(':scope > div > p'), function(p){ about.appendChild(p); moved++; });
+          break;
+        }
+        if (!explained && k.matches('details.info-note')){
           var body = k.querySelector(':scope > .info-note-body');
           var sum = k.querySelector(':scope > summary');
           var h3 = document.createElement('h3');
@@ -146,7 +160,8 @@ export function renderWayfindingBindings() {
           if (body) about.appendChild(body);
           k.remove();
           moved++;
-          break;
+          explained = true;
+          continue;
         }
         break;
       }
@@ -203,7 +218,7 @@ export function renderWayfindingBindings() {
             '<div class="wf-meta"></div></div>' +
           '<nav class="wf-hub ui-tabs" hidden></nav>' +
           '<p class="wf-blurb"></p>' +
-          '<div class="wf-about" role="region" hidden></div>' +
+          '<div class="wf-about" role="region" aria-label="About this page" hidden></div>' +
           '<div class="wf-sibs" role="list"></div>';
         wfAdoptFirstCard(pane, head);
         var builtRow = head.querySelector('.wf-hub');
@@ -334,7 +349,7 @@ export function renderWayfindingBindings() {
     var recentList = document.getElementById('workspace-recent-list');
     function renderRecent(){
       if (!recentList) return;
-      var active = document.querySelector('[data-page-tab][aria-selected="true"]');
+      var active = document.querySelector('[data-page-tab][aria-current="page"]');
       var current = active ? active.getAttribute('data-page-tab') : '';
       var html = wfReadRecent().filter(function(entry){
         var kind = entry.slice(0, 4), id = entry.slice(4);
@@ -375,7 +390,7 @@ export function renderWayfindingBindings() {
       tabs[i].focus();
     });
     function noteWayfindingVisit(name){
-      if (name !== 'home' && name !== 'grade') wfNoteRecent('tab:' + name);
+      if (name !== 'home' && name !== 'grade' && name !== 'mission-control') wfNoteRecent('tab:' + name);
       renderRecent();
     }
     renderTopics();

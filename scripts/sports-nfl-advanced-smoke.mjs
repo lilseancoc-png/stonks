@@ -5,7 +5,10 @@
 import assert from 'node:assert/strict';
 import { normalizeNflDepth, depthStarterFor, latestDepth, loadNflDepth, normalizeNflPlayers, advancedCheck, NFL_ADVANCED, NFL_ADAPTER_VERSION } from '../lib/sports/nflverse.mjs';
 import { advancedZ, advancedSummary, liveDepthFlag, liveDepthSource, ADVANCED_FACTORS } from '../lib/sports/nfl-advanced.mjs';
-import { GAME_FACTORS, FACTOR_STATS, depthStartZ, depthStartShare, SPORTS_MODEL_VERSION } from '../lib/sports/models.mjs';
+import { GAME_FACTORS, FACTOR_STATS, depthStartZ, depthStartShare, SPORTS_MODEL_VERSION, QB_STARTS, qbStartsOn, quarterbackGames, forecastStat } from '../lib/sports/models.mjs';
+import { readFileSync } from 'node:fs';
+import { ownerSettingDef } from '../lib/owner-settings.mjs';
+import { MCP_SLATE_RULE_KEYS, slateRules } from '../lib/sports/mcp-slate.mjs';
 import { csvColumns } from '../lib/sports/csv.mjs';
 import { maxBytesFor } from './sports-ingest.mjs';
 import { validatePlayerGame } from '../lib/sports/schema.mjs';
@@ -16,7 +19,7 @@ const ok = (c, m) => { assert.ok(c, m); checks++; };
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
 
 eq(NFL_ADAPTER_VERSION, 4, 'adapter 4 re-reads every season once for the advanced columns');
-eq(SPORTS_MODEL_VERSION, 'sports-model-12');
+eq(SPORTS_MODEL_VERSION, 'sports-model-13');
 ok(['air_trend', 'qb_epa', 'depth_start'].every((f) => GAME_FACTORS.nfl.includes(f)), 'the three kept inputs are NFL game factors');
 eq(FACTOR_STATS.nfl.air_trend, ['receptions'], 'air-yards trend only for receptions (where it passed)');
 eq(FACTOR_STATS.nfl.qb_epa, ['completions'], 'QB EPA only for completions');
@@ -70,6 +73,44 @@ const fetchOnce = async () => { reads++; return snaps; };
 const [d1, d2] = await Promise.all([loadNflDepth(fetchOnce, 2025), loadNflDepth(fetchOnce, 2025)]);
 ok(reads === 1 && d1 === d2 && d1.days.length === 2, 'one read and parse of a season\'s chart per run');
 eq(await loadNflDepth(async () => { throw new Error('too big'); }, 2025), null, 'a failed read is no chart, not a crash');
+
+// ---- a listed starting quarterback is read from his own starts (sports-model-13) ----------
+{
+  // Six games on the bench (3 passes each), then two starts of 34.
+  const day = (i) => '2026-' + String(9 + Math.floor(i / 4)).padStart(2, '0') + '-' + String(1 + (i % 4) * 7).padStart(2, '0');
+  const qb = (i, attempts, carries = 1) => ({ player_id: 'q1', team: 'nyg', game_id: 'g' + i, date: day(i), season: 2026, played: true, position: 'QB', depth_starter: attempts >= 10 ? 1 : 0,
+    stats: { attempts, completions: Math.round(attempts * 0.65), passing_yards: attempts * 7, carries, rushing_yards: carries * 5, targets: 0, receptions: 0, receiving_yards: 0 } });
+  const list = [3, 0, 3, 3, 3, 3, 34, 34].map((a, i) => qb(i, a)).reverse();
+  const args = { sport: 'nfl', stat: 'passing_yards', group: 'QB', depth: true, history: list };
+  eq(QB_STARTS, { attempts: 10, minGames: 2 });
+  eq(quarterbackGames({ ...args, env: {} }).map((r) => r.game_id), ['g7', 'g6'], 'only the games he threw 10 or more passes in');
+  eq([quarterbackGames({ ...args, depth: 1, env: {} })?.length, quarterbackGames({ ...args, depth: false, env: {} }), quarterbackGames({ ...args, depth: null, env: {} })], [2, null, null], 'only for the listed starter');
+  eq([quarterbackGames({ ...args, group: 'WR', env: {} }), quarterbackGames({ ...args, sport: 'nba', env: {} })], [null, null], 'only an NFL quarterback');
+  eq(quarterbackGames({ ...args, history: list.slice(1), env: {} }), null, 'one start is not enough: every game counts');
+  eq(quarterbackGames({ ...args, history: list.slice(0, 4), env: {} }), null, 'under five stored games: still no forecast');
+  eq([qbStartsOn({}), qbStartsOn({ SPORTS_NFL_QB_STARTS: '0' }), quarterbackGames({ ...args, env: { SPORTS_NFL_QB_STARTS: '0' } })], [true, false, null], 'the switch');
+  const model = { model_version: 'x', context: { groups: { passing_yards: { QB: { rate: 7, opp_mean: 27 } }, carries: { QB: { rate: 1, opp_mean: 3 } } }, spread: { passing_yards: { a: 6500, b: 0 }, carries: { a: 0, b: 1.2 } }, factors: {} }, evaluation: {} };
+  const base = { sport: 'nfl', home: true, opponent: 'dal', group: 'QB', model };
+  const now = forecastStat({ ...base, stat: 'passing_yards', history: list, depth: true }), before = forecastStat({ ...base, stat: 'passing_yards', history: list, depth: false });
+  ok(now.status === 'ok' && now.mean > 200 && before.mean < 170 && now.expected_opportunity > 30, 'the new starter: ' + before.mean + ' -> ' + now.mean);
+  eq([now.starts_only, before.starts_only, now.games], [{ games: 2, attempts: 10 }, undefined, 2], 'and the forecast says which games it read');
+  eq(forecastStat({ ...base, stat: 'passing_yards', history: [34, 30, 31, 33, 36, 35].map((a, i) => qb(i, a)).reverse(), depth: true }).starts_only, undefined, 'a season-long starter: nothing left out, nothing said');
+  // His own starts already hold a starter's runs: none handed on top.
+  const runs = { ...base, stat: 'carries', history: list, redistributed: { carries: 2, targets: 0, from: ['Old Starter'] } };
+  eq([forecastStat({ ...runs, depth: true }).redistributed, forecastStat({ ...runs, depth: false }).redistributed?.added], [undefined, 2], 'the old starter\u2019s runs are not added to his own starts');
+  process.env.SPORTS_NFL_QB_STARTS = '0';
+  try { eq(forecastStat({ ...base, stat: 'passing_yards', history: list, depth: true }).mean, before.mean, 'switched off: the old number'); } finally { delete process.env.SPORTS_NFL_QB_STARTS; }
+}
+// These switches reach every place that forecasts (site, props scan, saved MCP
+// answers). The data job's fit reads none.
+for (const key of ['SPORTS_NFL_QB_STARTS', 'SPORTS_NFL_FILL_IN', 'SPORTS_ROSTERS']) {
+  const def = ownerSettingDef(key), src = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  ok(def?.scope === 'site' && def.kind === 'switch' && def.default === true, key + ' is an Owner Settings site switch');
+  ok(new RegExp(key + ': "0"').test(src('../lib/owner-settings.mjs')), key + ' off means 0');
+  ok(src('../sports/api/auth/[action].js').includes('"' + key + '"'), key + ' is on the Sports site');
+  ok(new RegExp("SITE_KEYS = \\[[^\\]]*'" + key + "'").test(src('./refresh-sports-props.mjs')), key + ' reaches the props scan');
+  ok(MCP_SLATE_RULE_KEYS.includes(key) && slateRules('nfl', { [key]: '0' }) !== slateRules('nfl', {}), key + ' rebuilds the saved MCP answers');
+}
 
 // ---- depth_start input --------------------------------------------------------------------
 const hist = (flags) => flags.map((f) => ({ played: true, depth_starter: f }));

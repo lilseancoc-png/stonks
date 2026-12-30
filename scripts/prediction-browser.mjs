@@ -119,7 +119,7 @@ try {
   {
     haveFile = false;
     const s = await openTab(browser, server.base, { tab: 'prediction-markets', width: 1200, height: 900, theme: 'light' });
-    await s.page.waitForFunction(() => /could not load/.test(document.querySelector('#pm-root')?.textContent || ''), null, { timeout: 15000 });
+    await s.page.waitForFunction(() => /could not (be )?load/.test(document.querySelector('#pm-root')?.textContent || ''), null, { timeout: 15000 });
     check(s.errors.length === 0, 'missing file: no page errors');
     const problems = (await pageProblems(s)).filter((p) => !/blank/.test(p));
     check(problems.length === 0, 'missing file: ' + problems.join(' | '));

@@ -1250,7 +1250,9 @@ are never scored. `scripts/diagnose-grade-ic.mjs` reports each one's IC at
 5/10/14 days, its IC after the grade, a t-stat on non-overlapping days, and a
 pooled read for the sparse ones. A signal is a candidate for the grade only
 after it shows the right sign at 5 and 10 days, stays positive after the
-grade, and reaches t ≈ 2 on non-overlapping days. Only the newest 130 rows
+grade, and reaches t ≈ 2 on non-overlapping days (since December 23, 2026
+the one pass rule applies instead: t 3 over 126 trading days, judged once, see
+"One pass rule"). Only the newest 160 rows
 keep their shadow block. `regen-picks` keeps the day's block when it rewrites
 the totals.
 
@@ -1262,7 +1264,8 @@ only under `topPicksPolicy` (the shared grade keeps the old waits), and
 `PICKS_EVENT_AWARE=0` turns the whole thing off. The entry-timing version is
 5, with a dated Track Record divider.
 
-**Macro events (FOMC, CPI, PPI, jobs inside two sessions).** The hard wait
+**Macro events (FOMC, CPI, jobs inside two sessions; producer prices too until
+2026-12-30, see "No automatic wait before producer prices" below).** The hard wait
 becomes a trade-through when the tape agrees with the side: calls in a
 risk-on or neutral tape, puts in a risk-off or severe tape, and never when
 the broad regime fights the trade. Otherwise the wait stands.
@@ -1304,6 +1307,44 @@ reason to wait on an event play.
 
 Tests: `npm run test:event-play` (rules, caps, roster wiring, enrollment, both
 exits) and the event checks in `scripts/picks-smoke.mjs`.
+
+### No automatic wait before producer prices (2026-12-30)
+
+Owner decision, 2026-12-22 (build 39 of the December build list). New picks no
+longer wait the two sessions before a producer price (PPI) report. The waits
+before Fed decisions, CPI and jobs reports are unchanged.
+
+**Why.** From May 2022 to December 2026 a producer price report added 2 to 7%
+to what one-day S&P 500 options cost, against 20 to 36% for CPI, Fed and jobs
+days, so the market does not treat it as a big day. In 2026 the old gate held
+new picks in 87 of 244 sessions at 11:00 ET (35.7%); without producer prices it
+is 71 (29.1%). The test says the wait bought little safety there. It does not
+say that picks opened on those days earn more: nothing measured that yet, which
+is why the old rule's answer is logged.
+
+**The rule** (`lib/ppi-wait.mjs`, read in `computeMacroEventRisk`). A producer
+price report is left out of the entry gate on both of its paths (the scheduled
+report list and the prediction-market odds), so it brings no wait, no event
+play tag, no event cap and no post-event review. The gate now looks past it: a
+CPI report the day after still holds. Three other readers of the same event get
+it back through `nearestMacroEvent` and are unchanged: credit spreads stay out
+of a producer price window, an inverted IV curve in one is still not charged to
+the grade, and the market tape's Fed read is as before. No grade moves. The AI
+grader's macro calendar still lists the report, and the grader may still say
+wait.
+
+**What the old rule would have done.** `eventRisk.ppi` is the report it would
+have named. `ppiOldRead` answers per name and side: `wait`, or `through` when
+the tape backed the side; nothing when a CPI, jobs or Fed event sits in the same
+window, because both rules then agree. It is on the pick and the trade
+(`ppiRule`), in the run archive (`timing.ppi`), and as
+`rosterMeta.ppiWaitLifted`, the names the old rule would have held this run.
+
+New trades carry `ppiRuleVersion` (`2026-12-no-ppi-wait`), a dated Track Record
+divider (key `ppiwait`). Owner Settings `PICKS_PPI_WAIT` (Top Picks, Events; off)
+brings the wait back. No new AI call: on the roughly 16 sessions a year the old
+rule covered, the existing grader may now read names it would have skipped, at
+most six a run and inside the daily caps. Test: `npm run test:event-play`.
 
 **Bottom tracker guard (added the same day).** `shockLaneState(macroRegime,
 indexes, bottom)` keeps the post-shock lane shut while the Bottom tracker
@@ -1930,9 +1971,10 @@ market gauges get one time-series read each against SPY's forward 10
 sessions. The table rides `grade-research.json` (`shadow`) and the Owner Lab
 Evidence board (`evidence-board.json` `shadow`, drawn under the tests table),
 and the board's "Shadow signals" test reads pass / fail from the agreed bar:
-40 or more shadow days and 30 or more decided trades, a 10-day IC of 0.03 or
-more with the same sign in both halves, and the same sign at 0.02 or more
-after the grade. A key that clears it is a candidate; the owners promote.
+30 or more decided trades, a 10-day IC of 0.03 or more with the same sign in
+both halves, and the same sign at 0.02 or more after the grade, read once on
+126 days (the one pass rule, below). A key that clears it is a candidate; the
+owners promote.
 Test: `npm run test:shadow-research`. (`node scripts/diagnose-grade-ic.mjs`
 prints an older offline version on raw returns.)
 
@@ -1944,17 +1986,66 @@ and the loop's inputs were scored on raw returns, which pays a key for picking
 high-beta names in a rising market. The event read uses the same move; market
 gauges still face SPY's own return, and the trade read the option P&L. The bar
 also gained two limits, because in a simulation the old one passed about four
-in ten keys that were pure noise: a **t of 2.5 or more** either way on days
-whose 10-session windows do not overlap, and a **10% false-discovery check**
-(Benjamini-Hochberg, Student t p values) over every key with 40 or more days.
-A key that is large and stable but not there yet reads "No clear answer", not
-"Fails". The price is slow verdicts: 40 days hold four windows that do not
-overlap. In a simulation of 37 keys the new bar passes about 1 in 300 noise
-keys, and a key with a true IC of 0.05 passes only about 1 time in 5 after 500
-days, so a key that has history should be judged on the bench first. Without SPY closes in a build the table falls
+in ten keys that were pure noise: a **t value** either way on days whose
+10-session windows do not overlap (2.5 then, 3 since the next day), and a **10%
+false-discovery check** (Benjamini-Hochberg, Student t p values) over every key
+with 40 or more days. A key that is large and stable but not proven reads "No
+clear answer", not "Fails". Without SPY closes in a build the table falls
 back to raw returns and says so (`move: "raw"`). The board's rank-skill line
 shows the grade on the same move with its t (`gradeRankIc`); the two dated
 direction-skill tests keep the raw move they were registered on.
+
+*The one pass rule (2026-12-23, `lib/pass-rule.mjs`).* One rule for everything
+that is logged or run on paper first and may later move a pick or a live rule:
+
+| Step | What it takes | What it does |
+|---|---|---|
+| Watch | the test's whole bar at a t of **2.5** | worth a look; moves nothing |
+| Pass | the same bar at a t of **3**, on **126 trading days** of results | may move a pick, with the Owner's yes where the test asks for one |
+| Judged once | on the first daily build that has those 126 days, whatever the read says that day | the verdict is stored with its date and never worked out again |
+| Another try | new days only, four tries at most | a pass, or a fourth verdict, ends the test |
+
+It covers the shadow keys (`shadow:<key>`), dealer gamma's size test
+(`size:gxn`), grade v2 (`grade-v2`) and the news event types (`news:<type>`),
+whose verdicts sit in `grades-daily.json` under `verdicts`, beside the rows they
+were read from; the company storylines (`verdicts` in `news-storylines.json`,
+`docs/news-pipeline.md`); the loop's inputs and challengers (`docs/self-loop.md`); and the
+engine variants (`docs/engines.md`). Each keeps its other conditions. Only the
+daily build judges, never `regen-picks`, a build without SPY closes or a page.
+Shadow blocks are kept 160 days instead of 130 so a test's 126 days and their
+10-day results fit. The engines page says nothing about bigger sizes or about a
+gate's skipped trades before 200 have closed (`SIZE_READ_MIN` a side,
+`GATE_READ_MIN` a kind; both were 20). Scores that only describe (the news read
+score, the gamma-wall check, the Unified Signal record) keep their own counts
+and may not move a pick or a rule: a change built on one needs a test of its own
+under this rule.
+
+Why: a test read again at every build is settled by its first lucky day.
+Measured on made-up data in which nothing predicts anything (2026-12-23; the
+share of random signals that pass):
+
+| Test | Before, first look | Before, at some build in about six months | Now, on its date |
+|---|---|---|---|
+| Shadow keys, rule until 2026-12-22 (720 keys) | 27% | 60% | |
+| Shadow keys, t 2.5 rule of 2026-12-22, each key on its own | 4.2% | 18.6% | 0.6% |
+| The same with the false-discovery check over 60 keys | | 1.4% | 0.1% |
+| News event types (2,000) | 5.6% | 14.3% | 0.6% |
+| Grade v2 (300) | 1.7% | 6.7% | 0% |
+| Loop inputs (520) | 0.2% | 5.2% | 0.2% |
+| Loop challengers (400) | 0.8% | 4.0% | 0% |
+| Engine variants, "ahead" (1,000) | | 4.9% | 0.2% |
+
+Over all four tries a shadow key on its own passes 2.2% of the time (0.3% with
+the check) and a loop input 2.5%. Between 0.4% and 7% show "watch" at some build
+before their date.
+
+The price is that a real signal is found late or not at all: 126 days hold
+about 12 windows that do not overlap, so a key with a true IC of 0.05 reads a t
+near 1.2 on average and will usually end as "No clear answer". A key that has
+history should be judged on the bench. The first shadow keys started on
+2026-10-26, so their first verdicts come around mid-May 2027. Tests:
+`scripts/pass-rule-smoke.mjs` (random signals through the real code of every
+test, run by `engines-smoke.mjs` on every pull request).
 
 **Switch-guarded hooks (all off).** Three hooks exist in code so a promotion
 is a variable flip with a dated divider, not a code change; `daily.yml`
@@ -2228,6 +2319,53 @@ instead of the five newest headlines, and drops facts newer news has overturned
 grade version stays; new record trades carry `newsReadVersion` and the Track
 Record draws a dated divider.
 
+## Who writes the market stories and the earnings-call summaries, December 23, 2026
+
+The Sector narrative vote (up to 2 points either way for being named on the
+long or short side of an active story, half of that once the story is late in
+its life) reads the market stories. Claude Sonnet 5.5 writes them. The Owner
+Settings switch `AI_STORIES_SONNET56` moves them to Sonnet 5.6 and is **off by
+default**, because the switch moves grades and no test shows yet that the moved
+grades are better. The Briefs, which no pick, grade or engine reads, have their
+own switch, on.
+
+Six paired calls on the same day's data (84 stocks, the same Haiku news read
+for both models):
+
+| | Sonnet 5.5 | Sonnet 5.6 |
+|---|---|---|
+| Stories read as late (peak, challenged or falling apart) | 8 to 10 | 3 to 5 |
+| Bearish stories | 7 to 9 | 9 |
+| Stocks losing the full 2 points | 3 to 9 | 20 to 26 |
+| Stocks losing 1 point | 16 to 22 | 2 to 9 |
+| All votes added up | +5 to +14 | -9 to +1 |
+
+Two runs of the same model gave the same vote on 68 to 75 of 84 stocks; one run
+of each gave the same vote on 45 to 60. So roughly 16 more stocks than usual
+move, nearly always by a point and not across to the other side (3 such flips in
+nine pairs). On average that is about 0.2 points lower a stock. It was measured
+on one day, before the build's own risk checks (which can also mark a story
+late).
+
+`trends.json` keeps who wrote the stories (`aiModel`). With the switch on, a new
+record trade whose stories Sonnet 5.6 wrote carries `storyModelVersion`, and the
+Track Record draws a divider from the first such trade; when the stories fall
+back to Sonnet 5.5 or Gemini the stamp is left off.
+
+The earnings-call summaries stay on Sonnet 5.5 for the same reason
+(`AI_CALLS_SONNET56`, off by default). Whether a company raised or lowered its
+guidance is read off the summary (`transcriptGuidanceDirection`) and reaches the
+Earnings engine and the per-stock news read. Six recent calls, each read twice
+by 5.5 and once by 5.6: 5.5 gave the same direction both times on all six; 5.6
+gave a different one on three, two "kept" and one "lowered" where 5.5 read
+neither. Reading those three calls by hand: 5.6 was right that Winnebago cut
+its fiscal 2027 forecast (adjusted EPS $1.40 to $2.00, from $1.65 to $2.25),
+which 5.5 missed both times; 5.5 was right that Here Group gave no forecast; RF
+Industries can be read either way (no formal forecast, one sales goal repeated).
+A "kept" reading scores the same as none in the Earnings engine, though it stops
+the news read's own guidance reading from filling the gap. One call that mattered
+is too few to switch on.
+
 ## Intraday volume read, November 17, 2026
 
 The `unusualVolume` vote (±1 when volume runs at 1.3× or more of normal with a
@@ -2273,6 +2411,31 @@ the chains map, never in a public file), so the earnings-window rules
 Owner Settings `WEBULL_BACKUPS` (off = no backups anywhere). Every fill and
 every disagreement with the main source is listed in the Owner-only
 `webull-backup-check.json` and on Market analysis.
+
+## Report dates that disagree, December 26, 2026
+
+When Nasdaq, tastytrade or Webull has a stock's next report on an earlier day
+than ours, the Top Picks run reads the earlier day (`chainsWithDisputedReports`
+in `lib/report-dates.mjs`, on a copy of the chains map, never in a public
+file). The usual report rules then apply to it: a new pick's timing score drops
+from seven sessions before the report, it always waits inside two, and a pick
+with the report within 14 days takes a debit vertical, not a single option. No
+earnings play opens on a day the sources disagree on (`earningsEventPlay`
+returns `ok: false` while `next.dispute` is set; that reason is also in the
+entry read the AI grader sees inside the seven sessions), and the implied move
+is left out (options were not priced for that day). A date within 45 days of
+the last report, or one day from ours, is not a disagreement. When the earlier
+day passes with no report, the next date takes over. The build log prints a
+count, no name. Switch: Owner Settings `REPORT_DATE_CHECK` (on). No extra AI
+call. The engines use the same read (docs/engines.md).
+
+The same day three smaller inputs were cleaned. After an early close the market
+tape keeps its VIX reading (Yahoo stops it at 13:15 ET and still says the
+market is open, so the 30-minute rule dropped it); runs while the market is
+open read as before. A past IV reading that stands 2.5 times off the sessions
+on both sides of it is dropped from the stock's own IV history, and a put-call
+skew past 100 volatility points is no longer read (`ivHistoryWithoutSpikes`,
+`computeSkew25`). Both are corrections of wrong readings with no switch.
 
 ## Chance of profit, November 22, 2026
 

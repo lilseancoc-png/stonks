@@ -19,7 +19,7 @@ const { view } = selfLoopFixture();
 assert.ok(view?.latest?.rows?.length, 'fixture has estimates');
 
 const liveView = { ...view, tune: tuneViewFixture() };
-assert.ok(liveView.tune.live && liveView.tune.waiting.length >= 2, 'the live tuning fixture has items waiting');
+assert.ok(liveView.tune.live && liveView.tune.waiting.length >= 2 && liveView.tune.versions.length >= 2, 'the live tuning fixture has items waiting and a version to undo');
 let owner = true, haveFile = true, live = false;
 const server = await startSiteServer({
   owner: () => owner,
@@ -146,7 +146,7 @@ try {
     const s = await openLoop({ width: 1200, height: 900, theme: 'light' });
     await s.page.waitForFunction(() => /not available yet/.test(document.querySelector('#owner-loop-status')?.textContent || ''), null, { timeout: 15000 });
     const text = await s.page.locator('#self-loop-root').innerText();
-    check(/could not be loaded|not written yet/.test(text), 'a missing file shows one hint, not a broken page');
+    check(/could not be loaded|not written yet|Nothing to show yet/.test(text), 'a missing file shows one hint, not a broken page');
     check(s.errors.length === 0, 'no page errors on a missing file');
     const problems = (await pageProblems(s)).filter((p) => !/blank/.test(p));
     check(problems.length === 0, 'missing file: ' + problems.join(' | '));
