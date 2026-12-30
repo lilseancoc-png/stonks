@@ -658,7 +658,7 @@ ok('grader lines mark an unknown direction with ?', predictionGraderLines(ctx).s
   ok('the next bake reads only the waiting series and gets the actual', calls === first + 1 && st.consensus.events['KXCPI-26NOV'].actual === 0.4 && st.consensus.settledCheck.KXCPI === '2026-12-10');
 }
 
-// 2026-12-23: CPI and unemployment come out in tenths, so "above 0.3" pays from
+// 2026-12-30: CPI and unemployment come out in tenths, so "above 0.3" pays from
 // 0.4 and its price speaks for 0.35. Read at 0.3 the guess was half a step low.
 {
   const near = (a, b) => Math.abs(a - b) < 1e-6;
@@ -711,7 +711,7 @@ ok('grader lines mark an unknown direction with ?', predictionGraderLines(ctx).s
   ok('each bake stores the corrected guess with its shift; payrolls store none', near(cpiSnap[1], 0.35) && near(cpiSnap[4], 0.05) && paySnap[1] === 112.5 && paySnap.length === 4);
 }
 
-// ---- Kalshi's archive sends dollars as text (2026-12-23) -------------------
+// ---- Kalshi's archive sends dollars as text (2026-12-30) -------------------
 {
   const near = (a, b) => Math.abs(a - b) < 5.1e-4;
   const arch = (bid, ask, px = null) => ({ yes_bid: { close: bid }, yes_ask: { close: ask }, price: { close: px } });

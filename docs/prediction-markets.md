@@ -161,7 +161,7 @@ expectations gap ([valuation-lab.md](valuation-lab.md)); no pick, grade or engin
   last one at least 30 minutes before it. Settled ladders fill in the actual
   (one read per series a day; a release that closed today and is not settled
   yet is read again at the next bake, since 2026-12-04) and backfill past
-  releases. **Published in tenths (2026-12-23):** CPI, core CPI and unemployment
+  releases. **Published in tenths (2026-12-30):** CPI, core CPI and unemployment
   come out in steps of 0.1, so "above 0.3%" pays only from 0.4% and its price is
   the chance of more than 0.35% (`splitLevel`, `step` on `KALSHI_SERIES` in
   `lib/crowd/kalshi.mjs`). Before that the ladder was read at the contract's own
@@ -173,7 +173,7 @@ expectations gap ([valuation-lab.md](valuation-lab.md)); no pick, grade or engin
   2.35. The Owner file keeps the old reading of every stepped release beside the
   new one (`consensus.rows[].old`) and how both did (`consensus.readings`; MCP
   `get_odds_reactions` view `releases`, `ladder_readings`). Payrolls, claims, the
-  10-year yield and the Fed are unchanged. **Archive prices (2026-12-23):** a
+  10-year yield and the Fed are unchanged. **Archive prices (2026-12-30):** a
   market settled more than about two months ago is read from Kalshi's archive,
   which sends dollars as text under plain `close` ("0.9700"). They were taken for
   cents, so every past release's guess that came from there landed on the lowest

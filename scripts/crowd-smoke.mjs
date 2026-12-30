@@ -501,15 +501,22 @@ okAsync("Kalshi history kept at the old reading moves up half a step once", asyn
   const body = { events: [{ event_ticker: "KXU3-26DEC", title: "Unemployment", markets: [[4.1, "0.80"], [4.2, "0.20"]].map(([f, p]) => ({ ticker: `U${f}`, strike_type: "greater", floor_strike: f, close_time: "2027-01-08T13:29:00Z", yes_bid_dollars: p, yes_ask_dollars: p })) }] };
   const prior = { series: { KXU3: { ...oldDef, ok: true, events: [], history: [["2026-11-05", 4.15, 10], ["2026-11-06", null, 10]] } } };
   const first = await fetchKalshi({ prior, todayEt: TODAY, nowIso: NOW, fetchImpl: async () => body, series: [def] });
-  assert.deepEqual(first.series.KXU3.history, [["2026-11-05", 4.2, 10], ["2026-11-06", null, 10], [TODAY, 4.2, first.series.KXU3.history[2][2]]]);
+  assert.deepEqual(first.series.KXU3.history, [["2026-11-05", 4.2, 10, 0.1], ["2026-11-06", null, 10, 0.1], [TODAY, 4.2, first.series.KXU3.history[2][2], 0.1]]);
   assert.equal(first.series.KXU3.step, step);
   const second = await fetchKalshi({ prior: first, todayEt: TODAY, nowIso: NOW, fetchImpl: async () => body, series: [def] });
   assert.deepEqual(second.series.KXU3.history, first.series.KXU3.history, "a second build leaves it alone");
   const failed = await fetchKalshi({ prior, todayEt: TODAY, nowIso: NOW, fetchImpl: async () => { throw new Error("down"); }, series: [def] });
-  assert.equal(failed.series.KXU3.history[0][1], 4.15, "a failed read keeps the old line and its missing step together");
+  assert.equal(failed.series.KXU3.history[0][1], 4.15, "a failed read keeps the old line, unmarked");
   assert.equal(failed.series.KXU3.step, undefined);
   const later = await fetchKalshi({ prior: failed, todayEt: TODAY, nowIso: NOW, fetchImpl: async () => body, series: [def] });
   assert.equal(later.series.KXU3.history[0][1], 4.2, "so the next good read still moves it");
+  // A build on the older code in between: it drops the series' step, keeps the
+  // marked days and adds its own day unmarked at the old reading.
+  const { step: _, ...older } = first.series.KXU3;
+  const between = { series: { KXU3: { ...older, history: [...older.history, ["2099-01-01", 4.15, 10]] } } };
+  const back = await fetchKalshi({ prior: between, todayEt: TODAY, nowIso: NOW, fetchImpl: async () => body, series: [def] });
+  assert.deepEqual(back.series.KXU3.history.slice(0, 3), first.series.KXU3.history, "marked days never move again");
+  assert.deepEqual(back.series.KXU3.history[3], ["2099-01-01", 4.2, 10, 0.1], "the day the older code added moves once");
 });
 ok("Kalshi live shapes: fixed-point counts, x.9999 strikes, tails, claims and recession odds", () => {
   const m = compactMarket({ ticker: "T", strike_type: "greater", floor_strike: 7699.9999, yes_bid_dollars: "0.10", yes_ask_dollars: "0.14", volume_fp: "2540.03", open_interest_fp: "1786.01" });

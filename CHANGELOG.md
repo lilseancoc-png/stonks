@@ -48,17 +48,15 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - Clear retired Sports links and empty Sports workspaces from Stocks. Keep valid saved windows.
 - Restore Sports links after a Discord retry and hide cached boards when owner access expires.
 
-## 2027-01-07
-
-### Fixed
-
-- **Kalshi's guess for CPI, core CPI and unemployment is no longer half a step too low** (Owner's yes on build 38 of the Dec 22 build list): these reports come out in tenths, so "above 0.3%" pays only from 0.4%, and its price is now read as the chance of more than 0.35%. Over 52 CPI releases the average miss falls from +0.038 to -0.012 and the 80% range holds 87% of the time instead of 72%. Guesses already stored are corrected where they are read, a settled ladder without a number from Kalshi gives the published number (2.4, not 2.35), and the Owner file and MCP `get_odds_reactions` keep the old reading beside the new one (`ladder_readings`). Payrolls, claims and the Fed are unchanged; no pick, grade or size reads it, and the only trade that does is the Macro engine's trade after a report (the event desk's reaction idea). The same fix reads Kalshi's archive prices as dollars: they were divided by 100, so every past release's guess that came from the archive (markets settled more than about two months ago) landed on the lowest level; those guesses are dropped and read once more, five releases a build. Checked with the site's own code on 107 past CPI, core CPI and unemployment reports: average miss -0.016 (it was +0.034) and the 80% range holds 87% of the time (77%). $0 AI. (#1135)
-
 ## 2026-12-30
 
 ### Changed
 - **New picks no longer wait for producer prices** (Owner's yes on build 39 of the December build list): Top Picks held every new pick for the two sessions before a producer price report, but one-day S&P 500 options priced only 2 to 7% more for that day from 2022 to 2026, against 20 to 36% for inflation, Fed and jobs days, whose waits stay. In 2026 the gate held 87 of 244 sessions at 11:00 ET; without this report it is 71. Grades, the spread choice and the market tape are unchanged, the AI grader still sees the report on its calendar, and each run, pick and trade keeps what the old rule would have done. New trades carry a dated Track Record divider. Owner Settings `PICKS_PPI_WAIT` brings the wait back. No new AI call. (#1145)
 - **The Macro engine only logs the event desk's reaction trade** (same yes): after an inflation or jobs surprise the desk still writes its SPY idea down at its price and scores it at 11:00 ET the next day, but the engine no longer buys it, because it could only buy at 11:00 ET, after most of the move. Replayed on past reports it won 1 of 10, which is too few to prove it loses, so the log goes on. A dated rules step on Macro with a rule card; protective puts are untouched. Owner Settings `ENGINES_REACTION_LOG_ONLY` (off trades it again). $0 AI. (#1145)
+
+### Fixed
+
+- **Kalshi's guess for CPI, core CPI and unemployment is no longer half a step too low** (Owner's yes on build 38 of the Dec 22 build list): these reports come out in tenths, so "above 0.3%" pays only from 0.4%, and its price is now read as the chance of more than 0.35%. Over 52 CPI releases the average miss falls from +0.038 to -0.012 and the 80% range holds 87% of the time instead of 72%. Guesses already stored are corrected where they are read, a settled ladder without a number from Kalshi gives the published number (2.4, not 2.35), and the Owner file and MCP `get_odds_reactions` keep the old reading beside the new one (`ladder_readings`). Payrolls, claims and the Fed are unchanged; no pick, grade, engine or size reads it; the one idea that does, the event desk's trade after a report, is written down and scored but not traded since today. The same fix reads Kalshi's archive prices as dollars: they were divided by 100, so every past release's guess that came from the archive (markets settled more than about two months ago) landed on the lowest level; those guesses are dropped and read once more, five releases a build. Checked with the site's own code on 107 past CPI, core CPI and unemployment reports: average miss -0.016 (it was +0.034) and the 80% range holds 87% of the time (77%). $0 AI. (#1135)
 
 ## 2026-12-29
 
