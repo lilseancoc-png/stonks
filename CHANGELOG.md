@@ -32,6 +32,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - Every Mingstreet Sports tab and the sign-in card use the NBA page's purple, in dark and light. NFL, MLB, Soccer and Pick Builder were green, so the page changed color on a tab switch. Colors only: no layout, number or pick changes.
 - NFL forecasts: a quarterback listed as the starter is projected only from games where he threw 10 or more passes, once he has two of them, so a backup who takes over is no longer averaged with the games he sat. When a runner or receiver is ruled out, 40% of his carries and targets go to his position group instead of 80%. Both change NFL picks; Owner Settings switches "NFL quarterbacks: starts only" and "NFL fill-ins: 40% of the missing work" bring the old numbers back. No AI cost.
 - MLB "Passed the check" badges are tested on 28,519 real PrizePicks lines from the 2026 season. Nine of the thirteen stats lose the badge at the next data refresh. Forecast numbers do not change.
+- Best bets says "ahead so far, not proven" from 30 graded picks and "proven" only from 300, on the PrizePicks list and the other-books list, in the shared text and in the connector. It said "proven so far" from 30, which a list with no edge reached by luck in about 1 of 8 simulated seasons. No pick, chance or ranking changes. The NFL props label follows the same two steps: "Ahead so far, not proven" from 30 decided picks, "Edge shown" from 300.
 
 ### Fixed
 
@@ -44,6 +45,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - NFL stats whose chance has done worse than a coin flip on our graded picks are hidden again. When a stat also failed the test on real lines (receptions, receiving yards, carries), its chance was still shown and still counted in the props ranking.
 - The NFL player page, Pick Builder and connector now give a fill-in the same share of a ruled-out teammate's work as the props board; they gave him none.
 - Card view shows "Out" or "Doubtful" in place of a forecast for a player who is not expected to play, and the MLB and soccer forecast notes say what the model really reads.
+- Player averages headed "All stored" are headed "This and last season", which is what they cover. The search boxes give a team and stat from the open sport (KC on NFL, ARS on soccer) in place of BOS. "Added" notes go away when the pick is removed from Pick Builder, or the entry is saved or cleared.
 - Keep saved settings, history, undo and deployment alerts scoped to each website.
 - Clear retired Sports links and empty Sports workspaces from Stocks. Keep valid saved windows.
 - Restore Sports links after a Discord retry and hide cached boards when owner access expires.
