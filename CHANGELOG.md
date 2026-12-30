@@ -61,6 +61,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Fixed
 
+- **The daily Webull price save gets 55 minutes instead of 50.** Its first two full days on GitHub took 48 and 49 minutes, so one slow day would have ended red with a little left over. $0, no AI, no extra data asked for, and no pick, grade or engine changes.
 - **Five Sports counts now match the box scores on every page** (#1192, Mingstreet Sports, $0 AI, display only: the pick ranking, its scores and every pick stay the same). NBA page Splits count back-to-backs and two or more days off correctly. The average against the next opponent uses every stored game against that team in the header, the Upcoming tab and Vs teams. Defense places rank the exact average, so two teams share a place only when they are really level. A game that lands exactly on a whole-number line is a tie: hit counts leave it out and say how many, on every page, card and MCP tool. The NBA Cup final is left out of every season average. New test: `node scripts/sports-counts-smoke.mjs`.
 - **NBA player names fit on a phone again** in the Props board and Player stats (#1193, Mingstreet Sports, layout only). The name column had shrunk to about one letter a line, 17 lines for the longest name; it now keeps room for the name.
 
