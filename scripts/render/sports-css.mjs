@@ -442,6 +442,8 @@ export function renderSportsCss() {
 .sp-split-ref { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text); opacity: .7; }
 .sp-split-val { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sp-split-val small { color: var(--muted-strong); font-size: 11px; }
+/* Games that landed exactly on a line (ties.mjs): their own small line, so the count beside them never runs past its column. */
+.sp-ties { display: block; }
 .sp-hbars { margin-bottom: 6px; }
 .sp-hbars li { display: grid; grid-template-columns: 24px minmax(120px, 210px) minmax(0, 1fr) 52px; align-items: center; gap: 8px; }
 .sp-hb-rank { color: var(--muted-strong); text-align: right; font-variant-numeric: tabular-nums; }
@@ -459,6 +461,10 @@ export function renderSportsCss() {
 /* Props board (2026-12-13): sticky player column, game time under the teams, room for the search box. */
 .sp-ln-table td:nth-child(2), .sp-ln-table th:nth-child(2) { position: sticky; left: 0; background: var(--surface-2); z-index: 1; }
 .sp-ln-table td { white-space: nowrap; }
+/* Phones, NBA: names wrap there and may break inside a word (sports/nba.css), so the browser shrank this column to a letter a line. */
+@media (max-width: 720px) {
+  #sports-nba-root :is(.sp-ln-table, .sp-lead) td:nth-child(2) { min-width: 156px; }
+}
 .sp-ln-time { display: block; font-size: 11px; }
 .sp-field-q input { width: 13rem; max-width: 100%; }
 .sp-lead td:nth-child(2), .sp-lead th:nth-child(2), .sp-teamtable td:first-child, .sp-teamtable th:first-child { position: sticky; left: 0; background: var(--surface-2); z-index: 1; }

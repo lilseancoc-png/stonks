@@ -48,7 +48,8 @@ ok(lines.includes(12.5) && lines.every((l) => l % 1 === 0.5) && lines.length <= 
 const yards = ladderLines(Array.from({ length: 30 }, (_, i) => 20 + i * 5), []);
 ok(yards.every((l) => (l + 0.5) % 10 === 0) && yards.length <= DIST.maxLines, 'yards: round steps (9.5, 19.5 ...)');
 const H = hitLadder([10, 12, 15, 12, 9], [10, 12], [11.5, 12]);
-near(H.rows[0].over.last10, 0.6, 'over 11.5 in 3 of 5'); ok(H.rows[1].pushes.last10 === 2 && H.rows[1].over.last10 === 0.2, 'a whole line: pushes counted apart, not as overs');
+near(H.rows[0].over.last10, 0.6, 'over 11.5 in 3 of 5'); ok(H.rows[1].pushes.last10 === 2, 'a whole line: ties counted apart'); near(H.rows[1].over.last10, 0.333, 'and left out of the share: over 12 in 1 of the 3 games that did not tie');
+ok(hitLadder([12, 12], [], [12]).rows[0].over.last10 === null, 'only ties: no share');
 ok(H.games.season === 2, 'season column');
 
 // ---- swing tag against the model's usual spread -------------------------------

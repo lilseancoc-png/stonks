@@ -194,7 +194,8 @@ body[data-active-tab="sports-nba"] nav a[aria-current] { background:var(--accent
 #sports-nba-root .sp-slate-prop summary { cursor:pointer; font-size:12px; color:var(--muted-strong) }
 .nb-bar b { background:var(--nb-panel); padding:0 3px; border-radius:3px; line-height:1.2 }
 .nb-stats select { width:auto }
-#nb-menu,.nb-phone-find,.nb-short,.nb-page-menu { display:none }
+#nb-menu,.nb-phone-find,.nb-short,[data-nb-filters],.nb-quick button,.nb-quick-more > span,[data-sp-part="ln-body"] .nb-quick { display:none }
+.nb-line-tools,.nb-rank-tools .nb-quick,.nb-quick-more { display:contents }
 .nb-other { margin-left:auto }
 @media (max-width: 720px) {
   body[data-active-tab="sports-nba"] {
@@ -236,16 +237,31 @@ body[data-active-tab="sports-nba"] nav a[aria-current] { background:var(--accent
   #sports-nba-root .sp-data-chip { grid-column:1/-1; border:0; padding:0; font-size:12px; line-height:1.4 }
   #sports-nba-root .sp-data-chip i { flex:none }
   #sports-nba-root .sp-state-ok i { color:var(--pos) }
-  #sports-nba-root .sp-league-nav { display:grid; grid-template-columns:minmax(0,1fr) 44px; gap:6px; margin-bottom:10px; position:relative }
-  #sports-nba-root .sp-league-nav .sp-seg { scroll-snap-type:x mandatory; flex-wrap:nowrap; padding:0; background:none; border:0; gap:4px; width:100%; overscroll-behavior-x:contain }
-  #sports-nba-root .sp-league-nav .sp-seg button { scroll-snap-align:start; flex:0 0 calc((100% - 8px)/3); white-space:normal; min-width:0; line-height:1.25; font-size:13px; padding:0 3px; border-radius:9px }
-  #sports-nba-root .sp-league-nav button[aria-pressed=true] { color:var(--accent); background:var(--accent-soft); box-shadow:none }
-  #sports-nba-root .sp-nav-edit { position:absolute; top:0; right:0; z-index:4 }
-  #sports-nba-root .sp-nav-edit[open] { position:static; grid-column:1/-1; margin:0 }
-  #sports-nba-root .sp-nav-edit summary { position:absolute; top:0; right:0; width:44px; height:44px; font-size:0; clip-path:none; border-radius:8px; background:var(--nb-panel); border:1px solid var(--border); list-style:none }
-  #sports-nba-root .sp-nav-edit summary::-webkit-details-marker { display:none }
-  #sports-nba-root .sp-nav-edit summary:before { content:"⌄"; display:grid; place-items:center; height:100%; font-size:20px; line-height:1; color:var(--accent) }
-  #sports-nba-root .sp-nav-edit[open] summary:before { content:"×" }
+  /* Keep both rows in reach while reading a long list. The tab editor and
+     Player cards scroll away with the rest of the toolbar. */
+  html:has(body[data-active-tab="sports-nba"]) { scroll-padding-top:108px }
+  #sports-nba-root .sp-league-nav { display:contents }
+  #sports-nba-root :is(.sp-league-nav .sp-seg,.nb-stage .sp-ptabs) {
+    display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px;
+    position:sticky; top:0; z-index:5; width:100%; margin:0 0 5px; padding:6px 0;
+    background:var(--bg); border:0; border-radius:0; overflow:visible;
+  }
+  #sports-nba-root .nb-stage .sp-ptabs { grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px }
+  #sports-nba-root :is(.sp-league-nav .sp-seg,.nb-stage .sp-ptabs) button {
+    padding:0 1px; margin:0; min-width:0; white-space:normal; font-size:clamp(12px,3.7vw,15px);
+    font-weight:600; line-height:1.2; color:var(--text); background:var(--nb-panel);
+    border:1px solid var(--border); border-radius:9px;
+  }
+  #sports-nba-root .nb-stage .sp-ptabs button { font-size:clamp(11.5px,3.4vw,14px) }
+  #sports-nba-root :is(.sp-league-nav .sp-seg,.nb-stage .sp-ptabs) button:is([aria-pressed=true],[aria-selected=true]) {
+    background:var(--accent); border-color:var(--accent); color:var(--nb-panel); font-weight:700; box-shadow:none;
+  }
+  #sports-nba-root .sp-nav-edit { float:right; margin:0 }
+  #sports-nba-root .sp-nav-edit[open] { float:none; margin-bottom:8px }
+  #sports-nba-root .sp-nav-edit summary { padding:12px 4px; color:var(--accent); font-weight:600 }
+  #sports-nba-root .sp-board > [data-sp-part=view] { clear:both }
+  #sports-nba-root .sp-cv-entry { margin:0 0 8px; padding:6px 12px; font-size:14px }
+  #sports-nba-root .sp-cv-say:empty { display:none }
   #sports-nba-root .sp-nav-edit button { width:44px }
   #sports-nba-root .sp-nav-edit [data-nb-view] { width:auto; flex:1; background:none; color:var(--text); text-align:left; border:0; font-size:14px }
   #sports-nba-root .sp-nav-edit .nb-long { display:none }
@@ -293,6 +309,43 @@ body[data-active-tab="sports-nba"] nav a[aria-current] { background:var(--accent
   #sports-nba-root .sp-table :is(.nb-photo) { width:28px; height:28px }
   #sports-nba-root .sp-table-wrap:has(.sp-log:not([data-nosort]),.sp-game-table) :is(th,td):first-child { position:sticky; left:0; z-index:1; background:var(--nb-panel) }
   #sports-nba-root .sp-ctl { flex-wrap:wrap }
+  #sports-nba-root .sp-board-tools:has([data-sp-ln-q]) { margin-bottom:8px }
+  #sports-nba-root .nb-line-tools {
+    display:grid; grid-template-columns:1fr minmax(122px,1.65fr) 1.25fr;
+    align-items:center; gap:6px; margin-bottom:8px;
+  }
+  #sports-nba-root .nb-line-tools .sp-ctl { display:contents }
+  #sports-nba-root .nb-line-tools .sp-field { grid-column:1/-1; font-size:13px; color:var(--muted-strong) }
+  #sports-nba-root .nb-line-tools select { width:100% }
+  #sports-nba-root [data-nb-filters][aria-expanded=false] + .sp-ctl .sp-field { display:none }
+  #sports-nba-root .nb-line-tools .sp-btn { display:block; min-width:0; width:100%; font-size:13px; padding:4px 1px; white-space:normal }
+  #sports-nba-root [data-nb-filters]:after { content:" ⌄" }
+  #sports-nba-root [data-nb-filters][aria-expanded=true]:after { content:" ⌃" }
+  #sports-nba-root .nb-line-tools:has(select option:checked:not(:first-child)) [data-nb-filters] {
+    font-weight:700; color:var(--accent); border-color:var(--accent);
+  }
+  #sports-nba-root .nb-line-tools .sp-seg { grid-area:1/2; margin:0; width:100%; padding:0; gap:0 }
+  #sports-nba-root .nb-line-tools [data-sp-part="ln-refresh"] { grid-area:1/3 }
+  #sports-nba-root [data-sp-ln-side] { flex:1; font-size:14px; padding:4px }
+  #sports-nba-root .sp-ln-table .sp-tag { display:block; margin:2px 0 0; padding:0 3px; text-align:center }
+  #sports-nba-root .sp-ln-table td:nth-child(5) { font-size:15px; font-weight:650 }
+  #sports-nba-root .sp-ln-table th { font-size:12px }
+  #sports-nba-root .sp-ln-table :is(th,td):first-child { display:none }
+  #sports-nba-root [data-sp-part="ln-body"] .sp-seg:has([data-sp-ln-stat]) { display:none }
+  #sports-nba-root .nb-quick { display:flex; gap:4px; align-items:stretch; margin-bottom:8px }
+  #sports-nba-root .nb-quick :is(button,.nb-quick-more) {
+    display:grid; place-items:center; flex:1 0 auto; min-width:44px; min-height:44px;
+    padding:0 3px; font:inherit; font-size:clamp(12px,3.4vw,14px); font-weight:600; cursor:pointer;
+    color:var(--muted-strong); background:var(--nb-panel); border:1px solid var(--border); border-radius:9px;
+  }
+  #sports-nba-root .nb-quick .nb-quick-more { position:relative; flex-basis:0; min-width:4.75em; text-align:center; overflow-wrap:anywhere; line-height:1.15 }
+  #sports-nba-root .nb-quick-more > span { display:inline }
+  #sports-nba-root .nb-quick-more .sp-field { display:contents }
+  #sports-nba-root .nb-quick-more .sp-field span { position:absolute; clip-path:inset(50%); width:1px }
+  #sports-nba-root .nb-quick-more select { position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer }
+  #sports-nba-root .nb-quick :is(button:focus-visible,.nb-quick-more:focus-within) { outline:2px solid var(--accent) }
+  #sports-nba-root .nb-quick [aria-pressed=true],#sports-nba-root .nb-quick:not(:has([aria-pressed=true])) .nb-quick-more,
+  #sports-nba-root [data-sp-ln-side][aria-pressed=true] { color:var(--accent); background:var(--accent-soft); border-color:var(--accent); font-weight:700 }
   #sports-nba-root .sp-field { max-width:100% }
 }
 @media(max-width:720px) {
@@ -316,14 +369,9 @@ body[data-active-tab="sports-nba"] nav a[aria-current] { background:var(--accent
   .nb-head .nb-metric + .nb-metric { border-left:1px solid var(--border) }
   .nb-head .nb-metric b { font-size:15px }
   .nb-metric small,.nb-summary small { font-size:10px; letter-spacing:0 }
-  .nb-page-tabs { display:grid; grid-template-columns:minmax(0,1fr) 44px; gap:4px; margin:4px 0 6px }
-  .nb-stage .sp-ptabs { margin:0; gap:0; border:0; scroll-padding:5px }
-  .nb-stage .sp-ptabs button { padding:0 10px; font-size:14px; flex-shrink:0 }
-  .nb-page-menu,.nb-other { display:grid; place-items:center; position:relative; color:var(--accent); font-size:20px; border-radius:8px; background:var(--nb-panel) }
-  .nb-page-menu span { line-height:1; transform:translateY(-4px) }
-  .nb-other { margin:0; font-size:13px; font-weight:600 }
-  .nb-page-menu select,.nb-other select { position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer }
-  .nb-page-menu:focus-within,.nb-other:focus-within { outline:2px solid var(--accent) }
+  .nb-other { display:grid; place-items:center; position:relative; color:var(--accent); border-radius:8px; background:var(--nb-panel); margin:0; font-size:13px; font-weight:600 }
+  .nb-other select { position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer }
+  .nb-other:focus-within { outline:2px solid var(--accent) }
   .nb-short { display:inline }
   .nb-left,.nb-right { display:contents }
   .nb-overview { gap:12px }
@@ -446,4 +494,78 @@ body[data-active-tab="sports-nba"] nav a[aria-current] { background:var(--accent
   #sports-nba-root .sp-nba-pair .sp-btn { margin-block:6px }
   #sports-nba-root .sp-nba-pair [data-sp-slate-check] label { display:grid; grid-template-columns:minmax(0,1fr) auto }
   #sports-nba-root .nb-plot .nb-game { min-width:0 }
+}
+
+/* Rankings keep the decision beside the market it applies to. */
+#page-pane-sports-nba:has(.nb-rankings) > .use-intro { display:none }
+#page-pane-sports-nba:has(.nb-rankings) h1 { margin-bottom:12px }
+.nb-rankings { font-variant-numeric:tabular-nums; font-size:14px; line-height:1.4 }
+.nb-rank-tools { display:flex; align-items:center; gap:8px 14px; flex-wrap:wrap }
+.nb-rank-tools .sp-field { flex-direction:row; align-items:center; gap:8px }
+.nb-rank-tools .sp-retry { font-size:13px }
+.nb-rank-tools [data-sp-bb-copy] { margin-left:auto }
+.nb-rank-tools [role=status]:empty { display:none }
+.nb-rankings .sp-bb-grid { gap:18px; margin:16px 0 }
+.nb-rankings .sp-bb-list { margin:0; min-width:0; background:var(--nb-field); border:1px solid var(--border); border-radius:14px; padding:15px 16px 4px }
+.nb-rankings h4 { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; font-size:17px; letter-spacing:-.02em }
+.nb-rank-tag { font-size:12px; font-weight:650; letter-spacing:0; padding:4px 10px; border-radius:7px; background:var(--nb-track); color:var(--muted-strong) }
+.nb-rankings [data-sp-bb-group="player"] .nb-rank-tag:not(.is-good) { color:var(--warn); background:color-mix(in srgb,var(--warn) 12%,transparent) }
+.nb-rank-tag.is-good { color:var(--nb-hit); background:color-mix(in srgb,var(--nb-hit) 12%,transparent) }
+.nb-rankings .sp-bb-list > p { margin:3px 0 12px }
+.nb-rankings .sp-bb-ol { gap:0; margin:0; display:block }
+.nb-rankings .sp-bb-item { position:relative; padding:14px 0 12px; border:none; border-top:1px solid var(--border); border-radius:0; overflow-wrap:anywhere }
+.nb-rank-line { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:start }
+.nb-rank-name { position:relative; padding-left:64px; min-width:0 }
+#sports-nba-root .nb-rank-name .sp-link,.nb-rank-game { font-size:15px; line-height:1.3; letter-spacing:-.01em; text-decoration:none; min-height:0 }
+#sports-nba-root .nb-rank-name .sp-link:hover { text-decoration:underline }
+.nb-rank-name .nb-photo,.nb-rank-game .nb-logo { position:absolute; left:0; top:3px; width:48px; height:48px }
+.nb-rank-game .nb-logo:not(:only-of-type) { width:34px; height:34px; top:0 }
+.nb-rank-game .nb-logo + .nb-logo { left:18px; top:19px }
+.nb-rank-desc strong { font-size:14px; color:var(--nb-lilac); font-weight:600; margin-top:2px }
+.nb-rank-line small { display:block; font-size:12px; color:var(--muted-strong); margin-top:3px }
+.nb-rank-value { text-align:right; font-size:12px; max-width:13em; color:var(--muted-strong) }
+.nb-rank-value b { display:block; font-size:17px; color:var(--text); line-height:1.2 }
+.nb-rank-value.is-good > :is(b,span) { color:var(--nb-hit) }
+.nb-rank-value > span { font-weight:600 }
+.nb-rankings summary { cursor:pointer; font-size:13px; font-weight:550; color:var(--accent); padding-block:8px }
+.nb-rank-why { font-size:13px; color:var(--muted-strong) }
+.nb-rank-why summary { margin-left:64px; padding-block:4px 0; width:fit-content; font-size:12px }
+.nb-rank-why ul { padding-left:18px }
+.nb-rank-why li { margin:6px 0 }
+.nb-rank-rest[open] > summary span:first-child,.nb-rank-rest:not([open]) > summary span:last-child { display:none }
+.nb-rank-rest { border-top:1px solid var(--border) }
+.nb-rank-rest summary { text-align:center; padding-block:12px }
+.nb-rank-method { max-width:85ch; font-size:13px; color:var(--muted-strong) }
+.nb-rank-method .sp-bb-record { line-height:1.6 }
+@media(max-width:600px) {
+  .nb-rank-tools { gap:0 8px }
+  #sports-nba-root .nb-rank-tools .nb-quick { width:100%; margin:0 0 4px }
+  .nb-rankings .sp-bb-list > p { text-wrap:pretty; color:var(--muted-strong) }
+  .nb-rank-tools > .sp-muted { font-size:13px; color:var(--muted-strong) }
+  .nb-rankings .sp-bb-list { padding:12px 10px 0; background:var(--nb-panel) }
+  .nb-rankings .sp-bb-item { padding:12px 0 0 }
+  .nb-rankings .sp-bb-grid { margin-top:5px; gap:12px }
+  .nb-rank-name { padding-left:clamp(46px,14vw,56px) }
+  #sports-nba-root .nb-rank-name .sp-link,.nb-rank-game { font-size:16px }
+  .nb-rank-name .nb-photo,.nb-rank-game .nb-logo { width:clamp(38px,12vw,46px); height:clamp(38px,12vw,46px) }
+  .nb-rank-game .nb-logo:not(:only-of-type) { width:28px; height:28px }
+  .nb-rank-game .nb-logo + .nb-logo { left:12px }
+  .nb-rank-tag,.nb-rank-value { font-size:13px }
+  .nb-rank-value { max-width:7.5em }
+  .nb-rank-value b { font-size:19px }
+  .nb-rank-value small span:not(.nb-long) { display:block; font-weight:400 }
+  .nb-rank-desc strong { font-size:15px }
+  .nb-rank-why summary { margin-left:clamp(46px,14vw,56px); line-height:36px; font-size:14px }
+  .nb-rank-name .sp-link:after { content:""; position:absolute; inset:0 }
+  .nb-rank-desc { padding-top:2px }
+}
+
+@media(max-width:379px) {
+  /* Keep the line beside the stat, even on 320px phones. */
+  #sports-nba-root .sp-ln-table :is(td,th) { padding-inline:3px }
+  #sports-nba-root .sp-ln-table td:nth-child(2) { min-width:clamp(122px,100vw - 198px,156px) }
+  #sports-nba-root .sp-ln-table .sp-link[data-sp-player] { gap:5px; max-width:36vw }
+  #sports-nba-root .sp-ln-table .sp-th i:empty { display:none }
+  #sports-nba-root .nb-rank-tools > .sp-muted { font-size:12px }
+  #sports-nba-root .nb-rank-tools [data-sp-bb-copy] { padding-inline:5px; font-size:12px }
 }

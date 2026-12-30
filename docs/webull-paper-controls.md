@@ -110,8 +110,9 @@ exit, a scale-out or a resting stop) with no order of its own working,
 
 - **What is read.** Webull's open-orders list, once a run and only when a sale
   is due (3 pages at most). A working sell in the Owner's saved record that the
-  list does not show is read by its own ID (3 at most), because the scan stops
-  re-reading an order a day after it was placed. Both are reads: no Owner order
+  list does not show is read by its own ID (3 at most), because its count may
+  have changed since the run began (older orders are also followed on every run,
+  [`owner-trades.md`](owner-trades.md)). Both are reads: no Owner order
   is ever placed, changed or cancelled. An order found filled, ended or
   changed in size is written back to the Owner's record (`applyOrderUpdates`). All reads of one
   run get 8 seconds together; one that hangs is given up.

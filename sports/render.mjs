@@ -9,8 +9,10 @@ import { contentAssetVersion } from '../lib/asset-version.mjs';
 import { siteLocale } from '../lib/site-locales.mjs';
 import { readFileSync } from 'node:fs';
 import { startSports } from './browser.mjs';
+import { nbaRankings } from './nba-rankings.mjs';
 import { nbaPlays } from './nba-plays.mjs';
 import { nbaWorkspace } from './nba.mjs';
+import { sportsCardViewFactory } from './player-view.mjs';
 
 import { I18N_LANGS, i18nPickerHtml, renderI18nJs, renderI18nCss } from '../scripts/render/i18n-client.mjs';
 
@@ -46,6 +48,7 @@ export function renderSports() {
   const locales = Object.fromEntries(I18N_LANGS.filter(l => l.code !== 'en').map(({ code }) =>
     [code, siteLocale('sports', readFileSync(new URL(`../i18n/${code}.json`, import.meta.url), 'utf8'))]));
   const styles = readFileSync(new URL('./shell.css', import.meta.url), 'utf8') + renderI18nCss() + chartHoverCss + renderSportsCss()
+    + readFileSync(new URL('./player-view.css', import.meta.url), 'utf8')
     + readFileSync(new URL('./nba.css', import.meta.url), 'utf8');
   const app = `(() => {
   "use strict";
@@ -55,6 +58,8 @@ export function renderSports() {
   (${startSports.toString()})(${sportsFactory.toString()}, {
     nbaWorkspace: ${nbaWorkspace.toString()},
     nbaPlays: ${nbaPlays.toString()},
+    nbaRankings: ${nbaRankings.toString()},
+    cardView: ${sportsCardViewFactory.toString()},
     oddsCalc: (${oddsCalcFactory.toString()})(),
     decodePrefill: ${sportsDecodePrefill.toString()},
     statCatalog: ${JSON.stringify(SPORTS_STAT_CATALOG)},

@@ -13,6 +13,8 @@ import { OWNER_PAGE_IDS, SPORTS_PAGE_IDS } from '../lib/owner-access-policy.mjs'
 import { SITE_SECTIONS } from './render/site-map.mjs';
 import { renderAppJs } from './render/app-js.mjs';
 import { renderSports } from '../sports/render.mjs';
+import { nbaWorkspace } from '../sports/nba.mjs';
+import { nbaRankings } from '../sports/nba-rankings.mjs';
 import { sportsFactory } from './render/sports-client.mjs';
 import { UPDATE_FEATURES } from '../lib/update-checker-catalog.mjs';
 
@@ -241,6 +243,22 @@ eq(storageWrites, ['localStorage.setItem(TZ_KEY', 'sessionStorage.setItem(DRAFT_
   const fine = T.dataChip({ ...src, lines_scan: { scanned_utc: '2026-12-21T17:05:00Z', lines: 'ok', stale: false } }, 'America/New_York');
   ok(fine.includes('sp-state-ok') && !fine.includes('PrizePicks lines'), 'a good scan adds nothing but the hover line');
   ok(T.dataChip({ ...src, lines_scan: { scanned_utc: '2026-12-21T17:05:00Z', lines: 'skipped', stale: false } }, 'America/New_York').includes('sp-state-ok'), 'a skipped read is quiet');
+  // The NBA view grades only standard lines against the Power threshold.
+  const nba = sportsFactory({}, { addEventListener() {}, getElementById() { return null; } }, { nbaWorkspace, nbaRankings }).pageTest;
+  const ranked = nba.league('nba');
+  const example = { list: 'player', tier: 'clears', chance: 0.61, player_id: 'nbacom:123', player_name: 'A & B',
+    book_count: 4, team: 'ny', side: 'under', stat: 'points', line: 20.5, label: 'A & B Under 20.5 Pts' };
+  ranked.best = { games: 1, lists: { player: [example] } };
+  const qualified = nba.bestBetsHtml('nba');
+  ok(qualified.includes('1 qualifies') && qualified.includes('61.0%') && qualified.includes('Under 20.5') &&
+    qualified.includes('A &amp; B') && qualified.includes('260x190/123.png') && !qualified.includes('Pass'), 'NBA qualification and alternate portrait');
+  ranked.best.lists.player = [{ ...example, tier: 'best_of_today', book_count: 2 }];
+  ok(nba.bestBetsHtml('nba').includes('Need prices from at least 3 books'), 'a high two-book estimate cannot qualify');
+  ranked.best.lists.player = [{ ...example, tier: 'best_of_today', chance: 0.5769 }];
+  ok(nba.bestBetsHtml('nba').includes('Best 57.69%') && nba.bestBetsHtml('nba').includes('Pass'), 'a near miss never rounds up to break-even');
+  ranked.best.lists.player = [];
+  const missing = nba.bestBetsHtml('nba');
+  ok(missing.includes('No standard lines') && !missing.includes('Pass'), 'no rankings and a pass are distinct');
   const L = T.league('nfl');
   L.best = { state: 'ok', games: 0, next_day: '2026-12-25' };
   const empty = T.bestBetsHtml('nfl');

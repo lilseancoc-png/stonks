@@ -104,7 +104,14 @@ assert.equal(propEdge([...mk(300, 210, 'props-rank-4'), ...mk(6, 5, NFL_MARKET_V
 assert.equal(propEdge([]).text, 'No edge: no decided picks yet.');
 const lucky = propEdge(mk(20, 20, NFL_MARKET_VERSION));
 assert.equal(lucky.state, 'no_edge', '20 straight wins are still too few to call an edge');
-assert.match(lucky.text, /needs 30 decided picks/);
+assert.match(lucky.text, /^No edge: .*Luck alone can do this over a short run; an edge needs 300 decided picks\.$/);
+// From 30 it is ahead, not an edge; 299 at the same rate is still ahead.
+for (const [n, state] of [[29, 'no_edge'], [30, 'ahead'], [299, 'ahead'], [300, 'edge']]) assert.equal(propEdge(mk(n, Math.round(n * 0.9), NFL_MARKET_VERSION)).state, state, n + ' decided');
+const ahead = propEdge(mk(60, 48, NFL_MARKET_VERSION));
+assert.equal(ahead.label, 'Ahead so far');
+assert.match(ahead.text, /^Ahead so far, not proven: 48 of 60 decided picks won .*an edge needs 300 decided picks\.$/);
+assert.ok(!/Luck alone/.test(propEdge(mk(300, 210, NFL_MARKET_VERSION)).text), 'an edge carries no luck note');
+assert.equal(propEdge(mk(300, 150, NFL_MARKET_VERSION)).state, 'no_edge', '300 picks at a coin flip are no edge');
 assert.equal(bookBand({ market: { state: 'thin', low: 0.7 } }), 'no book price', 'fewer than three books is no price');
 // 5. The NFL board reads the books (one request per cache window) and
 // carries the record's label; the switch drops the book read.
