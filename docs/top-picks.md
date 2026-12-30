@@ -1792,7 +1792,7 @@ each time. Since then a missing run counts as missed only after this:
    is a failed read; two failed looks decide nothing.
 2. The build that is asking is read by its own ID.
 3. A "chore: daily refresh" commit on `main` from today that no listed run can
-   have made (from its start to its last update, 60 minutes at most) shows that
+   have made (from its start to its last update, two hours at most) shows that
    the list leaves out a build. A run that is only absent is then not repeated;
    one the list shows as failed still is. The same holds when the commits or
    the alert issues cannot be read.

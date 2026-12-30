@@ -198,6 +198,7 @@ assert.doesNotMatch(text.body, /optionPnl|strike|\$\d/);
   // Deleting old logs moves a run's last update by months.
   assert.equal(unlistedCommits([listed("09:00", "09:05", { updated_at: "2027-03-01T00:00:00Z" })], [commit("11:08")], D).length, 1);
   assert.equal(unlistedCommits([listed("09:00", "11:10", { started_at: iso("11:00") })], [commit("11:08")], D).length, 0, "a re-run");
+  assert.equal(unlistedCommits([listed("10:00", "11:25")], [commit("11:20")], D).length, 0, "a build that waited an hour in the queue");
   assert.equal(unlistedCommits(null, null, D).length, 0);
 }
 // The alert issue, open or closed, names the retry; nothing is sent twice.
