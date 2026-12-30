@@ -24,7 +24,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Changed
 
-- On phones, NBA and player tabs fit in two rows. Rankings and Props have one-tap filters, larger text and more room for players.
+- On phones, NBA and player tabs fit in two rows. Rankings and Props have one-tap filters, larger text and more room for players. The Other menu keeps its arrow beside the label.
 
 - NBA Rankings adds player photos and team logos, marks a pass when no standard PrizePicks line qualifies, and puts the full analysis and track record behind expandable controls.
 
