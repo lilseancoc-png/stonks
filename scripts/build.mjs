@@ -92,6 +92,7 @@ import { secondCheckPass, secondCheckGate, applySecondChecks, secondCheckSummary
 import { FORWARD_CALLS_KEY, forwardCallsOn, updateForwardCalls, forwardCallSources } from "../lib/forward-calls.mjs";
 import { companyEventCards, companyEventCardsOn } from "../lib/company-event-cards.mjs";
 import { eventStartMs, EVENT_DESK_KEY, eventDeskOn, buildEventCards, eventReadPass, updateEventJournal, buildEventDeskFile, dayUseOf as eventDeskDayUse, bookEffect as eventBookEffect, unlockRows as eventUnlockRows } from "../lib/event-desk.mjs";
+import { expectedMoveOn, withExpectedMoves, vix1dEvenings, loadVix1d, expectedScorecard } from "../lib/event-expected.mjs";
 import { deskTradesById, eventDeskMode, logOnlyKinds } from "../lib/engines/event-desk-trades.mjs";
 // Nothing Owner-only beside a stock's name in the public build log (2026-12-23).
 import { guardPublicLog, aiCallNamesStock } from "../lib/public-log.mjs";
@@ -46415,7 +46416,25 @@ async function main() {
           });
         } catch (err) { console.warn(`[event-desk] company events skipped — ${String(err?.message || err).split("\n")[0]}`); }
       }
-      const cards = buildEventCards({ calendar: deskCalendar, odds, history: await readJson("historical-data.json"), chains, held, picks: picksNamed, company: companyCards, nowIso });
+      let cards = buildEventCards({ calendar: deskCalendar, odds, history: await readJson("historical-data.json"), chains, held, picks: picksNamed, company: companyCards, nowIso });
+      // The S&P 500 move to expect on the macro cards, and the core PCE card's
+      // past release days (lib/event-expected.mjs). Display and journal only:
+      // the suggestions, the engines and the written read never see it. One
+      // free download, and only once the session before an event has closed.
+      const expectedOn = expectedMoveOn(process.env);
+      let expectedNote = "";
+      if (expectedOn) {
+        try {
+          const nowMs = Date.parse(nowIso), priorCards = eventDeskPrev?.cards || [];
+          const vix1d = await loadVix1d(vix1dEvenings(cards, nowMs), { chart: (...a) => yahooFinance.chart(...a), nowMs });
+          cards = withExpectedMoves(cards, {
+            nowMs, bars: sharedHistoryBars(historicalSourceCache, ["^GSPC"])["^GSPC"], vix: regimeLabVolSeries(historicalSourceCache, "VIXCLS", globalMarkets?.["^VIX"]),
+            releases: historicalSourceCache?.releases || {}, fomc: FOMC_DECISIONS, vix1d: vix1d.days, prior: priorCards,
+          });
+          const by = (basis) => cards.filter((c) => c.expected?.basis === basis).length;
+          expectedNote = `, expected moves: ${by("vix1d")} from VIX1D, ${by("scaled")} scaled${vix1d.error ? ` (VIX1D read failed: ${vix1d.error})` : ""}`;
+        } catch (err) { expectedNote = ", expected moves skipped"; console.warn(`[event-desk] expected moves skipped — ${String(err?.message || err).split("\n")[0]}`); }
+      }
       // Share unlocks from a prospectus table (lib/market-dates.mjs), listed
       // beside the cards (no card, no AI).
       const unlocks = eventUnlockRows({ calendar: deskCalendar, held, picks: picksNamed, nowIso });
@@ -46431,7 +46450,7 @@ async function main() {
       const journalSyms = new Set(["SPY", "QQQ", "TLT", ...cards.flatMap((c) => c.syms || (c.sym ? [c.sym] : [])), ...(eventDeskPrev?.journal || []).flatMap((e) => e?.syms || (e?.sym ? [e.sym] : []))]);
       const bars = Object.fromEntries([...journalSyms].map((s) => [s, barsOf(s)]));
       const journal = updateEventJournal(eventDeskPrev, { cards, reads: read.reads, nowIso, todayEt: today, bars, odds, chains });
-      const file = buildEventDeskFile({ prior: eventDeskPrev, cards, reads: read.reads, journal, nowIso, today, usd: read.usd, calls: read.calls, unlocks });
+      const file = buildEventDeskFile({ prior: eventDeskPrev, cards, reads: read.reads, journal, nowIso, today, usd: read.usd, calls: read.calls, unlocks, scorecard: expectedOn ? expectedScorecard(journal.entries) : null });
       // Build D: defined-risk suggestions for the Owner to approve, every one
       // logged and scored at its exit. No AI; places nothing. The protect
       // rule reprices the paper book at Webull held sizes (the MCP's own
@@ -46476,7 +46495,7 @@ async function main() {
       }
       await writeFile(resolve(DATA_DIR, EVENT_DESK_KEY), JSON.stringify(file), "utf8");
       // Counts only: this log is public.
-      console.log(`wrote data/${EVENT_DESK_KEY} — ${cards.length} card(s) (${companyCards.length} company), ${read.kept} read(s) kept / ${read.dropped} dropped, ${read.calls} call(s) ~$${read.usd.toFixed(3)}${read.skipped ? ` (${read.skipped})` : ""}${read.error ? ` (${read.error})` : ""}; journal ${journal.entries.length} event(s), ${journal.filled} fill(s); ${unlocks.length} share unlock(s)`);
+      console.log(`wrote data/${EVENT_DESK_KEY} — ${cards.length} card(s) (${companyCards.length} company), ${read.kept} read(s) kept / ${read.dropped} dropped, ${read.calls} call(s) ~$${read.usd.toFixed(3)}${read.skipped ? ` (${read.skipped})` : ""}${read.error ? ` (${read.error})` : ""}; journal ${journal.entries.length} event(s), ${journal.filled} fill(s); ${unlocks.length} share unlock(s)${expectedNote}`);
     } else if (eventDeskPrev) {
       await writeFile(resolve(DATA_DIR, EVENT_DESK_KEY), JSON.stringify(eventDeskPrev), "utf8");
     }

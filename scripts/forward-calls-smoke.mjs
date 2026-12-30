@@ -3,7 +3,7 @@
 // never overlap, each is graded in the units it was said in, and the
 // Calibration lab rows. No network. Run: node scripts/forward-calls-smoke.mjs
 import assert from "node:assert/strict";
-import { updateForwardCalls, forwardCallSources, eventMoveRows, forwardCallsOn, FORWARD_CALLS_KEY } from "../lib/forward-calls.mjs";
+import { updateForwardCalls, forwardCallSources, eventMoveRows, macroMoveRows, forwardCallsOn, FORWARD_CALLS_KEY } from "../lib/forward-calls.mjs";
 import { scoreSource } from "../lib/labs/calibration.mjs";
 import { isPremiumKey } from "../lib/premium-keys.mjs";
 
@@ -72,6 +72,13 @@ test("event moves: from the last close before it was said to the expiry named", 
   assert.deepEqual(eventMoveRows([e, { ...e, kind: "earnings" }], () => bars), [{ lo: -5, hi: 5, actual: 7, t: "2027-01-13" }]);
   assert.deepEqual(eventMoveRows([{ ...e, predictedAt: "2027-01-13T21:30:00Z" }], () => bars)[0].actual, 0, "said after the close: that day is already in");
   assert.deepEqual(eventMoveRows([e], () => bars.filter((b) => b.t < "2027-01-15")), []);
+});
+test("macro moves: the move to expect against SPY that day", () => {
+  const e = { kind: "fomc", date: "2027-01-27", predicted: { expected: { pct: 0.75 } }, moves: { SPY: { duringPct: -0.9 } } };
+  const old = { kind: "cpi-mom", date: "2026-12-10", predicted: { typicalAbsPct: 0.7 }, moves: { SPY: { duringPct: 1 } } };
+  assert.deepEqual(macroMoveRows([e, old, { ...e, moves: undefined }]), [{ lo: -0.75, hi: 0.75, actual: -0.9, t: "2027-01-27" }]);
+  const ids = (journal) => forwardCallSources(first.state, { journal }).map((s) => s.id);
+  assert.ok(ids([e]).includes("macro-moves")); assert.ok(!ids([old]).includes("macro-moves"), "nothing said yet, no row");
 });
 test("Owner-only, with a switch", () => {
   assert.ok(isPremiumKey(FORWARD_CALLS_KEY));

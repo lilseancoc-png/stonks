@@ -127,6 +127,7 @@ date has passed (Owner-only `forward-calls.json`, read before the wipe; no AI, n
 | The umbrella's gap to the price, against the same 91 days | score | same |
 | The umbrella's demand-breaks odds, against a 2%+ cut to next year's EPS | score | same |
 | The event desk's implied move, against the move that came | range | each event |
+| The event desk's S&P 500 move to expect, against SPY that day | range | each Fed, CPI, jobs and core PCE day |
 
 Samples for one stock never overlap; different stocks in one block still move together, so
 the count overstates how much was learned. A split is allowed for with the logged close.
