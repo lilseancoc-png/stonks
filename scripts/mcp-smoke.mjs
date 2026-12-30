@@ -189,21 +189,23 @@ const authQuery = { client_id: clientId, redirect_uri: REDIRECT, response_type: 
   assert.equal(badResource.headers.location, undefined);
 }
 
+const consentOf = (r) => decodeURIComponent(/consent=([^"]+)"/.exec(r.body)[1]);
 async function fullLogin(query = authQuery) {
   const consentPage = await call(oauth.authorize, { query });
   assert.equal(consentPage.statusCode, 200);
   assert.match(consentPage.body, /Connect “ChatGPT” to Mingstreet/);
   assert.match(consentPage.body, /chatgpt\.com/);
-  const consent = decodeURIComponent(/consent=([^"]+)"/.exec(consentPage.body)[1]);
-  const toDiscord = await call(oauth.authorize, { query: { consent } });
+  const consent = consentOf(consentPage);
+  const opened = cookiesFrom(consentPage);
+  const toDiscord = await call(oauth.authorize, { query: { consent }, headers: { cookie: cookieHeader(opened) } });
   assert.equal(toDiscord.statusCode, 302);
   const discordUrl = new URL(toDiscord.headers.location);
   assert.equal(discordUrl.hostname, "discord.com");
   assert.equal(discordUrl.searchParams.get("redirect_uri"), `${ORIGIN}/api/auth/discord-callback`);
-  const jar = cookiesFrom(toDiscord);
+  const jar = { ...opened, ...cookiesFrom(toDiscord) };
   assert.ok(jar.stonks_mcp_pending && jar.stonks_oauth_state);
   const cb = await call(authHandler, { query: { action: "discord-callback", code: "discord-code", state: discordUrl.searchParams.get("state") }, headers: { cookie: cookieHeader(jar) } });
-  return { cb, jar, discordState: discordUrl.searchParams.get("state") };
+  return { cb, jar, consent, discordState: discordUrl.searchParams.get("state") };
 }
 
 let accessToken, refreshToken;
@@ -228,6 +230,69 @@ let accessToken, refreshToken;
   assert.equal(tok.body.token_type, "Bearer");
   accessToken = tok.body.access_token;
   refreshToken = tok.body.refresh_token;
+}
+
+// The connect page and the Discord step belong to one browser.
+{
+  const COOKIE = oauth.connectCookie(true);
+  const open = (cookie, extra = {}) => call(oauth.authorize, { query: authQuery, headers: { ...(cookie ? { cookie } : {}), ...extra } });
+  const next = (consent, cookie, extra = {}) => call(oauth.authorize, { query: { consent }, headers: { ...(cookie ? { cookie } : {}), ...extra } });
+  const refused = (r, why) => {
+    assert.equal(r.statusCode, 400, why);
+    assert.equal(r.headers.location, undefined, why);
+    assert.equal(r.headers["set-cookie"], undefined, why);
+    assert.match(r.body, /Start again from your AI app/, why);
+  };
+  const one = await open(), two = await open();
+  assert.match(String(one.headers["set-cookie"]), /^__Host-stonks_mcp_connect=[A-Za-z0-9_-]{43}; Max-Age=600; Path=\/; HttpOnly; Secure; SameSite=Lax$/);
+  assert.equal(one.headers["cache-control"], "no-store");
+  const id = cookiesFrom(one)[COOKIE], id2 = cookiesFrom(two)[COOKIE];
+  assert.notEqual(id, id2, "each browser gets its own id");
+  assert.ok(!one.body.includes(id), "the page never shows the id");
+  refused(await next(consentOf(one)), "no cookie");
+  refused(await next(consentOf(one), cookieHeader({ [COOKIE]: id2 })), "the cookie of another browser");
+  for (const bad of ["", "x", id + "x", id.slice(1), "undefined"]) refused(await next(consentOf(one), cookieHeader({ [COOKIE]: bad })), "a made-up cookie " + bad);
+  refused(await next(consentOf(one), cookieHeader({ stonks_mcp_connect: id })), "the name without its prefix, on https");
+  const { tokens, hashId } = await import("../lib/mcp/tokens.mjs");
+  const { br, ...bare } = await tokens.verifyConsent(ENV, consentOf(one));
+  assert.equal(br, hashId(id));
+  refused(await next(await tokens.signConsent(ENV, bare), cookieHeader({ [COOKIE]: id })), "a page from before this check");
+  assert.equal((await next("not-a-token", cookieHeader({ [COOKIE]: id }))).statusCode, 400);
+  const go = await next(consentOf(one), cookieHeader({ [COOKIE]: id }));
+  assert.equal(go.statusCode, 302);
+  assert.equal(new URL(go.headers.location).hostname, "discord.com");
+  const pending = await tokens.verifyPending(ENV, cookiesFrom(go).stonks_mcp_pending);
+  assert.equal(pending.br, undefined);
+  assert.equal(pending.ruri, REDIRECT);
+  // Two connect pages open in one browser both work, and so does a double click.
+  const again = await open(cookieHeader({ [COOKIE]: id }));
+  assert.equal(cookiesFrom(again)[COOKIE], id);
+  for (const c of [consentOf(again), consentOf(one), consentOf(one)]) assert.equal((await next(c, cookieHeader({ [COOKIE]: id }))).statusCode, 302);
+  // Discord's answer counts only in the browser that was sent to Discord.
+  const state = new URL(go.headers.location).searchParams.get("state");
+  const answer = (cookie) => call(authHandler, { query: { action: "discord-callback", code: "discord-code", state }, headers: cookie ? { cookie } : {} });
+  for (const cookie of [undefined, cookieHeader({ [COOKIE]: id2 }), cookieHeader({ stonks_oauth_state: "0".repeat(32) })]) {
+    const r = await answer(cookie);
+    assert.match(r.headers.location, /denied=state/);
+    assert.ok(!cookiesFrom(r).stonks_session);
+  }
+  // Discord down at that moment: no code, no session, and a later try works.
+  discordDown = true;
+  const down = await answer(cookieHeader({ [COOKIE]: id, ...cookiesFrom(go) }));
+  assert.match(down.headers.location, /^\/welcome\.html\?denied=/);
+  assert.ok(!cookiesFrom(down).stonks_session);
+  discordDown = false;
+  const done = await fullLogin();
+  assert.ok(new URL(done.cb.headers.location).searchParams.get("code"));
+  assert.equal(cookiesFrom(done.cb)[COOKIE], "", "the id is cleared once the app is connected");
+  assert.match([].concat(done.cb.headers["set-cookie"]).find((c) => c.startsWith(COOKIE)), /Max-Age=0; Path=\/; HttpOnly; Secure/);
+  refused(await next(done.consent, cookieHeader(cookiesFrom(done.cb))), "after it is cleared");
+  // A local copy on http has no __Host- cookies.
+  const http = { "x-forwarded-proto": "http" };
+  const local = await call(oauth.authorize, { query: { ...authQuery, resource: undefined }, headers: http });
+  assert.deepEqual(Object.keys(cookiesFrom(local)), ["stonks_mcp_connect"]);
+  assert.doesNotMatch(String(local.headers["set-cookie"]), /Secure/);
+  assert.equal((await next(consentOf(local), cookieHeader(cookiesFrom(local)), http)).statusCode, 302);
 }
 
 // A stale pending cookie never hijacks an ordinary site login.

@@ -340,7 +340,7 @@ try {
   {
     let go; slowBooks = new Promise((r) => { go = r; });
     const { page, context, errors } = await open({ width: 1440, theme: 'light', saved: 'card', url: '/?tab=sports-nfl&player=00-0003' }), V = '#sports-nfl-root .sp-cv ', box = page.locator(V + '[data-sp-cv-line]');
-    await box.click(); await page.keyboard.press('Control+A'); await page.keyboard.type('12');
+    await box.click(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.type('12');
     await page.locator(V + '[data-sp-part="cv-chart"]').filter({ hasText: 'Line 12' }).waitFor();
     go(); slowBooks = null;
     await page.locator(V + '[data-sp-part="cv-odds"]').filter({ hasText: 'DraftKings' }).waitFor();

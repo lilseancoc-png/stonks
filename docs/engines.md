@@ -3151,7 +3151,10 @@ rich options cannot be split out, because option prices are stored since May
 
 **Checked.** On 13,860 stored readings (2018 to 2026, each with normal, rich
 and very rich options) the switch off gives exactly the old picks, and the
-switch on changes only the very rich up side.
+switch on changes only the very rich up side. That is so while the vehicle by
+IV rule (`ENGINES_IV_VEHICLE`) is on, as it is by default. With it off, a stock
+whose options are only rich also buys the shares alone, where it bought a call
+plus shares.
 
 **The newest report.** The audit also noted that the rule reads the eight
 reports before the newest one. Counting the newest made the past trades a

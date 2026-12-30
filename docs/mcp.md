@@ -323,8 +323,8 @@ Mingstreet acts as both the resource server and a minimal authorization server, 
   native app scheme; no fragments). A client that asks for `client_secret_post` or `client_secret_basic` also
   gets a `client_secret`, an HMAC of its `client_id` under `SESSION_SECRET`, so nothing is stored. PKCE is still
   required for every client.
-- `GET /oauth/authorize`: consent page, then Discord through the **already-registered**
-  `/api/auth/discord-callback`. The callback runs the normal owner-role check. When a pending MCP request
+- `GET /oauth/authorize`: consent page, then, in the same browser (a 10-minute `__Host-` cookie), Discord
+  through the **already-registered** `/api/auth/discord-callback`. The callback runs the normal owner-role check. When a pending MCP request
   (cookie, bound to that Discord `state`) is present, it returns an encrypted 5-minute code instead of a site
   session.
 - `POST /oauth/token` (`client_id` in the body, or HTTP Basic): `authorization_code` (PKCE checked, client and
