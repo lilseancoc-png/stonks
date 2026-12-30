@@ -50,6 +50,12 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - Clear retired Sports links and empty Sports workspaces from Stocks. Keep valid saved windows.
 - Restore Sports links after a Discord retry and hide cached boards when owner access expires.
 
+## 2027-01-05
+
+### Changed
+
+- **Stock news reads stay on Claude instead of slipping to the Gemini backup** (`AI_CLAUDE_PACING`, Owner Settings, AI & cost, now on by default): the build starts one Claude call every 2 seconds instead of 30 at once, and asks a busy Claude up to three times before the backup. Over six trading days (Dec 21 to 30) 89 of 1,754 reads, about 15 a day, went to Gemini because 30 calls started together and Claude took 25 of them. The grade reads the news read, so a pick can change. Cost: about $0.04 a trading day more on Claude and the same less on Gemini, of the $6 budget. A build takes about 40 seconds longer. Off = as before.
+
 ## 2026-12-31
 
 ### Added

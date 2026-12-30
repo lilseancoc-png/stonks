@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 
 process.env.AI_PROVIDER = "claude";
+process.env.CLAUDE_RPM = "600"; // one slot every 100 ms, so evenly spaced calls stay quick
 process.env.AI_GEMINI_FALLBACK = "1";
 process.env.ANTHROPIC_API_KEY = "fixture-claude";
 process.env.GEMINI_API_KEY = "fixture-google";

@@ -475,13 +475,14 @@ export function createOpenAiClient(timeout, env = process.env, fetchImpl = null)
   };
 }
 
-// Even pacing (Owner Settings AI_CLAUDE_PACING; the Owner said yes 2026-12-23,
-// but it stays off by default until the grader's blind check has reported,
-// because it moves some stock news reads from Gemini to Claude and the grade
-// reads those): build.mjs starts Claude calls evenly instead of in
-// bursts, and a busy Claude is asked again three times instead of once.
+// Even pacing (Owner Settings AI_CLAUDE_PACING, on unless 0 since 2027-01-05):
+// build.mjs starts Claude calls evenly instead of in bursts, and a busy Claude
+// is asked again three times instead of once. It keeps about 15 stock news reads
+// a trading day on Claude that used to go to Gemini, and the grade reads those.
+// The settings file reaches the Daily jobs only: the Sports scans always ask a
+// busy Claude three times unless their own environment sets 0.
 export function claudePacingOn(env = process.env) {
-  return /^(?:1|true|on)$/i.test(String(env.AI_CLAUDE_PACING ?? "").trim());
+  return !/^(?:0|false|off)$/i.test(String(env.AI_CLAUDE_PACING ?? "").trim());
 }
 // One Claude retry on a plain rate limit (2026-12-03). With the Gemini
 // fallback on, build.mjs sends a Claude 429 straight to Gemini, so a short

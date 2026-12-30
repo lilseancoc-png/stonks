@@ -35510,11 +35510,12 @@ const AI_RPM = INSIGHT_PROVIDER === "claude"
   : (Number(process.env.AI_RPM) || 100);
 const AI_WINDOW_MS = 60000;
 const AI_SLOT_POLL_BUFFER_MS = 120;
-// With AI_CLAUDE_PACING on (Owner Settings, AI & cost; off by default) the
+// With AI_CLAUDE_PACING on (Owner Settings, AI & cost; the default) the
 // slots are also spread evenly under Claude, one every 2 s at 30 a minute. The
-// window alone lets 30 calls start in the same instant, which Anthropic's
-// limiter refuses: 56 rate limits in 12 builds, 33 of them again after the
-// wait, so those news reads went to Gemini.
+// window alone lets 30 calls start in the same instant. Anthropic took 25 of
+// them and refused the rest, and those still refused after the wait went to
+// Gemini: 89 of 1,754 stock news reads over six trading days (Dec 21-30, 2026).
+// A read takes about 20 s, so evenly started ones stay well under 25 at once.
 const AI_SLOT_GAP_MS = INSIGHT_PROVIDER === "claude" && claudePacingOn()
   ? Math.floor(AI_WINDOW_MS / AI_RPM)
   : 0;
