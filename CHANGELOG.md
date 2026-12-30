@@ -24,6 +24,8 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Changed
 
+- On phones, NBA and player tabs fit in two rows. Rankings and Props have one-tap filters, larger text and more room for players.
+
 - NBA Rankings adds player photos and team logos, marks a pass when no standard PrizePicks line qualifies, and puts the full analysis and track record behind expandable controls.
 
 - Give Mingstreet Sports its own Vercel site, Discord session, owner controls and AI connector. Move the five Sports pages and their API off Stocks while preserving saved entries.

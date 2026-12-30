@@ -174,7 +174,11 @@ export function sportsFactory(host, doc, options) {
     if (!src) return '';
     const connected = src.state !== 'not_connected';
     const parts = [escape(DATA_STATE_TEXT[src.state] || 'Unknown')];
-    if (src.seasons && src.seasons.length) parts.push(escape(src.seasons.map((y) => (crossYear(lgOf(src)) ? y + '–' + String(y + 1).slice(2) : y)).join(', ')) + ' seasons');
+    if (src.seasons && src.seasons.length) {
+      const seasons = escape(src.seasons.map((y) => (crossYear(lgOf(src)) ? y + '–' + String(y + 1).slice(2) : y)).join(', ')) + ' seasons';
+      if (lgOf(src) === 'nba' && nbaView) parts[0] += '<span class="nb-long"> · ' + seasons + '</span>';
+      else parts.push(seasons);
+    }
     if (src.latest_game_date) parts.push('latest game ' + escape(fmtDay(src.latest_game_date)));
     const behind = src.finals_behind && src.finals_behind.games > 0 && src.finals_behind.oldest_date && Date.parse(src.finals_behind.oldest_date + 'T12:00:00Z') < Date.now() - 1.5 * 864e5;
     if (behind) parts.push(escape(src.finals_behind.games + ' finished games missing'));
@@ -1732,8 +1736,9 @@ export function sportsFactory(host, doc, options) {
       '<div class="sp-pp-head"><div class="sp-pp-who"><h3 class="sp-pp-name">' + escape(P.player.name) + '</h3><p class="sp-muted">' + escape(meta) + listed + '</p></div>' + nextGameBoxHtml(P, lg) + '</div>' +
       playerTilesHtml(P, lg);
     return above + '<div class="sp-panel sp-ppage" data-sp-panel="player">' + heading +
-      (nba ? '<div class="nb-page-tabs">' : '') + '<div class="sp-ptabs" role="tablist" aria-label="Player page">' + TABS.map(([k, t]) => '<button type="button" role="tab" data-sp-ptab="' + k + '" aria-selected="' + (k === tab ? 'true' : 'false') + '" tabindex="' + (k === tab ? '0' : '-1') + '">' + escape(t) + '</button>').join('') + '</div>' +
-      (nba ? nba.pageMenu(TABS) + '</div>' : '') +
+      '<div class="sp-ptabs" role="tablist" aria-label="Player page">' + TABS.map(([k, t]) =>
+        '<button type="button" role="tab" data-sp-ptab="' + k + '" aria-selected="' + (k === tab ? 'true' : 'false') + '" tabindex="' + (k === tab ? '0' : '-1') + '"' +
+        (nba ? ' aria-label="' + escape(t) + '">' + nba.tabLabel(t) : '>' + escape(t)) + '</button>').join('') + '</div>' +
       '<div class="sp-ptab-body" role="tabpanel" aria-label="' + escape((TABS.find(([k]) => k === tab) || TABS[0])[1]) + '" data-sp-part="ptab">' + playerTabHtml(lg, tab) + '</div>' + (nba ? '</div></div>' : '') + '</div>';
   }
 
@@ -2640,10 +2645,11 @@ export function sportsFactory(host, doc, options) {
     else body = legendHtml(D) + barsSvg(D);
     return '<div class="sp-ch-wrap">' + body + '</div>' + factsHtml(D) + short;
   }
-  function seg(attr, list, current, aria, disabled) {
+  function seg(attr, list, current, aria, disabled, tabLabel) {
     return '<div class="sp-seg" role="group" aria-label="' + escape(aria) + '">' + list.map(([v, t]) => {
       const off = disabled && disabled(v);
-      return '<button type="button" ' + attr + '="' + escape(v) + '" aria-pressed="' + (String(v) === String(current) ? 'true' : 'false') + '"' + (off ? ' disabled title="' + escape(off) + '"' : '') + '>' + escape(t) + '</button>';
+      return '<button type="button" ' + attr + '="' + escape(v) + '" aria-pressed="' + (String(v) === String(current) ? 'true' : 'false') + '"' + (off ? ' disabled title="' + escape(off) + '"' : '') +
+        (tabLabel ? ' aria-label="' + escape(t) + '">' + tabLabel(t) : '>' + escape(t)) + '</button>';
     }).join('') + '</div>';
   }
   function chartHtml(lg) {
@@ -2715,7 +2721,7 @@ export function sportsFactory(host, doc, options) {
     const move = (key, title, step, disabled) => '<button type="button" class="sp-btn" data-sp-move-tab="' + key +
       '" data-step="' + step + '" aria-label="Move ' + title + (step < 0 ? ' earlier' : ' later') + '"' +
       (disabled ? ' disabled' : '') + '>' + (step < 0 ? '↑' : '↓') + '</button>';
-    return seg('data-sp-view', tabs, L.view, 'View') + '<details class="sp-nav-edit"' + (editing ? ' open' : '') +
+    return seg('data-sp-view', tabs, L.view, 'View', null, lg === 'nba' && nbaView?.tabLabel) + '<details class="sp-nav-edit"' + (editing ? ' open' : '') +
       '><summary' + (lg === 'nba' && nbaView ? ' title="Choose or arrange views"' : '') + '>Arrange tabs</summary><ol>' + tabs.map(([key, title], i) =>
         '<li>' + (lg === 'nba' && nbaView ? '<button type="button" class="nb-short" data-nb-view="' + key + '">' + title + '</button><span class="nb-long">' + title + '</span>' : '<span>' + title + '</span>') + move(key, title, -1, i === 0) + move(key, title, 1, i === tabs.length - 1) + '</li>'
       ).join('') + '</ol><p class="sr-only" aria-live="polite">' + escape(said) + '</p></details>';
@@ -2968,12 +2974,14 @@ export function sportsFactory(host, doc, options) {
     const tz = zone();
     const games = (D.games || []).filter((g) => g.lines > 0);
     const hasAlt = (D.rows || []).some((r) => r.k !== 'standard');
+    const nba = lg === 'nba' && nbaView;
     const controls = '<div class="sp-board-tools"><h3>Props board <span class="sp-muted">' + escape(String(D.rows.length)) + ' lines</span></h3>' +
-      '<div class="sp-search"><label class="sp-find"><span>Search players, teams or stats</span><input type="search" data-sp-ln-q autocomplete="off" spellcheck="false" placeholder="Name, team (BOS or Celtics) or stat (PRA)" value="' + escape(N.q) + '"></label></div></div>' +
+      '<div class="sp-search"><label class="sp-find"><span>Search players, teams or stats</span><input type="search" data-sp-ln-q autocomplete="off" spellcheck="false" placeholder="' + (nba ? 'Search players, teams or stats' : 'Name, team (BOS or Celtics) or stat (PRA)') + '" value="' + escape(N.q) + '"></label></div></div>' +
+      (nba ? '<div class="nb-line-tools"><button type="button" class="sp-btn" data-nb-filters aria-expanded="false">Filters</button>' : '') +
       '<div class="sp-ctl">' + selectHtml('data-sp-ln-game', 'Game', [['', 'All games (' + games.length + ')']].concat(games.map((g) => [g.game_id, String(g.away_team || '').toUpperCase() + ' at ' + String(g.home_team || '').toUpperCase() + ' · ' + fmtTime(g.start_utc, tz)])), N.game) +
       (hasAlt ? selectHtml('data-sp-ln-offer', 'Line type', LN_OFFERS, N.offer) : '') +
       selectHtml('data-sp-ln-sort', 'Sort by', LN_SORTS, N.sort) + '<span data-sp-part="ln-refresh">' + lnRefreshHtml(N) + '</span></div>' +
-      seg('data-sp-ln-side', [['over', 'More'], ['under', 'Less']], N.side, 'Side for the hit rates and chances');
+      seg('data-sp-ln-side', [['over', 'More'], ['under', 'Less']], N.side, 'Side for the hit rates and chances') + (nba ? '</div>' : '');
     return controls + '<div data-sp-part="ln-body" aria-live="polite">' + linesBody(lg) + '</div>';
   }
   function linesBody(lg) {
@@ -2989,7 +2997,11 @@ export function sportsFactory(host, doc, options) {
     base.forEach((r) => { counts[r.s] = (counts[r.s] || 0) + 1; });
     let stat = N.stat || 'all', note = '';
     if (stat !== 'all' && !counts[stat] && base.length) { note = '<p class="sp-note">No ' + escape(label(stat).toLowerCase()) + ' lines match, so every stat is shown.</p>'; stat = 'all'; }
-    const tabs = seg('data-sp-ln-stat', [['all', 'All (' + base.length + ')']].concat(D.stats.filter((st) => counts[st]).map((st) => [st, (SHORT[st] || label(st)) + ' (' + counts[st] + ')'])), stat, 'Stat');
+    const choices = [['all', 'All (' + base.length + ')']].concat(D.stats.filter((st) => counts[st]).map((st) => [st, (SHORT[st] || label(st)) + ' (' + counts[st] + ')']));
+    const quick = [['all', 'All'], ['points', 'Pts'], ['rebounds', 'Reb'], ['assists', 'Ast'], ['pra', 'PRA']].filter(([k]) => k === 'all' || counts[k]);
+    const tabs = seg('data-sp-ln-stat', choices, stat, 'Stat') + (lg === 'nba' && nbaView
+      ? nbaView.quickTabs('Stat', quick, stat, selectHtml('data-nb-ln-stat', 'Stat', choices, stat),
+        quick.some(([k]) => k === stat) ? 'Other' : (SHORT[stat] || label(stat))) : '');
     const rows = stat === 'all' ? base : base.filter((r) => r.s === stat);
     if (!rows.length) return tabs + emptyBox('No lines match.', toks.length ? 'Clear the search or pick another game.' : 'Pick another game or line type.');
     const sorted = lnSorted(rows, N, games), shown = N.all ? sorted : sorted.slice(0, LN_ROWS);
@@ -3073,7 +3085,7 @@ export function sportsFactory(host, doc, options) {
     ['outlier_book', 'Outlier-book bets', 'One book far from the other 3+ books’ consensus while our model sides with the consensus: the bet toward the consensus at that book. Check the book first: a line this far off is often old or reacting to news.']];
   const BB_TIER = { clears: ['Clears break-even', 'sp-tag-soft'], best_of_today: ['Best of today', ''], better_than_fair: ['Better than fair', 'sp-tag-soft'], model_lean: ['Model lean', ''], best_price: ['Best price', ''], price_assumed: ['Price assumed', ''], check_line: ['Check the line', 'sp-tag-tough'] };
   function bbAm(p) { return p == null ? '' : (p > 0 ? '+' : '') + Math.round(p); }
-  const rankings = options?.nbaRankings?.({ escape, pct, odds: bbAm, playerLink, logo: nbaView.logo,
+  const rankings = options?.nbaRankings?.({ escape, pct, odds: bbAm, playerLink, logo: nbaView.logo, quickTabs: nbaView.quickTabs,
     aiNoteHtml, time: iso => fmtTime(iso, zone()), selectHtml, lists: BB_LISTS, tiers: BB_TIER });
   function bestBetsHtml(lg) {
     const L = league(lg), B = L.best;
@@ -4837,6 +4849,13 @@ export function sportsFactory(host, doc, options) {
     if (t.matches('[data-sp-tb]')) { tbChange(page, lg, t); return true; }
     if (t.matches('[data-sp-game-stat]')) { L.gameStat = t.value; paint(page, 'game', gamePanelHtml(lg)); return true; }
     const N = L.lines;
+    if (t.matches('[data-nb-ln-stat]')) {
+      N.stat = t.value;
+      N.all = false;
+      paint(page, 'ln-body', linesBody(lg));
+      focusIn(page, '[data-sp-part="ln-body"] [data-nb-quick][aria-pressed="true"]') || focusIn(page, '[data-nb-ln-stat]');
+      return true;
+    }
     if (t.matches('[data-sp-ln-game]')) { N.game = t.value; N.all = false; paint(page, 'ln-body', linesBody(lg)); return true; }
     if (t.matches('[data-sp-ln-offer]') && LN_OFFERS.some(([k]) => k === t.value)) { N.offer = t.value; N.all = false; paint(page, 'ln-body', linesBody(lg)); return true; }
     if (t.matches('[data-sp-ln-sort]') && LN_SORTS.some(([k]) => k === t.value)) { N.sort = t.value; N.dir = t.value === 'name' || t.value === 'time' ? 'asc' : 'desc'; N.all = false; paint(page, 'ln-body', linesBody(lg)); return true; }
@@ -4863,7 +4882,7 @@ export function sportsFactory(host, doc, options) {
       L.ptab = b.getAttribute('data-sp-ptab');
       root(page)?.querySelectorAll('[data-sp-ptab]').forEach((x) => { x.setAttribute('aria-selected', x === b ? 'true' : 'false'); x.setAttribute('tabindex', x === b ? '0' : '-1'); });
       const body = part(page, 'ptab');
-      if (body) body.setAttribute('aria-label', b.textContent);
+      if (body) body.setAttribute('aria-label', b.getAttribute('aria-label') || b.textContent);
       if (L.ptab === 'lines') { loadPlayerLines(page, lg); fitLines(page); }
       if (L.ptab === 'books') loadPlayerBooks(page, lg);
       if (L.ptab === 'range') loadPlayerRange(page, lg);
@@ -5043,9 +5062,13 @@ export function sportsFactory(host, doc, options) {
         return;
       }
       const t = event.target && event.target.closest ? event.target.closest('[data-sp-ptab]') : null;
-      if (!t || ['ArrowLeft', 'ArrowRight', 'Home', 'End'].indexOf(event.key) < 0) return;
+      if (!t) return;
       const tabs = [...el.querySelectorAll('[data-sp-ptab]')], i = tabs.indexOf(t);
-      const j = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (i + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+      const across = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+      const down = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+      const columns = down && t.closest('.nb-stage') ? tabs.findIndex(b => b.offsetTop > tabs[0].offsetTop) : 0;
+      if (!across && columns <= 0 && event.key !== 'Home' && event.key !== 'End') return;
+      const j = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (i + across + down * columns + tabs.length) % tabs.length;
       event.preventDefault();
       tabs[j].focus();
       tabs[j].click();
