@@ -1770,6 +1770,7 @@ legacy commit step) succeeded. Then, at most once per slot:
 | No run 5+ minutes after the slot, or the run failed or was cancelled | one retry: a forced Daily build with the Top Picks refresh on, titled `Top Picks retry <slot> ET <date>`, while the session allows (11:00 until 15:00 ET; 15:30 until 15:45 ET; 15 minutes before an early close) |
 | Still running 45 minutes after the slot | alert only (a retry would queue behind it) |
 | Retry also failed, or the retry window has passed | alert only |
+| No run found, but GitHub's answers do not prove a miss, or today's retry was already sent | nothing: no retry and no new alert; the next check looks again |
 | The latest due slot published (on time or through its retry) | close the alert |
 
 The alert is one GitHub issue labeled `top-picks-run` (creating it emails the
@@ -1780,6 +1781,25 @@ because cron-job.org dispatches those) and from `top-picks-watchdog.yml` on a
 GitHub cron as a backup. `TOP_PICKS_WATCHDOG` (repo variable): `on` (default),
 `alert` (issue only) or `off`. A retry opens and closes record trades exactly
 as the scheduled run would have; it is a later run of the same rules.
+
+*When the list of runs is incomplete.* On 2026-12-30 GitHub answered three
+times without that day's builds, and the check repeated a published 11:00 run
+each time. Since then a missing run counts as missed only after this:
+
+1. Two lists are read (the dispatched builds, and every Daily build) and
+   joined. If neither has a run for a due slot, or the build that is asking is
+   not in them, both are read again 20 seconds later. An answer without a list
+   is a failed read; two failed looks decide nothing.
+2. The build that is asking is read by its own ID.
+3. A "chore: daily refresh" commit on `main` from today that no listed run can
+   have made (from its start to its last update, 60 minutes at most) shows that
+   the list leaves out a build. A run that is only absent is then not repeated;
+   one the list shows as failed still is. The same holds when the commits or
+   the alert issues cannot be read.
+4. A slot whose retry is named in any `top-picks-run` issue, open or closed, is
+   never repeated again that day. Every refresh of the alert keeps the name.
+5. When a run's steps cannot be read, its own result decides whether it
+   published (before, such a run counted as failed and was repeated).
 
 **Similar-setup odds.** Each Top Picks run builds `setupOdds`
 (`lib/setup-odds.mjs`) into `picks-open.json` and `picks-accuracy.json`: for
