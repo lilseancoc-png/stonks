@@ -367,6 +367,14 @@ and, where appropriate, replayed with that same identifier and contents. It is
 never replaced under a new identifier because of a timeout. An acknowledged
 order that later disappears requires review. Unverified orders pause new entries.
 
+The client's 15-second time limit covers the whole answer, its text included
+(2027-01-02; before that it ended when the headers arrived, so an answer that
+stalled halfway could hold the run until Vercel's own 60-second limit). A cut
+or stalled answer counts exactly like one that never came: code `NETWORK`, no
+HTTP status, and for an order an unknown outcome, never "not sent". Test:
+`node scripts/webull-stalled-answer-smoke.mjs` (also run by
+`npm run test:webull-mirror`).
+
 Two dead ends that held every buy until someone cleared them by hand close by
 themselves since 2027-01-02:
 
