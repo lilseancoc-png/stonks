@@ -101,9 +101,9 @@ eq(await loadNflDepth(async () => { throw new Error('too big'); }, 2025), null, 
   process.env.SPORTS_NFL_QB_STARTS = '0';
   try { eq(forecastStat({ ...base, stat: 'passing_yards', history: list, depth: true }).mean, before.mean, 'switched off: the old number'); } finally { delete process.env.SPORTS_NFL_QB_STARTS; }
 }
-// Both switches reach every place that forecasts (site, props scan, saved MCP
-// answers). The data job's fit reads neither.
-for (const key of ['SPORTS_NFL_QB_STARTS', 'SPORTS_NFL_FILL_IN']) {
+// These switches reach every place that forecasts (site, props scan, saved MCP
+// answers). The data job's fit reads none.
+for (const key of ['SPORTS_NFL_QB_STARTS', 'SPORTS_NFL_FILL_IN', 'SPORTS_ROSTERS']) {
   const def = ownerSettingDef(key), src = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
   ok(def?.scope === 'site' && def.kind === 'switch' && def.default === true, key + ' is an Owner Settings site switch');
   ok(new RegExp(key + ': "0"').test(src('../lib/owner-settings.mjs')), key + ' off means 0');
