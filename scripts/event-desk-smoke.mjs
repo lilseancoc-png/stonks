@@ -8,6 +8,9 @@ import {
   numbersCheck, readInput, readHash, eventReadPass, eventMoves, updateEventJournal, journalSummary,
   buildEventDeskFile, dayUseOf,
 } from "../lib/event-desk.mjs";
+import {
+  ONE_DAY, expectedMoveOn, releaseDaysOf, lastClosedSession, vix1dEvenings, loadVix1d, vixCsvRows, withExpectedMoves, expectedScorecard,
+} from "../lib/event-expected.mjs";
 
 let passed = 0;
 const tests = [];
@@ -255,6 +258,121 @@ test("file: reads for live cards only, day spend adds up, 12 days kept", () => {
   assert.deepEqual(dayUseOf(f, "2026-12-07"), { usd: 0.08, calls: 2 });
   assert.equal(f.cards.length, cards.length);
   assert.ok(EVENT_DESK_LIMITS.maxReads <= 5);
+});
+
+// The move to expect (lib/event-expected.mjs).
+const exp = (() => {
+  // 30 monthly CPI, jobs and Fed days on a made-up index: 1% on a release
+  // day, 0.5% on any other, VIX 20 the whole time and 30 today.
+  const days = [], releases = { cpi: { dates: [] }, jobs: { dates: [] }, pce: { dates: ["2025-12-23"] } }, fomc = [];
+  for (let ms = Date.parse("2024-01-02T00:00:00Z"); ms <= Date.parse("2026-12-04T00:00:00Z"); ms += 86400000) { const d = new Date(ms); if (d.getUTCDay() % 6) days.push(d.toISOString().slice(0, 10)); }
+  for (const [n, list] of [[8, releases.cpi.dates], [4, releases.jobs.dates], [19, releases.pce.dates], [14, fomc]]) for (const m of new Set(days.map((d) => d.slice(0, 7)))) { const at = days.filter((d) => d.startsWith(m))[n]; if (at) list.push(at); }
+  const event = new Set([...releases.cpi.dates, ...releases.jobs.dates, ...releases.pce.dates.slice(1), ...fomc]);
+  let c = 1000;
+  const bars = days.map((t) => ({ t, c: (c *= 1 + (event.has(t) ? 0.01 : 0.005)) }));
+  return { days, releases, fomc, bars, vix: [...days.map((t) => ({ t, v: 20 })), { t: "2026-12-07", v: 30 }] };
+})();
+const pceCard = { id: "core-pce-mom|2026-12-23", kind: "core-pce-mom", label: "Core PCE", date: "2026-12-23", time: "08:30 ET", startMs: eventStartMs("2026-12-23", "08:30 ET"), typical: null, recent: [], scenarios: [] };
+const withPce = [...cards, pceCard];
+const at = (iso, more = {}) => Object.fromEntries(withExpectedMoves(withPce, { nowMs: Date.parse(iso), ...exp, ...more }).map((c) => [c.id, c]));
+
+test("expected move: the past average scaled by the VIX until the evening before", () => {
+  assert.equal(expectedMoveOn({}), true); assert.equal(expectedMoveOn({ EVENTS_EXPECTED_MOVE: "0" }), false);
+  const c = at(NOW)["cpi-mom|2026-12-10"].expected;
+  assert.equal(c.basis, "scaled"); assert.equal(c.pct, 1.5, "1% at VIX 20 is 1.5% at VIX 30");
+  assert.deepEqual([c.asOf, c.scaled.avgPct, c.scaled.vix, c.scaled.avgVix], ["2026-12-07", 1, 30, 20]);
+  assert.deepEqual(vix1dEvenings(withPce, Date.parse(NOW)), [], "no evening before has passed: no download");
+  assert.deepEqual(at(NOW)["earnings|2026-12-09|NVDA"], byId["earnings|2026-12-09|NVDA"], "earnings cards untouched");
+  assert.equal(at(NOW, { bars: [], vix: [] })["cpi-mom|2026-12-10"].expected, undefined, "no data, no number");
+});
+
+test("expected move: VIX1D from the evening before, and only that evening's", () => {
+  const eve = "2026-12-09T21:10:00Z", vix1d = new Map([["2026-12-09", 15.85]]);
+  assert.equal(lastClosedSession(Date.parse("2026-12-09T20:59:00Z")), "2026-12-08", "a minute before the close");
+  assert.equal(lastClosedSession(Date.parse(eve)), "2026-12-09");
+  assert.equal(lastClosedSession(Date.parse("2026-12-24T18:05:00Z")), "2026-12-24", "early close at 1:00 PM ET");
+  assert.equal(lastClosedSession(Date.parse("2026-12-26T18:05:00Z")), "2026-12-24", "a weekend after a holiday");
+  assert.deepEqual(vix1dEvenings(withPce, Date.parse(eve)), ["2026-12-09"]);
+  const c = at(eve, { vix1d })["cpi-mom|2026-12-10"].expected;
+  assert.deepEqual([c.basis, c.asOf, c.vix1d], ["vix1d", "2026-12-09", 15.85]);
+  assert.equal(c.pct, 0.8, "15.85 a year is 1% a day, 0.8% on average"); assert.ok(Math.abs(ONE_DAY * 100 - 5.026) < 0.001);
+  assert.equal(at(eve, { vix1d })["fomc|2026-12-16"].expected.basis, "scaled", "a later event waits for its own evening");
+  // The Fed day itself: last evening's read stands until 2 PM, and a failed
+  // download the next morning keeps it.
+  const fedDay = "2026-12-16T18:30:00Z", fed = new Map([["2026-12-15", 20]]);
+  const first = at("2026-12-15T21:10:00Z", { vix1d: fed })["fomc|2026-12-16"];
+  assert.equal(at(fedDay, { vix1d: new Map(), prior: [first] })["fomc|2026-12-16"].expected.vix1d, 20);
+  const lost = at(fedDay, { vix: [...exp.vix, { t: "2026-12-15", v: 20 }, { t: "2026-12-16", v: 40 }] })["fomc|2026-12-16"].expected;
+  assert.deepEqual([lost.basis, lost.asOf, lost.pct], ["scaled", "2026-12-15", 1], "the VIX of the day itself is never read");
+  assert.equal(at(eve, { vix1d: new Map([["2026-12-09", 900]]) })["cpi-mom|2026-12-10"].expected.basis, "scaled", "an impossible value is dropped");
+});
+
+test("expected move: nothing else on a card moves, and no paid read is bought", () => {
+  const now = at("2026-12-09T21:10:00Z", { vix1d: new Map([["2026-12-09", 15.85]]) });
+  for (const c of withPce) {
+    const { expected, releaseDays, ...rest } = now[c.id];
+    assert.deepEqual(rest, c);
+    assert.equal(readHash(now[c.id]), readHash(c), "same read hash");
+    assert.deepEqual(readInput(now[c.id]), readInput(c));
+  }
+  const p = now[pceCard.id];
+  assert.equal(p.typical, null, "the core PCE card gets no typical move, so no suggestion can start from it");
+  assert.deepEqual([p.releaseDays.meanAbsPct, p.releaseDays.otherMeanAbsPct, p.releaseDays.upPct, p.releaseDays.last.length], [1, 0.5, 100, 4]);
+  assert.ok(Object.values(now).filter((c) => c.releaseDays).length === 1);
+  // After the close the event's own day is in the bars and in the calendar.
+  const after = { bars: [...exp.bars, { t: "2026-12-22", c: 1 }, { t: "2026-12-23", c: 9 }], releases: { ...exp.releases, pce: { dates: [...exp.releases.pce.dates, "2026-12-23"] } } };
+  const q = at("2026-12-23T21:30:00Z", after)[pceCard.id];
+  assert.deepEqual([q.releaseDays.n, q.releaseDays.last, q.expected.scaled.avgPct], [p.releaseDays.n, p.releaseDays.last, 1], "the event's own day never counts toward its past average");
+});
+
+test("release days: stray postings out, core PCE may come twice a month", () => {
+  const r = { cpi: { dates: ["2025-02-07", "2025-02-12", "2025-03-12"] }, jobs: { dates: ["2024-08-02", "2024-08-21"] }, pce: { dates: ["2007-03-01", "2007-03-30", "2025-12-23", "bad"] } };
+  assert.deepEqual(releaseDaysOf("cpi", { releases: r }), ["2025-02-12", "2025-03-12"]);
+  assert.deepEqual(releaseDaysOf("jobs", { releases: r }), ["2024-08-02"]);
+  assert.deepEqual(releaseDaysOf("pce", { releases: r }), ["2007-03-01", "2007-03-30"]);
+  assert.deepEqual(releaseDaysOf("pce", {}), []);
+});
+
+test("VIX1D read: Yahoo first, Cboe as backup, a failure is only a note", async () => {
+  const csv = "DATE,OPEN,HIGH,LOW,CLOSE\r\n12/08/2026,9,10,8,9.5\r\n12/09/2026,14,16,13,15.85\r\n";
+  assert.deepEqual(vixCsvRows(csv), [["2026-12-08", 9.5], ["2026-12-09", 15.85]]);
+  let cboe = 0;
+  const fetchFn = async () => { cboe++; return { ok: true, text: async () => csv }; };
+  const chart = async () => ({ quotes: [{ date: new Date("2026-12-09T14:30:00Z"), close: 15.8 }, { date: new Date("2026-12-08T14:30:00Z"), close: null }] });
+  const none = await loadVix1d([], { chart: () => { throw new Error("called"); }, fetchFn });
+  assert.equal(none.days.size, 0);
+  const y = await loadVix1d(["2026-12-09"], { chart, fetchFn });
+  assert.deepEqual([y.days.get("2026-12-09"), y.source, cboe], [15.8, "yahoo", 0]);
+  const b = await loadVix1d(["2026-12-09"], { chart: async () => { throw new Error("Too Many Requests"); }, fetchFn });
+  assert.deepEqual([b.days.get("2026-12-09"), b.source, b.error, cboe], [15.85, "cboe", null, 1]);
+  const f = await loadVix1d(["2026-12-09"], { chart: async () => ({ quotes: [] }), fetchFn: async () => ({ ok: false, status: 503 }) });
+  assert.deepEqual([f.days.size, f.error], [0, "Cboe HTTP 503"]);
+});
+
+test("scorecard: expected against actual, from what the journal froze", () => {
+  const vix1d = new Map([["2026-12-09", 15.85]]);
+  const j = updateEventJournal(null, { cards: Object.values(at("2026-12-09T21:10:00Z", { vix1d })), nowIso: "2026-12-09T21:10:00Z" });
+  const cpi = j.entries.find((e) => e.kind === "cpi-mom");
+  assert.deepEqual(cpi.predicted.expected, { pct: 0.8, basis: "vix1d", asOf: "2026-12-09", scaledPct: 1.5 });
+  assert.equal(cpi.predicted.typicalAbsPct, 0.8);
+  assert.ok(!("expected" in updateEventJournal(null, { cards, nowIso: NOW }).entries[0].predicted), "switch off: the journal is as it was");
+  const s = expectedScorecard([
+    { ...cpi, moves: { SPY: { duringPct: -0.5 } } },
+    { kind: "fomc", predicted: { typicalAbsPct: 0.9, expected: { pct: 1, basis: "scaled", scaledPct: 1 } }, moves: { SPY: { duringPct: 1.6 } } },
+    { kind: "nfp", predicted: { typicalAbsPct: 0.7 }, moves: { SPY: { duringPct: 3 } } },
+    { kind: "nfp", predicted: { expected: { pct: 1, basis: "vix1d" } } },
+    { kind: "earnings", predicted: { impliedPct: 8 }, outcome: { movePct: -11 } },
+    { kind: "earnings", noPrint: true, predicted: { impliedPct: 8 }, outcome: { movePct: 1 } },
+    { kind: "company", predicted: { expected: { pct: 1 } }, moves: { SPY: { duringPct: 1 } } },
+  ]);
+  assert.deepEqual([s.macro.n, s.macro.expectedPct, s.macro.actualPct, s.macro.missPct, s.macro.insidePct], [2, 0.9, 1.05, 0.45, 50]);
+  assert.deepEqual(Object.keys(s.macro.byKind), ["fomc", "cpi-mom"]);
+  assert.deepEqual(s.macro.againstFixed, { n: 2, missPct: 0.45, fixedMissPct: 0.5 });
+  assert.deepEqual(s.macro.againstScaled, { n: 1, missPct: 0.3, scaledMissPct: 1 });
+  assert.deepEqual([s.earnings.n, s.earnings.insidePct, s.earnings.missPct], [1, 0, 3]);
+  assert.equal(expectedScorecard([]).macro.n, 0);
+  const f = (scorecard) => buildEventDeskFile({ prior: null, cards: [], reads: {}, journal: { entries: [] }, nowIso: NOW, today: "2026-12-07", scorecard });
+  assert.ok(!("scorecard" in f(null)), "switch off: no field"); assert.equal(f(s).scorecard, s);
 });
 
 for (const [name, fn] of tests) {

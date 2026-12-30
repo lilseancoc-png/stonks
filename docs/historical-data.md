@@ -271,7 +271,8 @@ from Yahoo (`HISTORICAL_EVENT_MARKETS`; the two index histories are part of
 the market list above, and pre-1990 sessions use the provider's session list,
 `cleanLongBars`), and CPI / jobs-report
 release dates from the FRED API using the existing `FRED_API_KEY`, checked
-once a week (`HISTORICAL_RELEASES`). Without the key the release study shows
+once a week (`HISTORICAL_RELEASES`; the core PCE dates there are read only by the
+event desk). Without the key the release study shows
 FOMC days only. Scheduled FOMC decision days since 1994 are listed in code. These inputs
 appear in Sources & coverage under their own headings and are not part of the
 19 + 20 ten-year ledger count. The bake passes the headline hits and squeeze

@@ -301,6 +301,36 @@ within 4 days is new or changed: about $0.02 to $0.04 a call, $0.03 to $0.10 a
 trading day, inside the event desk's $0.60. Call type `event-desk-read`. Test:
 `node scripts/event-desk-smoke.mjs` (run by event-labels-smoke), a fake model.
 
+**The move to expect** (January 2027, `lib/event-expected.mjs`, switch `EVENTS_EXPECTED_MOVE`, on;
+off leaves the desk exactly as it was). Three additions, for display and the journal only:
+
+- `expected` on the Fed, CPI, jobs and core PCE cards: the average absolute S&P 500 move the day is
+  priced for. Once the session before the event has closed it is VIX1D, Cboe's one-day volatility
+  index, on that evening (`basis: "vix1d"`: VIX1D / sqrt(252) x sqrt(2 / pi)). Before that VIX1D
+  covers the wrong day, so it is the average move on past release days since 2007, scaled by the
+  latest VIX against the average VIX on the evenings before those releases (`basis: "scaled"`). The
+  card keeps both (`scaled` beside the VIX1D value). `asOf` is the close it was read from, never
+  later than the evening before the event. VIX1D comes from Yahoo (`^VIX1D`), with Cboe's own CSV as
+  the backup, and is asked for only while a card needs that evening; a failed download keeps the
+  value the card already had for the same evening, else the scaled average stands.
+- `releaseDays` on the core PCE card, which had no numbers: how many releases since 2007, the
+  average move on them against days with no Fed, CPI, jobs or core PCE report, the share that rose
+  and the last four. Release dates are FRED release 54 (`pce` in `HISTORICAL_RELEASES`), with six
+  stray postings that were not the monthly report left out (`NOT_RELEASES`).
+- `scorecard` in `event-desk.json`: expected against actual from the journal, for the macro days
+  together, by kind and by basis, against the fixed past average and the scaled one on the same days,
+  and the earnings cards' implied moves apart. Under 30 days it says it is too early to judge. The
+  Calibration lab grades the same days (`macro-moves`, `lib/forward-calls.mjs`).
+
+What it can never do: `typical` and `scenarios` are untouched (the suggestions and the reaction
+trade's stop read them), `readInput` leaves both new fields out (so no paid read is bought because a
+number moved), and nothing here feeds a suggestion, a pause, an engine, a grade or a pick. No AI.
+
+Measured first (142 Fed, CPI and jobs days, May 2022 to December 2026): VIX1D said 0.99% a day on
+average and the S&P 500 moved 0.99%; 58% of days stayed inside it. It missed by 0.59 points a day, the
+scaled average by 0.63 and the fixed average by 0.67. One-day options are not clearly better than the
+scaled average, and the page says so. Data and code: the project's `event-research-2026-12-22` folder.
+
 **Company events** (2026-12-22, `lib/company-event-cards.mjs`, kind `company`, switch
 `COMPANY_EVENT_CARDS`): the desk also carries the other dates the market can see coming for
 open trades, Top Picks and the watch list, at most 10: Congress hearings

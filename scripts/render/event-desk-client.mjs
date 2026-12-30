@@ -50,9 +50,18 @@ export function eventDeskClient(window, document, ctx) {
     if (c.kind === 'earnings') return n(c.impliedPct) ? '±' + c.impliedPct + '% implied' + (c.priced ? ' · ' + esc(c.priced) : '') : 'No implied move yet';
     return c.consensus != null ? 'Consensus ' + esc(c.consensus) : '—';
   }
+  // The S&P 500 move to expect (lib/event-expected.mjs): one-day options once
+  // the evening before is in, else the past average scaled by today's VIX.
+  function basisText(x){ return x.basis === 'vix1d' ? 'one-day options, ' + esc(day(x.asOf)) + ' close' : 'past average, scaled by the VIX'; }
+  function expectedText(c){
+    var x = c.expected;
+    return x && n(x.pct) ? '<div>S&amp;P 500 ±' + esc(x.pct) + '% expected <span class="os-muted">(' + basisText(x) + ')</span></div>' : '';
+  }
   function past(c){
     if (c.kind === 'company') return '—';
     if (c.kind === 'earnings') return n(c.avgAbsPct) ? esc(c.avgAbsPct) + '% average, ' + esc(c.maxAbsPct) + '% largest (' + esc(c.n) + ' prints)' : '—';
+    var d = c.releaseDays;
+    if (d && n(d.meanAbsPct)) return 'S&amp;P 500 ' + esc(d.meanAbsPct) + '% on ' + esc(d.n) + ' releases since ' + esc(String(d.since).slice(0, 4)) + ', ' + esc(d.otherMeanAbsPct) + '% on days with no big report' + (d.last && d.last.length ? '<div class="os-muted">Last: ' + d.last.map(function(r){ return esc(day(r.date)) + ' ' + pct(r.spPct, 2); }).join(', ') + '</div>' : '');
     return c.typical && n(c.typical.meanAbsPct) ? 'S&amp;P 500 ' + esc(c.typical.meanAbsPct) + '% on ' + esc(c.typical.n) + ' releases' : '—';
   }
   function cardsHtml(){
@@ -64,7 +73,7 @@ export function eventDeskClient(window, document, ctx) {
       var r = reads[c.id];
       var tag = c.kind === 'earnings' || c.kind === 'company' ? (c.held ? ' <span class="ed-tag">held</span>' : '') + (c.pick ? ' <span class="ed-tag">Top Picks</span>' : '') + (c.watch ? ' <span class="ed-tag">watched</span>' : '') : '';
       var read = r && r.text ? '<div class="ed-read">' + esc(r.text) + (r.stale ? ' <span class="ed-tag">stale</span>' : '') + '</div>' : '';
-      return '<tr><td>' + (n(c.startMs) ? (c.kind === 'company' && !c.time ? esc(day(c.date)) : when(c.startMs)) : 'Any day') + '</td><td><b>' + esc(c.label) + '</b>' + tag + (c.kind === 'company' ? companyLine(c) : '') + read + '</td><td>' + guess(c) + '</td><td>' + past(c) + '</td></tr>';
+      return '<tr><td>' + (n(c.startMs) ? (c.kind === 'company' && !c.time ? esc(day(c.date)) : when(c.startMs)) : 'Any day') + '</td><td><b>' + esc(c.label) + '</b>' + tag + (c.kind === 'company' ? companyLine(c) : '') + read + '</td><td>' + guess(c) + expectedText(c) + '</td><td>' + past(c) + '</td></tr>';
     }).join('');
     return '<table class="ed-table" data-nosort><thead><tr><th>When</th><th>Event</th><th>Market’s guess</th><th>Past moves</th></tr></thead><tbody>' + rows + '</tbody></table>';
   }
@@ -114,10 +123,27 @@ export function eventDeskClient(window, document, ctx) {
     if (!j.length) return '<p class="hint">The journal fills as events pass.</p>';
     return '<table class="ed-table" data-nosort><thead><tr><th>Event</th><th>We said</th><th>What happened</th><th>Run-up</th><th>Day</th><th>Week after</th></tr></thead><tbody>' + j.map(function(e){
       var s = e.kind === 'earnings' ? e.sym : e.kind === 'company' ? (e.syms || [])[0] : 'SPY', mv = e.moves && e.moves[s] || {};
-      var said = e.predicted ? (n(e.predicted.impliedPct) ? '±' + e.predicted.impliedPct + '% implied' : n(e.predicted.typicalAbsPct) ? e.predicted.typicalAbsPct + '% typical' : e.kind === 'company' && e.predicted.implied ? impliedText(e.predicted) : '—') : '—';
+      var ex = e.predicted && e.predicted.expected;
+      var said = e.predicted ? (ex && n(ex.pct) ? '±' + esc(ex.pct) + '% expected <span class="os-muted">(' + basisText(ex) + ')</span>' : n(e.predicted.impliedPct) ? '±' + e.predicted.impliedPct + '% implied' : n(e.predicted.typicalAbsPct) ? e.predicted.typicalAbsPct + '% typical' : e.kind === 'company' && e.predicted.implied ? impliedText(e.predicted) : '—') : '—';
       var got = e.outcome ? (e.kind === 'earnings' ? 'Moved ' + pct(e.outcome.movePct) + (e.outcome.beyondImplied != null ? (e.outcome.beyondImplied ? ', past the implied move' : ', inside the implied move') : '') : 'Actual ' + esc(e.outcome.actual) + ' vs ' + esc(e.outcome.expected) + (e.outcome.insideRange != null ? (e.outcome.insideRange ? ', inside the range' : ', outside the range') : '')) : (e.noPrint ? 'No print near this date' : e.kind === 'company' ? esc(e.title || '—') : '—');
       return '<tr><td>' + esc(e.label) + ' <span class="os-muted">' + esc(e.date) + '</span></td><td>' + said + '</td><td>' + got + '</td><td>' + pct(mv.runUpPct) + '</td><td>' + pct(mv.duringPct) + '</td><td>' + pct(mv.after5Pct) + '</td></tr>';
     }).join('') + '</tbody></table>';
+  }
+  // Expected against actual moves, from the journal.
+  function scoreHtml(){
+    var s = desk.scorecard;
+    if (!s) return '';
+    var names = { fomc: 'Fed decisions', nfp: 'Jobs reports', 'cpi-mom': 'CPI', 'core-pce-mom': 'Core PCE' }, m = s.macro || {}, rows = [];
+    if (m.n) rows.push(['Fed, CPI, jobs and core PCE days', m]);
+    Object.keys(m.byKind || {}).forEach(function(k){ rows.push([names[k] || k, m.byKind[k], 1]); });
+    if (s.earnings && s.earnings.n) rows.push(['Earnings (the stock)', s.earnings]);
+    var a = m.againstFixed, b = m.againstScaled, few = n(s.minN) && (m.n || 0) < s.minN;
+    return '<h4 class="ed-h4">Expected against actual</h4>' + (rows.length ? '<table class="ed-table" data-nosort><thead><tr><th>Event</th><th>Days</th><th>Expected</th><th>Actual</th><th>Stayed inside</th><th>Average miss</th></tr></thead><tbody>' + rows.map(function(r){
+      var x = r[1];
+      return '<tr><td' + (r[2] ? ' class="ed-sub"' : '') + '>' + esc(r[0]) + '</td><td>' + esc(x.n) + '</td><td>±' + esc(x.expectedPct) + '%</td><td>±' + esc(x.actualPct) + '%</td><td>' + esc(x.insidePct) + '%</td><td>' + esc(x.missPct) + ' points</td></tr>';
+    }).join('') + '</tbody></table>' : '<p class="hint">Fills as events pass.</p>') +
+      (a && a.n ? '<p class="hint">On ' + esc(a.n) + ' day' + (a.n === 1 ? '' : 's') + ' the expected move missed by ' + esc(a.missPct) + ' points on average, and the fixed past average by ' + esc(a.fixedMissPct) + '.' + (b && b.n ? ' On the ' + esc(b.n) + ' read from one-day options they missed by ' + esc(b.missPct) + ', and the average scaled by the VIX by ' + esc(b.scaledMissPct) + '.' : '') + '</p>' : '') +
+      '<p class="hint">Expected is an average size, so about 6 in 10 days should stay inside it.' + (few ? ' Under ' + esc(s.minN) + ' days is too few to judge.' : '') + ' In our test on 142 past days one-day options were not clearly better than the past average scaled by the VIX. Nothing trades on this.</p>';
   }
   // Share unlocks from a prospectus table (lib/market-dates.mjs): a list,
   // not a card. The engines hold back new longs on a big one (Owner Settings,
@@ -136,7 +162,7 @@ export function eventDeskClient(window, document, ctx) {
     if (!ctx.owner()) { root.innerHTML = ''; return; }
     if (error) { root.innerHTML = '<p class="hint">' + esc(error) + '</p>'; return; }
     if (!desk) { root.innerHTML = '<p class="hint">' + (loading ? 'Loading the event desk…' : '') + '</p>'; return; }
-    root.innerHTML = '<h4 class="ed-h4">Next two weeks</h4>' + cardsHtml() + unlocksHtml() + '<h4 class="ed-h4">Suggestions</h4>' + suggestHtml() + '<h4 class="ed-h4">Journal</h4>' + journalHtml() +
+    root.innerHTML = '<h4 class="ed-h4">Next two weeks</h4>' + cardsHtml() + unlocksHtml() + '<h4 class="ed-h4">Suggestions</h4>' + suggestHtml() + '<h4 class="ed-h4">Journal</h4>' + journalHtml() + scoreHtml() +
       '<p class="os-muted ed-foot">Built ' + esc(desk.builtAtIso || '—') + '.</p>';
   }
   function post(id, act){
@@ -186,6 +212,7 @@ export const eventDeskCss = `
 .ed-legs { margin: 6px 0 8px 18px; font-size: 13px; }
 .ed-who { margin: 4px 0; font-size: 13px; }
 .ed-act { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ed-table td.ed-sub { padding-left: 22px; }
 .ed-foot { font-size: 12px; margin-top: 10px; }
 @media (max-width: 640px) { .ed-table { display: block; overflow-x: auto; } }
 `;
