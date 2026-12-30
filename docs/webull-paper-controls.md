@@ -131,7 +131,7 @@ next answer was right. Now:
 
 It sends and cancels no order itself, and changes no size, price or engine
 rule. Off = the old rule: the mark stays until a person clears it. Test:
-`node scripts/webull-review-clear-smoke.mjs`.
+`node scripts/webull-review-clear-smoke.mjs` (run by `webull-stuck-sale-smoke`).
 
 **The Owner's open orders before a sale (`WEBULL_OWNER_ORDERS`, 2026-12-24).**
 Webull sets aside what an open sell order covers. An Owner's own order that
