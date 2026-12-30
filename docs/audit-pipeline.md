@@ -177,10 +177,11 @@ an audit of their own document or findings (standing rule `rules.self-audit`).
 
 **The public log** (the repo is public) prints only check ids, states and
 numeric counts: no finding text, no stock, trade, file or person, no dollar
-size of the paper book and no win rate. `publicLines` leaves out every value
-whose key ends in `Usd`, `Pct` or `Rate`, so give such a value a key with that
-ending (`grossUsd`, `winRate`). They stay in the report, as findings do. The
-workflow uploads no artifact.
+size of the paper book, no win rate and no average result of a trade.
+`publicLines` leaves out every value whose key ends in `Usd`, `Pct` or `Rate`,
+so give such a value a key with that ending (`grossUsd`, `winRate`,
+`realPct`). They stay in the report, as findings do. The workflow uploads no
+artifact.
 
 ## Adding a check
 
