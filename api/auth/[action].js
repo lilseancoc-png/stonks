@@ -101,6 +101,9 @@ const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "MCP_ENABLED", "MCP_PUBLIC_ACCESS",
   // A sale Webull keeps refusing holds only its own stock (2026-12-22,
   // lib/webull-mirror.mjs saleReviewOnly).
   "WEBULL_SALE_HOLD",
+  // A review mark left by one odd answer clears after two good looks
+  // (2026-12-30, lib/webull-mirror.mjs checkReview).
+  "WEBULL_REVIEW_CLEAR",
   // The Owner's own open sell orders looked at before an engine's sale
   // (2026-12-24, lib/owner-trades.mjs ownerSellReader).
   "WEBULL_OWNER_ORDERS",
@@ -1647,7 +1650,10 @@ async function webullMirror(req, res) {
           handCloses: envOn(process.env.WEBULL_HAND_CLOSE),
           // A sale Webull keeps refusing holds new buys in its own stock, not
           // in the whole account (2026-12-22).
-          saleHold: envOn(process.env.WEBULL_SALE_HOLD) },
+          saleHold: envOn(process.env.WEBULL_SALE_HOLD),
+          // A review mark left by one odd answer from Webull clears after two
+          // good looks at the orders and the holdings (2026-12-30).
+          reviewClear: envOn(process.env.WEBULL_REVIEW_CLEAR) },
         // Extended hours (2026-12-07): share orders in the pre-market,
         // after-hours and overnight sessions (Owner Settings ENGINES_EXTENDED).
         extended: { mode: sizing.extended },
