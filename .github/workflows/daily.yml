@@ -1211,7 +1211,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh workflow run webull-mirror.yml --ref "${GITHUB_REF_NAME:-main}" -f follow_ups=4
+          node scripts/start-workflow.mjs webull-mirror.yml follow_ups=4
           echo "Webull mirror: dispatched (Webull paper reconciliation workflow)."
 
       - name: Mirror engine trades from a non-Top-Picks run to Webull paper
@@ -1230,7 +1230,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ -f engines-run.json ] && node -e 'const r = JSON.parse(require("fs").readFileSync("engines-run.json", "utf8")); process.exit(r.ran && ((r.opened || 0) > 0 || (r.closed || 0) > 0 || (r.trimmed || 0) > 0) ? 0 : 1);'; then
-            gh workflow run webull-mirror.yml --ref "${GITHUB_REF_NAME:-main}" -f follow_ups=4
+            node scripts/start-workflow.mjs webull-mirror.yml follow_ups=4
             echo "Webull mirror: dispatched after an engines run."
           else
             echo "Webull mirror: the engines opened, closed and trimmed nothing."

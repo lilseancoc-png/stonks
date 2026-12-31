@@ -491,10 +491,11 @@ reconciliation alerts stop ordinary follow-ups. There is no all-day polling.
 Since 2026-11-16 the window runs in its own workflow,
 `.github/workflows/webull-mirror.yml` (queue `stonks-webull-mirror`): the
 build's "Mirror published Top Picks to Webull paper" step only dispatches it
-(`gh workflow run webull-mirror.yml -f follow_ups=4`) after verified
-publication. Run inside the build, the window held the shared
-`stonks-data-commit` queue (the 15:30 ET build waited 8.5 minutes on
-2026-11-16) and started the end-of-day window 5 minutes late. The same
+(`node scripts/start-workflow.mjs webull-mirror.yml follow_ups=4`, which asks
+again when GitHub fails to answer) after verified publication. Run inside the
+build, the window held the shared `stonks-data-commit` queue (the 15:30 ET
+build waited 8.5 minutes on 2026-11-16) and started the end-of-day window 5
+minutes late. The same
 workflow is the manual recovery path (`follow_ups` 0, 2 or 4). The server
 still enforces exchange hours, holidays, and early closes before placing
 orders.

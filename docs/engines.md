@@ -2999,7 +2999,13 @@ picks the next one that fits the current session (a build slot only in the
 regular session, a price pass only in pre, post or night), `scripts/engines-clock.mjs`
 waits for it (150 minutes at most), dispatches `daily.yml` with
 `engine_slot=true` or `webull-mirror.yml` with two follow-ups, and then
-dispatches `engines-clock.yml` again for the slot after that.
+dispatches `engines-clock.yml` again for the slot after that. When GitHub
+answers a start with a 5xx error or not at all (the 6:30 AM ET price pass of
+December 31, 2026 was lost to one HTTP 500), `lib/workflow-start.mjs` waits 15
+and then 45 seconds, looks whether the run started anyway, and asks again only
+if it did not: three asks at most. An engine build is asked for again only when
+both of GitHub's lists answer and show none, so it never runs twice. The Daily
+build starts the Webull mirror the same way (`scripts/start-workflow.mjs`).
 `.github/workflows/engines-clock.yml` runs in its own concurrency group with
 `cancel-in-progress: true`, so a new run takes over a sleeping one and a
 doubled or dead chain heals itself; every Daily build re-seeds it, and a

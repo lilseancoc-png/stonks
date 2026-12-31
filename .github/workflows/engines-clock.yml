@@ -50,6 +50,7 @@ jobs:
           sparse-checkout: |
             scripts/engines-clock.mjs
             lib/engines-clock.mjs
+            lib/workflow-start.mjs
             lib/extended-hours.mjs
             lib/us-equity-calendar.mjs
           sparse-checkout-cone-mode: false
