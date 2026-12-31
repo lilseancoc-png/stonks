@@ -65,6 +65,15 @@ ok(decimalAfterFee('fanduel', null) === null, 'no price, no return');
   ok(under.offers.find((o) => o.book === 'fanduel').price === 100, 'an Under takes the Under price');
   ok([{ name: 'B', edge: 0.1, kind: 'exchange' }, { name: 'A', edge: 0.1, kind: 'sportsbook' }].sort(byOffer)[0].name === 'A', 'on a tie a regular sportsbook comes first');
 }
+// ---- a book that did not move is old only when the others really moved: 3 points or a new line, never a 1-point drift
+{
+  const others = (p) => ({ draftkings: [[T(6), 7.5, 105, -125, 0.5]], fanduel: [[T(6), 7.5, -115, -105, 0.5], [T(1), 7.5, -118, -102, p]], betmgm: [[T(6), 7.5, -115, -105, 0.5], [T(1), 7.5, -118, -102, p]] });
+  const at = (p) => playerOffers({ s: { bk: others(p) }, sport: 'nba', stat: 'assists', side: 'over', line: 7.5 }).offers.find((o) => o.book === 'draftkings').stale === true;
+  eq([at(0.51), at(0.53)], [false, true], 'player bet: a drift of 1 point is not a move, 3 points is');
+  const row = (h, p) => [T(h), 220.5, 0.5, 4.5, 0.5, p, -190, 160, null];
+  const ml = (p) => moneylineOffers({ gb: { draftkings: [row(6, 0.64)], fanduel: [row(6, 0.64), row(1, p)], betmgm: [row(6, 0.64), row(1, p)] }, team: 'ny', game: games[0] }).offers.find((o) => o.book === 'draftkings').stale === true;
+  eq([ml(0.65), ml(0.67)], [false, true], 'moneyline: the same rule');
+}
 // ---- where to take a moneyline
 {
   const venueRec = { fetched_utc: T(0.5) }, venueRow = { venues: { kalshi: { tradable: true, bets: [{ market: 'moneyline', team: 'ny', ask: 0.31, cost: 0.33 }] }, polymarket_intl: { tradable: false, bets: [{ market: 'moneyline', team: 'ny', ask: 0.2, cost: 0.2 }] } } };

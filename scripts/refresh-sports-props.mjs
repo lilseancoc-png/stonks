@@ -46,7 +46,7 @@ await (await import('../lib/site-storage.mjs')).requireSportsStorage(store);
 // and "Kalshi and Polymarket player props", and "Prediction-market signals",
 // "Sleeper injury news" and "Sports best-bets summary", and since 2026-12-11
 // "Sports probability ranges", "Sports player width (far lines)" and "Sports game-day weather".
-const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_NBA_LINEUP_FALLBACK', 'SPORTS_NBA_OFFICIAL_INJURIES', 'SPORTS_UNDERDOG', 'SPORTS_PICKEM_APPS', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER', 'SPORTS_WEATHER', 'SPORTS_BEST_BETS', 'SPORTS_OUTLIER_BOOK', 'SPORTS_AI_NOTES', 'SPORTS_DISTRIBUTIONS', 'SPORTS_PLAYER_WIDTH', 'SPORTS_NFL_QB_STARTS', 'SPORTS_NFL_FILL_IN', 'SPORTS_ROSTERS', 'SPORTS_SAVED_BOARD', 'SPORTS_MCP_SLATE', 'SPORTS_ALL_PICKS', 'SPORTS_PROPLINE_BUDGET'];
+const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_CLOSING_PRICES', 'SPORTS_LOW_LINE_SPREAD', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_NBA_LINEUP_FALLBACK', 'SPORTS_NBA_OFFICIAL_INJURIES', 'SPORTS_UNDERDOG', 'SPORTS_PICKEM_APPS', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER', 'SPORTS_WEATHER', 'SPORTS_BEST_BETS', 'SPORTS_OUTLIER_BOOK', 'SPORTS_AI_NOTES', 'SPORTS_DISTRIBUTIONS', 'SPORTS_PLAYER_WIDTH', 'SPORTS_NFL_QB_STARTS', 'SPORTS_NFL_FILL_IN', 'SPORTS_ROSTERS', 'SPORTS_SAVED_BOARD', 'SPORTS_MCP_SLATE', 'SPORTS_ALL_PICKS', 'SPORTS_PROPLINE_BUDGET'];
 if (SITE_KEYS.some((k) => process.env[k] == null)) {
   try {
     const o = runtimeEnvOverrides(await store.get(OWNER_SETTINGS_KEY));
@@ -54,6 +54,8 @@ if (SITE_KEYS.some((k) => process.env[k] == null)) {
   } catch { console.log('sports site switches: owner settings unreadable; on by default'); }
 }
 let failed = false;
+// The closing prices' part of the line-history log line (counts only).
+const closingLine = (h) => (h?.closing_rows == null ? '' : h.closing_failed ? '; closing prices not written' : `; ${h.closing_rows} closing prices kept`);
 const requested = process.argv.find((s) => s.startsWith('--sport='))?.slice(8);
 // --no-game-lines: skip the NBA books' game spread/total request (the
 // NBA research collector; the board falls back to the archived line the
@@ -294,8 +296,9 @@ for (const sport of requested ? [requested] : ALL) {
       venueRecorded = true;
     }
     // Every step of every line (lib/sports/line-history.mjs; counts only).
-    const history = await recordLineHistory({ store, sport, view, sources, now, ladders });
-    console.log(`${sport}: line history ${history.state}; ${history.steps} steps in ${history.files} day file(s)`);
+    // `closing`: each book's exact price at this read too (closing-prices.mjs).
+    const history = await recordLineHistory({ store, sport, view, sources, now, ladders, closing: true, clock: Date.now });
+    console.log(`${sport}: line history ${history.state}; ${history.steps} steps in ${history.files} day file(s)${closingLine(history)}`);
     if (bookReads) console.log(`${sport}: book reads;${bookReads}`);
     // Stale-line flags on the picks, from that history (lib/sports/stale-line.mjs; counts only).
     const stale = await attachStaleLines({ store, sport, view, now });
@@ -366,8 +369,8 @@ for (const sport of requested ? [requested] : ALL) {
     // No PropLine view this run (no game in its window, or a failed read):
     // the venues' rows still go into the line history on their own.
     if (venueRec?.state === 'ok' && !venueRecorded) {
-      const h = await recordLineHistory({ store, sport, view: { game_book_index: mergeVenueRows([], venueRec, sport) }, sources: {}, now: Date.now() }).catch(() => null);
-      console.log(`${sport}: prediction-market line history ${h?.state || 'unavailable'}; ${h?.steps ?? 0} steps`);
+      const h = await recordLineHistory({ store, sport, view: { game_book_index: mergeVenueRows([], venueRec, sport) }, sources: {}, now: Date.parse(venueRec.fetched_utc) || Date.now(), closing: true, clock: Date.now }).catch(() => null);
+      console.log(`${sport}: prediction-market line history ${h?.state || 'unavailable'}; ${h?.steps ?? 0} steps${closingLine(h)}`);
     }
     if (gameLines && SLEEPER_SPORTS.includes(sport) && sleeperOn()) {
       const line = await readSleeperFor(sport).catch((err) => 'sleeper: unavailable (' + String(err?.message || 'error').split('\n')[0].slice(0, 80) + ')');
