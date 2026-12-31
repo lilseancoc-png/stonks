@@ -16,6 +16,7 @@
 // a move that has already retraced most of its day range); the heatmap
 // overlay ignores them all.
 
+import { inFlight } from "../lib/in-flight.mjs";
 import {
   yahooFinance,
   isValidSymbol,
@@ -23,6 +24,8 @@ import {
   withYahooTimeout,
 } from "../lib/yahoo.mjs";
 import { metered } from "../lib/cpu-meter.mjs";
+
+const joinLive = inFlight();
 
 const MAX_SYMBOLS = 150;
 
@@ -47,7 +50,7 @@ async function handler(req, res) {
   if (!symbols.length) return res.status(400).json({ error: "no valid symbols" });
 
   try {
-    const r = await withYahooTimeout(
+    const r = await joinLive(symbols.join(","), () => withYahooTimeout(
       yahooFinance.quote(symbols, {
         fields: [
           "regularMarketPrice",
@@ -68,7 +71,7 @@ async function handler(req, res) {
         ],
       }),
       `quotes(${symbols.length})`,
-    );
+    ));
     const list = Array.isArray(r) ? r : r ? [r] : [];
     const quotes = list
       .map((q) => {

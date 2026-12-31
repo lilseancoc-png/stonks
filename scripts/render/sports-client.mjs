@@ -119,7 +119,7 @@ export function sportsFactory(host, doc, options) {
 
   // The one request path. A body makes it a POST (Pick Builder); a refused
   // request carries the server's own short reason as err.detail.
-  function api(op, params, body, binary) {
+  function api(op, params, body, binary, started = Date.now()) {
     let url = '/api/auth/me?sports=' + encodeURIComponent(op);
     Object.keys(params || {}).forEach((k) => { if (params[k] != null && params[k] !== '') url += '&' + k + '=' + encodeURIComponent(params[k]); });
     const init = { credentials: 'same-origin', cache: 'no-store' };
@@ -132,6 +132,11 @@ export function sportsFactory(host, doc, options) {
       if (res.status === 401 || (res.status === 403 && reason === 'Sports is unavailable for this session')) {
         options.onSessionExpired?.();
         throw Object.assign(new Error('signed-out'), { code: 'auth' });
+      }
+      if (res.status === 202 && data?.ticket) {
+        if (Date.now() - started >= 240000) throw new Error('Refresh timed out');
+        return new Promise(resolve => host.setTimeout(resolve, Math.min(8000, Math.max(3000, Number(data.retry_ms) || 5000))))
+          .then(() => api('refresh-result', {ticket:data.ticket}, null, false, started));
       }
       if (res.status === 404 && !body) throw Object.assign(new Error('not found'), { code: 'missing' });
       if (!res.ok) throw Object.assign(new Error(reason || 'HTTP ' + res.status), { status: res.status, detail: reason });
@@ -534,8 +539,19 @@ export function sportsFactory(host, doc, options) {
     }
     D.pending = true; D.error = null;
     paint(page, 'board', boardHtml('nba'));
-    api('nba-slate-payout', null, { sport: 'nba', tz: zone(), offer_ids: ids, payout_multiplier: Number(raw) }).then(() => {
-      D.pending = false; league('nba').propsMsg = 'Payout confirmed for this exact pair.'; if (league('nba').props) league('nba').props.poll_after_utc = null; loadProps(page, 'nba', false);
+    api('nba-slate-payout', null, { sport: 'nba', tz: zone(), offer_ids: ids, payout_multiplier: Number(raw) }).then((reply) => {
+      D.pending = false;
+      const L = league('nba');
+      L.propsMsg = 'Payout confirmed for this exact pair.';
+      if (reply.board) {
+        const seq = ++L.propsSeq;
+        host.clearTimeout(L.propsTimer);
+        L.props = reply.board; L.propsErr = null;
+        finishProps(page, 'nba', L, seq, false);
+      } else { // during a rolling deployment with the previous server
+        if (L.props) L.props.poll_after_utc = null;
+        loadProps(page, 'nba', false);
+      }
     }, (err) => { D.pending = false; D.error = err.detail || err.message || 'Payout could not be checked.'; if (state.page === page) paint(page, 'board', boardHtml('nba')); });
   }
   function propsForGame(lg, g) {
@@ -4666,6 +4682,10 @@ export function sportsFactory(host, doc, options) {
     api('props', { sport: lg, tz: zone(), refresh: manual || force ? 1 : null }).then((data) => {
       if (seq === L.propsSeq) { L.props = data; L.propsErr = null; }
     }, (err) => { if (seq === L.propsSeq) { L.propsErr = err; if (lg !== 'nba') L.props = null; } }).then(() => {
+      finishProps(page, lg, L, seq, manual);
+    });
+  }
+  function finishProps(page, lg, L, seq, manual) {
       if (seq !== L.propsSeq) return;
       L.propsPending = false;
       if (manual) L.propsNote = L.propsErr ? 'Refresh failed. Try again in a minute.' : 'Refreshed at ' + fmtClock(new Date().toISOString(), zone()) + '.';
@@ -4679,7 +4699,6 @@ export function sportsFactory(host, doc, options) {
         const pane = doc.getElementById('page-pane-' + page);
         if (state.page === page && L.view === 'games' && pane && !pane.hidden && !doc.hidden && options.owner()) { loadBoard(page, lg, false, false); }
       }, delay);
-    });
   }
   function openGame(page, lg, id) {
     const L = league(lg);

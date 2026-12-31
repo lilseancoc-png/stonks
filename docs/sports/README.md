@@ -1,5 +1,7 @@
 # Sports (Owner-only)
 
+Production refreshes and connector misses run in [GitHub Actions](../sports-deployment.md#on-demand-sports-refresh). Existing sports feeds, saved-board eligibility, payout validation and expiration rules still apply.
+
 Private NBA, NFL, MLB and soccer research for the two site owners (MLB and
 soccer since 2026-12-01, see "MLB and soccer" below). It collects game and
 player history and helps judge pick'em lines (PrizePicks- or Betr-style
