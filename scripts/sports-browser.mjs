@@ -1,4 +1,4 @@
-// Sports pages in a real browser: an Owner sees the Sports navigation and all five
+// Sports pages in a real browser: an Owner sees the Sports navigation and all six
 // pages at desktop and phone widths in both themes; a signed-out visitor and a
 // non-Owner never see the group, a pane or a Sports request. Screenshots go to
 // QA_OUTPUT (default: a temp folder). Needs Playwright (PLAYWRIGHT_MODULE).
@@ -241,6 +241,9 @@ try {
       }
       const pane = page.locator('#page-pane-' + id);
       await pane.waitFor({ state: 'visible' });
+      // Every sport's picks in one list; nothing is saved in these records
+      // (scripts/sports-all-picks-browser.mjs tests the filled page).
+      if (id === 'sports-all-picks') { await pane.getByText('No picks right now.').waitFor(); checks++; continue; }
       await page.locator('#' + id + '-root .sp-days').waitFor();
       const text = await pane.innerText();
       assert(/Today/.test(text) && /Tomorrow/.test(text), id + ' shows the active days');
