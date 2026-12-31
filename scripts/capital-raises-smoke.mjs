@@ -113,6 +113,10 @@ assert.equal(fold([row("UNH", "buyback", "2026-07-20", "UnitedHealth Group Incre
 // Money already spent, or left of an old program, is no new program (both were live on 2026-12-31). It still joins one of that size.
 const buys = (h, t = "MU", d = "2026-12-31") => fold([row(t, "buyback", d, h)]).map((x) => x.amountUsd);
 for (const h of ["Micron Boosts Buybacks to $1.5B: Will Returns Improve?", "What Is Micron (MU) Signaling With $10.5 Billion In Buybacks?", "Micron Spent $32 Billion on Buybacks in 5 Years. Somehow, Its Share Count Still Rose", "Micron Is Being Punished for Calling Its Buyback Opportunistic. It Has $52 Billion Left to Change That"]) assert.deepEqual(buys(h), [], h);
+// New money in the plural still counts: grown by an amount, or committed.
+assert.deepEqual(["Micron Increases Share Buybacks by $5 Billion", "Micron Expands Stock Buybacks by $70 Billion as Profit Jumps", "Micron raises buybacks by $10B, lifts dividend", "Micron Commits $10 Billion to Stock Buybacks", "Micron Pledges $25B in Share Repurchases", "Micron Sets Aside $8 Billion for Buybacks", "Micron to Return $12 Billion Through Buybacks", "Micron Targets $9B in Buybacks for 2027"].map((h) => buys(h)), [[5e9], [70e9], [10e9], [10e9], [25e9], [8e9], [12e9], [9e9]]);
+// A yearly pace is a level too, not the size of a program.
+assert.deepEqual(buys("Micron To Boost Buybacks to $15 Billion a Year"), []);
 assert.deepEqual(["Micron board authorized up to $20B of buybacks through end of 2027", "Micron Launches $30B Buyback", "Micron approved an additional $1.5 billion share repurchase authorization, leaving $2.5 billion remaining"].map((h) => buys(h)), [[20e9], [30e9], [1.5e9]]);
 assert.deepEqual(fold([row("LLY", "buyback", "2026-12-07", "Eli Lilly launches $30B buyback and raises dividend by 15%"), row("LLY", "buyback", "2026-12-20", "Eli Lilly (LLY) Could Do $30 Billion In Buybacks")]).map((d) => [d.amountUsd, d.stories]), [[30e9, 2]]);
 assert.equal(raiseDeals([row("MU", "buyback", "2026-12-31", "Micron Boosts Buybacks to $1.5B: Will Returns Improve?")], ctx).leftOut["bought already or left over"], 1);
