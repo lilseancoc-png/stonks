@@ -54,6 +54,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Added
 
+- **What drives each stock** (Owner only; $0, no AI call and no download; no pick, grade, gate or engine reads it): a new Owner · Research page and a card at the top of each stock's Overview say what holds the price away from its 200-day average now (the market, its peer group, fundamentals, or a re-pricing with no new numbers), since when, and what did so before. The page also has a board of every covered stock and a list of recent changes of driver. One dated row per stock is saved each session so the labels can be judged later. Switch: `STOCK_DRIVERS`. Spec: `docs/stock-drivers.md`.
 - **All picks** (#1212), a new first tab on Mingstreet Sports (Owner-only): every recommended player line and moneyline of the four sports in one list, one line each, with the sportsbook to use and its price. A price that is old, or far better than every other sportsbook, is never named first. Strong picks come first and weaker ones sit under their own heading. Filter by sport, day or the sportsbooks you use. The hourly props scan saves the list, so the page opens from saved data. The connector reads it as `sports_all_picks`. No AI, no new odds request, and no pick changes. Switch `SPORTS_ALL_PICKS`.
 
 ### Changed

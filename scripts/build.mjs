@@ -69,6 +69,11 @@ import { attachUmbrella, valuationUmbrellaFactory, umbrellaContext, valuationUmb
 // site-wide list of inputs we lacked. No AI, no fetch; display only.
 // VALUATION_EXPLAIN=0 leaves it out.
 import { buildPriceExplain, explainHoles, closesOf, PRICE_EXPLAIN_VERSION } from "../lib/price-explain.mjs";
+// What is driving this stock (lib/stock-drivers.mjs, 2026-12-28, Owner-only):
+// each stock's distance from its 200-day average split into market, sector,
+// fundamentals and the rest, the driver in charge and since when, plus one
+// dated row a session. No AI, no fetch; no pick, grade or engine reads it.
+import { buildStockDrivers, updateDriversLog, driversLogCheck, stockDriversOn, STOCK_DRIVERS_KEY, STOCK_DRIVERS_LOG_KEY, STOCK_DRIVERS_VERSION, ESTIMATE_SEED_PATH } from "../lib/stock-drivers.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
@@ -33552,6 +33557,60 @@ async function writeHeatmapFile(chains, builtAtIso, priorEodSummary = null, prio
   };
 }
 
+// The saved record: null when there is none yet, false when the file is there
+// but can't be read. A false one is never written over (400 sessions sit in it).
+export async function readStockDriversLog(dataDir = DATA_DIR) {
+  try {
+    const log = JSON.parse(await readFile(resolve(dataDir, STOCK_DRIVERS_LOG_KEY), "utf8"));
+    return log?.days && typeof log.days === "object" && !Array.isArray(log.days) ? log : false;
+  } catch (err) { return err?.code === "ENOENT" ? null : false; }
+}
+// The driver files. Runs after the wide list is written, because most peer
+// groups hold names from it. Reads only what this build already has.
+export async function writeStockDriverFiles({ chains, earningsStore = null, estimates = null, builtAtIso, priorLog = null, dataDir = DATA_DIR, env = process.env }) {
+  const put = (key, value) => writeFile(resolve(dataDir, key), JSON.stringify(value), "utf8");
+  try {
+    if (!stockDriversOn(env)) {
+      await put(STOCK_DRIVERS_KEY, { v: STOCK_DRIVERS_VERSION, off: true, builtAt: builtAtIso });
+      console.log(`wrote data/${STOCK_DRIVERS_KEY} — switched off (STOCK_DRIVERS=0)`);
+      return null;
+    }
+    const read = async (path) => { try { return JSON.parse(await readFile(path, "utf8")); } catch { return null; } };
+    const [wide, stories, seed] = await Promise.all([read(resolve(dataDir, WIDE_TIER_STATE_KEY)), read(resolve(dataDir, STORYLINES_KEY)), read(resolve(ROOT, ESTIMATE_SEED_PATH))]);
+    const lines = readStorylines(stories).lines || {};
+    const at = new Date(builtAtIso);
+    // Finished sessions only, with the site's own bars first.
+    const barsOf = (s) => { const d = chains?.[s]; const b = d ? confirmedDailyBars(d._patternBars || d._bars, d.marketState, at) : []; return b.length ? b : wide?.bars?.dates ? wideBarsFor(wide.bars, s) : []; };
+    const names = TICKERS.filter((s) => chains?.[s] && sectorGroupOf(s) && sectorGroupOf(s) !== "ETF");
+    const out = buildStockDrivers({
+      spy: barsOf("SPY"), barsOf, seed, builtAt: builtAtIso,
+      fallbackGroup: (s) => ({ label: sectorGroupOf(s), members: names.filter((x) => sectorGroupOf(x) === sectorGroupOf(s)) }),
+      stocks: names.map((sym) => {
+        const d = chains[sym], iv = d.ivRank || {}, bars = d._patternBars || d._bars;
+        return {
+          sym, name: d.fundamentals?.name || null, bars: barsOf(sym), events: earningsStore?.tickers?.[sym]?.events || d.earningsHx?.events || [], next: d.earningsHx?.next?.date || null,
+          estimates: estimates?.[sym] || [], splits: bars?.splitEvents || [], storyline: lines[sym] || null,
+          iv: { now: Number.isFinite(iv.iv) ? iv.iv * 100 : null, usual: Number.isFinite(iv.mean) ? iv.mean * 100 : null },
+        };
+      }),
+    });
+    if (!out) { console.log(`[stock-drivers] no price history this build; the stored copy is left as it was`); return null; }
+    const unreadable = priorLog === false;
+    const { log, added } = unreadable ? { log: null, added: 0 } : updateDriversLog(priorLog, out.days, { builtAt: builtAtIso });
+    out.file.log = unreadable ? { unreadable: true } : driversLogCheck(log);
+    if (unreadable) console.warn(`[stock-drivers] the saved record is there but can't be read; nothing is written over it`);
+    const json = JSON.stringify(out.file);
+    await writeFile(resolve(dataDir, STOCK_DRIVERS_KEY), json, "utf8");
+    if (added) await put(STOCK_DRIVERS_LOG_KEY, log);
+    // Counts only: build logs are public.
+    console.log(`wrote data/${STOCK_DRIVERS_KEY} — ${Object.keys(out.file.stocks).length} names (${out.file.skipped.length} without enough history), ${json.length} bytes; record: ${added} row(s) added, ${out.file.log.sessions ?? "unknown"} session(s)`);
+    return out;
+  } catch (err) {
+    console.warn(`[stock-drivers] skipped — ${String(err?.message || err).split("\n")[0]}`);
+    return null;
+  }
+}
+
 // Wide tier (lib/wide-tier.mjs, 2026-11-19): S&P 500 + Nasdaq-100 members
 // watched with rules only. Public wide-tier.json (heat map Wide view, sector
 // table, worth a look, wide breadth on Market map, MCP) and the private bar
@@ -42383,6 +42442,8 @@ async function main() {
   // Forward calls log (lib/forward-calls.mjs): what the site said about dates
   // ahead, graded when they pass. Read before the wipe like the rest.
   const forwardCallsPrev = await readPriorDataJson(FORWARD_CALLS_KEY);
+  // The driver record (one row a session): read before the wipe.
+  const stockDriversLogPrev = await readStockDriversLog();
   // Event desk suggestions (lib/event-suggest.mjs): the Owner's approve /
   // skip (request-time, hydrated) and the Webull held sizes for the protect
   // rule (the ledger and its report reset, both request-time), read before
@@ -46640,6 +46701,7 @@ async function main() {
   // non-fatal and leaves the prior copy (or nothing) on failure.
   await writeNewViewFiles({ chains, oiTracker, unusual, builtAtIso, priorSiteChanges, priorMarketDays, priorMarketDayBriefs });
   await writeWideTierFiles({ chains, unusual, builtAtIso, priorState: priorWideState, priorPayload: priorWide });
+  await writeStockDriverFiles({ chains, earningsStore: earningsHxStore, estimates: (earningsForecastPrepared?.state || priorEarningsForecast)?.estimates || null, builtAtIso, priorLog: stockDriversLogPrev });
   // Data source health (lib/source-health.mjs): reads the payloads written
   // above and records what each outside source delivered (newest observation,
   // carried parts, failed source checks) plus a 60-day day history. Owner-only,

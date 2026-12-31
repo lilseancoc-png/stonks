@@ -50,6 +50,7 @@ import { renderSelfLoopCss } from './self-loop-css.mjs';
 import { renderQuantLabsCss } from './quant-labs-css.mjs';
 import { renderMarketRiskCss } from './market-risk-css.mjs';
 import { renderValuationLabCss } from './valuation-lab-css.mjs';
+import { renderStockDriversCss } from './stock-drivers-css.mjs';
 import { renderEnginesCss } from './engines-css.mjs';
 import { renderOwnerControlsCss } from './owner-controls-client.mjs';
 import { renderOwnerInsightCss } from './owner-insight-css.mjs';
@@ -25712,6 +25713,7 @@ ${renderSelfLoopCss()}
 ${renderQuantLabsCss()}
 ${renderMarketRiskCss()}
 ${renderValuationLabCss()}
+${renderStockDriversCss()}
 ${renderEnginesCss()}
 ${renderOwnerControlsCss()}
 ${renderOwnerInsightCss()}
