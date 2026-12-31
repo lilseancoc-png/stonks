@@ -42,7 +42,7 @@ const SITE_SWITCH_KEYS = [
   "SPORTS_BOOK_STUDY",
 ];
 const settings = siteSettings("sports", SITE_SWITCH_KEYS);
-const METER_SPORTS = new Set(["status", "board", "game", "players", "player", "leaders", "teams", "journal", "props", "props-record", "nba-research", "line-history", "book-grid", "book-accuracy", "book-study", "futures", "best-bets", "picks", "distribution", "weather", "lines", "evaluate", "save-entry", "revise-entry", "nba-pair", "nba-slate-payout", "compare-payouts"]);
+const METER_SPORTS = new Set(["refresh-result", "status", "board", "game", "players", "player", "leaders", "teams", "journal", "props", "props-record", "nba-research", "line-history", "book-grid", "book-accuracy", "book-study", "futures", "best-bets", "picks", "distribution", "weather", "lines", "evaluate", "save-entry", "revise-entry", "nba-pair", "nba-slate-payout", "compare-payouts"]);
 
 export function meterPart(req) {
   const op = req.query?.sports;

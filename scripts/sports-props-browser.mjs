@@ -263,8 +263,23 @@ try {
     const more = slate.locator(':scope > details').filter({ has: pg.locator('summary', { hasText: /Compare more pairs/ }) });
     await more.locator(':scope > summary').click();
     const standard = more.locator('[data-sp-slate-alternative]').filter({ hasText: /Standard/ }).filter({ hasNotText: /Goblin/ }).first();
+    const beforePayout = sourceCalls;
+    // Exercise the production 202 continuation with a real payout response.
+    let pendingBoard, polls = 0;
+    await pg.route('**/api/auth/me?sports=nba-slate-payout', async route => {
+      const response = await route.fetch();
+      pendingBoard = await response.json();
+      assert.ok(pendingBoard.board && pendingBoard.quote);
+      await route.fulfill({status:202,json:{schema_version:1, ticket:'fixture', retry_ms:3000}});
+    }, {times:1});
+    await pg.route('**/api/auth/me?sports=refresh-result&ticket=fixture', async route => {
+      polls++;
+      await route.fulfill({status:200,json:pendingBoard});
+    }, {times:1});
     await standard.locator('input').fill('3'); await standard.locator('[data-sp-slate-check-payout]').click();
     await slate.getByRole('heading', { name: 'Best value among checked pairs' }).waitFor();
+    assert.equal(polls, 1);
+    assert.equal(sourceCalls, beforePayout + 1, 'one provider read for validation and the updated board');
     assert.equal(await slate.locator('.sp-slate-prop').filter({ hasText: 'Standard' }).count(),2, 'lower hit chance wins at the better payout');
     await more.locator(':scope > summary').click();
     const goblin = more.locator('[data-sp-slate-alternative]').filter({ hasText: /Goblin/ }).filter({ hasNotText: /Standard/ }).first();
