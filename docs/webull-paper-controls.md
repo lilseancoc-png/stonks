@@ -422,6 +422,11 @@ themselves since 2027-01-02:
 - **A refused order whose own read had failed** (`refusedUnread`). It is read
   again at the next run instead of staying unverified.
 
+Both need a read at Webull first, and so does every other order whose outcome is
+not known. The opening pass reads those orders before all others: with twenty
+resting stops the call limit's room was gone first, and the lost order waited
+for run after run while every buy was held.
+
 The endpoint acquires an account-wide R2 lease with conditional ETag writes
 before reading the ledger, then checkpoints before broker mutations and after
 state transitions. Overlapping build/manual calls cannot both mutate the

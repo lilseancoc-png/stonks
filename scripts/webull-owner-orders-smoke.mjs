@@ -590,6 +590,25 @@ await ok("a refused order whose own read failed does not hold the account's buys
   const x = world(); x.lost = 417; await x.run("2026-12-15T15:12:00Z", [FLO]); const a = x.of(FLO).entryAttempts[0]; assert.equal(a.status, "REJECTED"); a.lookupFailed = true; x.lost = null; for (const m of ["15", "18"]) await x.run(`2026-12-15T15:${m}:00Z`, [FLO, other]); assert.equal(!!x.of(FLO).entryAttempts[0].lookupFailed, false); assert.equal(x.buys("BBB"), 1);
 });
 
+await ok("twenty resting stops use up the call limit's room: a lost buy, a refused one and a retried core buy still get their turn in the first run", async () => {
+  const at = (h) => `2026-12-15T${h}:00Z`, late = opt("flow", "AAA", 4, { entryDate: at("16:00") }), core = shr("momentum", "MOMX", 20, { entryDate: at("16:00") });
+  const busy = async (last) => {
+    const w = world(), many = Array.from({ length: 20 }, (_, i) => shr("reversion", "S" + String.fromCharCode(65 + i), 10, { stopLevel: 80, lastSpot: 100, entrySpot: 100 }));
+    for (let m = 12; m < 45; m += 3) { await w.run(at(`15:${m}`), many); w.fillMirror(at(`15:${m}`)); }
+    assert.equal([...w.orders.values()].filter((o) => o.status === "SUBMITTED" && o.body.order_type === "STOP_LOSS").length, 20); w.all = [...many, last]; return w;
+  };
+  // No answer to the buy, and Webull never got it: closed out at the next session's first run, other buys go on.
+  let w = await busy(late); w.lost = 503; await w.run(at("16:00"), w.all); w.lost = null; assert.equal(w.of(late).entryAttempts[0].status, "UNKNOWN");
+  let s = await w.run(D("15:12"), w.all); assert.ok(s.readsDeferred >= 1, "the room is used up"); assert.equal(w.of(late).state, "missed"); assert.equal(s.alerts, 0);
+  const n = later("NEW", D("15:14")); await w.run(D("15:14"), [...w.all, n]); assert.equal(w.buys(n.symbol), 1);
+  // Refused, and the read of the refusal failed: read again first, then sent again and filled.
+  w = await busy(late); w.lost = 417; await w.run(at("16:00"), w.all); w.lost = null; assert.equal(w.of(late).entryAttempts[0].status, "REJECTED"); w.of(late).entryAttempts[0].lookupFailed = true;
+  s = await w.run(at("16:30"), w.all); assert.ok(s.readsDeferred >= 1); assert.equal(s.alerts, 0); w.fillMirror(at("16:30")); await w.run(at("16:32"), w.all); assert.equal(w.of(late).state, "open");
+  // A core buy that missed: tried again the next day in that day's first run, and its fill is seen.
+  w = await busy(core); await w.run(at("16:00"), w.all); for (const o of w.orders.values()) if (o.body.symbol === "MOMX") o.status = "EXPIRED"; for (const iso of [...["21:30", "22:30", "23:30"].map(at), ...["01:30", "03:30", "05:30", "07:30"].map(D)]) await w.run(iso, w.all); assert.equal(w.of(core).state, "missed", "read in the night's passes");
+  w.all = [...w.all.slice(0, -1), { ...core, targetOn: "2026-12-16" }]; s = await w.run(D("16:10"), w.all); assert.ok(s.readsDeferred >= 1); assert.equal(w.buys("MOMX"), 2); w.fillMirror(D("16:10")); await w.run(D("16:12"), w.all); assert.equal(w.of(core).openQty, 20); assert.equal(w.ledger.reconciliation.status, "matched");
+});
+
 await ok("the server saves the last price of an expiring hand option in the Owner's own record", () => {
   const api = readFileSync(new URL("../api/auth/[action].js", import.meta.url), "utf8"); assert.match(api, /noteOwnerExpiries\(known, marks, Date\.now\(\)\)/);
 });
