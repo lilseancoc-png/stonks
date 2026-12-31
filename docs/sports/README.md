@@ -118,6 +118,15 @@ test (`scripts/sports-mlb-soccer-smoke.mjs`, fixtures in
 `scripts/fixtures/sports-mlb-soccer.mjs`) and the browser test cover it; the
 first live run is the next scheduled data job.
 
+## Ranked cards on NBA Games
+
+The first three visible standard PrizePicks rows from Rankings appear above
+the per-game picker. The scan saves the ordered player list with the board.
+Manual refresh reuses its line and injury reads. Opening Games or polling a
+saved board starts no extra calculation. A newer Rankings visit takes
+precedence for that day. Search and the rebounds/assists filter apply before
+the three-card limit. A Pass means none of the shown lines qualify.
+
 ## Best two props per game
 
 **NBA uses the selective `nba-market-6` picker** (`nba-market-5` before 2026-12-22, `nba-market-4` before 2026-12-13, `nba-market-3` before 2026-12-04, `nba-market-2` before Kalshi's ladders joined the books on 2026-12-03). The board issues a prop
