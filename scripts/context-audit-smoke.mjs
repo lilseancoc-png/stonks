@@ -37,6 +37,29 @@ assert.equal(context.calDaysFromToday('2026-09-10', today), 4);
 assert.equal(context.calDaysFromToday('2026-09-03', today), -3);
 const briefing = context.buildCalendarBriefing({events:[holiday]}, today);
 assert.equal(briefing.first, null);
+// A news headline of the day was never scheduled: it raises no event risk and
+// is counted apart from the events (2026-12-29).
+vm.runInContext(fn('calCountText'), context);
+const story = { type: 'macro', observed: true, date: '2026-09-06', title: 'Is the stock market open today?' }, print = { type: 'report', date: '2026-09-07', title: 'CPI', importance: 'high' };
+assert.equal(context.buildCalendarBriefing({ events: [story] }, today).title, 'No scheduled binary risk today');
+assert.deepEqual([context.buildCalendarBriefing({ events: [story, print] }, today).first.title, context.buildCalendarBriefing({ events: [story, print] }, today).activeSummary], ['CPI', '1 macro/Fed']);
+assert.deepEqual([[story, print], [print], [print, print, story, story]].map((l) => context.calCountText(l)), ['1 event and 1 news headline', '1 event', '2 events and 2 news headlines']);
+// A failed calendar request must not appear as a risk-free day. Retry
+// with a valid empty schedule to check that the briefing is restored.
+const panel = { hidden: false, textContent: 'Calendar clear' };
+const summary = { textContent: 'Previous schedule' };
+context.$ = id => id === 'calendar-briefing' ? panel : summary;
+context.calEtTodayMs = () => today;
+context.escapeHtml = String;
+vm.runInContext(fn('renderCalendarBriefing'), context);
+context.renderCalendarBriefing({ events: [], loadError: true });
+assert.equal(panel.hidden, true);
+assert.equal(panel.textContent, '');
+assert.match(summary.textContent, /unavailable/);
+context.renderCalendarBriefing({ events: [] });
+assert.equal(panel.hidden, false);
+assert.match(panel.innerHTML, /Calendar clear/);
+assert.doesNotMatch(summary.textContent, /unavailable/);
 assert.equal(briefing.title, 'Holiday schedule tomorrow');
 assert.doesNotMatch(briefing.guidance, /after the release/);
 assert.match(context.scenarioBasketResult({sensitivities:[]}, {}), /unavailable/);

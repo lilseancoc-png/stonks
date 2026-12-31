@@ -1,0 +1,67 @@
+/* The All picks page (sports/all-picks.mjs, 2026-12-31). Site colors only. */
+.ap-top { display:flex; flex-wrap:wrap; align-items:flex-start; gap:8px 12px }
+.ap-top .sp-seg { margin:0 }
+.ap-books { font-size:13px; margin-left:auto }
+.ap-books[open] { margin-left:0; width:100% }
+.ap-books summary { cursor:pointer; color:var(--muted-strong); padding:8px 0; font-weight:600 }
+.ap-booklist { display:flex; flex-wrap:wrap; gap:4px 16px; align-items:center; padding:8px 12px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2) }
+.ap-booklist label { display:flex; align-items:center; gap:6px; min-height:32px; cursor:pointer }
+.ap-booklist input { margin:0; accent-color:var(--accent) }
+.ap-booklist button { min-height:32px }
+.ap-when { margin:10px 0 0; font-size:13px; color:var(--muted-strong) }
+.ap-old { color:var(--warn); font-weight:600 }
+#sports-all-picks-root h2 { font-size:18px; margin:20px 0 6px; letter-spacing:-.02em }
+#sports-all-picks-root h2 span { color:var(--muted); font-weight:500; font-size:14px; margin-left:4px }
+#ap-money:focus { outline:none }
+.ap-jump { float:right; font-size:13px; font-weight:600; letter-spacing:0; padding:4px 0; min-height:28px }
+.ap-notes { max-width:95ch }
+.ap-list { list-style:none; margin:0; padding:0; border-top:1px solid var(--border) }
+.ap-row { display:grid; grid-template-columns:minmax(0,1fr) 62px 210px; gap:4px 14px; align-items:center; padding:10px 2px; border-bottom:1px solid var(--border) }
+.ap-row small { display:block; font-size:12px; color:var(--muted-strong); font-weight:400; line-height:1.4 }
+.ap-bet a { color:var(--text); font-weight:600; text-decoration:underline; text-decoration-color:var(--border-strong); text-underline-offset:3px }
+.ap-bet a:hover { color:var(--accent) }
+.ap-bet strong { font-size:16px; line-height:1.35 }
+.ap-bet a ~ strong { display:block }
+.ap-bet small b { color:var(--text); font-weight:650 }
+.ap-over { color:var(--pos) }
+.ap-under { color:var(--neg) }
+.ap-tags { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px }
+.ap-tag { font-style:normal; font-size:11.5px; font-weight:650; line-height:1.3; padding:2px 7px; border-radius:20px; border:1px solid var(--border-strong); color:var(--muted-strong) }
+.ap-clears,.ap-good { border-color:transparent; background:var(--accent-soft); color:var(--accent) }
+.ap-hurt { border-color:var(--warn); color:var(--warn) }
+.ap-chance { text-align:center; font-variant-numeric:tabular-nums }
+.ap-chance b { font-size:16px; font-weight:650 }
+.ap-use { padding:8px 12px; border-radius:9px; background:var(--accent-soft); font-variant-numeric:tabular-nums }
+.ap-use > b { display:block; color:var(--accent); font-size:15px; font-weight:700; line-height:1.3 }
+.ap-price { white-space:nowrap }
+.ap-weak { margin:22px 0 4px; font-size:14px; font-weight:650; color:var(--muted-strong) }
+.ap-weak small { font-size:12.5px; font-weight:400; color:var(--muted) }
+.ap-more { margin-top:10px; font-size:13px; font-weight:600; padding:9px 14px }
+.ap-rest { margin-top:4px }
+.ap-rest summary { cursor:pointer; padding:10px 2px; font-size:14px; font-weight:600; color:var(--muted-strong) }
+.ap-notes { margin-top:20px; font-size:12.5px; line-height:1.55; color:var(--muted-strong) }
+.ap-notes p { margin:6px 0 }
+@media(min-width:1100px) {
+  .ap-cols { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 40px }
+  .ap-row { grid-template-columns:minmax(0,1fr) 56px 190px }
+  .ap-jump { display:none }
+}
+@media(max-width:620px) {
+  #page-pane-sports-all-picks > .use-intro { margin-bottom:12px }
+  .ap-books { margin-left:0 }
+  .ap-booklist label,.ap-booklist button { min-height:40px }
+  .ap-row { grid-template-columns:minmax(0,1fr) 132px; gap:2px 8px }
+  .ap-bet { grid-row:1 / 3 }
+  .ap-bet a { display:inline-block; padding:3px 0 }
+  .ap-row small { font-size:11.5px }
+  .ap-bet strong { font-size:15px }
+  .ap-use { grid-area:1 / 2; padding:7px }
+  .ap-use > b { font-size:14px }
+  .ap-word { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  .ap-chance { grid-area:2 / 2; display:flex; gap:4px; justify-content:center; align-items:baseline }
+  .ap-chance b { font-size:13px }
+}
+/* The phone tab row on the NBA page is a fixed grid (nba.css): one more tab. */
+@media(max-width:720px) {
+  body[data-active-tab="sports-nba"] nav { grid-template-columns:1.35fr repeat(3,1fr) 1.25fr 1.7fr }
+}

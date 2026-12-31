@@ -13,6 +13,13 @@ import { DIAGNOSTICS_VERSION, inspectWorkflowLog, readBoundedText, scanPublished
 export const RESCAN_PER_PASS=10;
 // How old the last site check may get before any run makes a new one.
 export const PROBE_EVERY_MS=60*60000;
+// GitHub can report deployments for both sites on one commit, in either order.
+// A bare legacy status is trustworthy only when it is the sole Vercel context.
+export function stockDeploymentStatus(statuses) {
+  const vercel = statuses.filter(s => /^vercel(?:$|[ /–—-])/i.test(s.context));
+  return vercel.find(s => /^vercel(?:\s*[-/–—]\s*|\s+)stonks$/i.test(s.context))
+    ?? (vercel.length === 1 && /^vercel$/i.test(vercel[0].context) ? vercel[0] : null);
+}
 export async function collectUpdateStatus({repo,token,fetchImpl=fetch,now=()=>new Date().toISOString(),store,dryRun=false,currentRunId=null,probe=false,probeAll=false,retryDelayMs=3000}) {
   if(!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo || '') || !token)throw new Error('GitHub repository and token required');
   const headers={Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
@@ -53,7 +60,7 @@ export async function collectUpdateStatus({repo,token,fetchImpl=fetch,now=()=>ne
   }
   const report=mergeWorkflowReports(previous,incoming,now());
   const commit=await get('/commits/main'),statuses=await get('/commits/'+commit.sha+'/status');
-  const vercel=statuses.statuses.find(s=>/^vercel(?:$|[ /-])/i.test(s.context));
+  const vercel=stockDeploymentStatus(statuses.statuses);
   report.deployment={sha:commit.sha,state:vercel?.state || 'unknown',createdAt:vercel?.created_at || commit.commit?.committer?.date || now(),checkedAt:now()};
   // Ask the live site a few signed-out questions (no AI, no provider call):
   // a deployed function that crashes on load answers 500 here even when

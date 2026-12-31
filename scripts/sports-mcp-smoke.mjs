@@ -107,7 +107,7 @@ let weatherCalls = 0;
 const fakeWeather = async (games) => { weatherCalls++; return { state: 'ok', source: 'open-meteo', games: Object.fromEntries(games.filter((g) => g.roof === 'outdoors').map((g) => [g.game_id, { temp_f: 28, feels_f: 18, wind_mph: 17, gust_mph: 30, precip_chance: 70, precip_in: 0.2, snow_in: 1.2, condition: 'snow' }])) }; };
 async function rpc(method, params, { token = ownerToken, env = {}, now = NOW } = {}) {
   const res = mkRes();
-  await handleMcpRequest({ method: 'POST', url: '/mcp/sports', query: {}, headers: { host: HOST, 'x-forwarded-proto': 'https', 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: { jsonrpc: '2.0', id: 1, method, params } }, res, { env: { ...ENV, ...env }, store, now: () => now, loadPropSources: fakeSources, nflWeather: fakeWeather });
+  await handleMcpRequest({ method: 'POST', url: '/mcp', query: {}, headers: { host: HOST, 'x-forwarded-proto': 'https', 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: { jsonrpc: '2.0', id: 1, method, params } }, res, { scope: 'sports', env: { ...ENV, ...env }, store, now: () => now, loadPropSources: fakeSources, nflWeather: fakeWeather });
   return res.body;
 }
 const ro0 = sportsReadOnlyStore(store);
@@ -117,6 +117,8 @@ const SPORTS_TOOLS = ['sports_get_board', 'sports_build_entry', 'sports_size_ent
 // --- who sees the tools ------------------------------------------------------------
 const names = (await rpc('tools/list', {})).result.tools.map((t) => t.name);
 ok(SPORTS_TOOLS.every((n) => names.includes(n)), 'the Owner sees the Sports tools');
+ok(names.every(n => n.startsWith('sports_')), 'no stock tools on Sports');
+ok(Array.isArray((await tool('sports_get_data_health', {})).structuredContent.results.rows), 'Sports has its own feed health');
 ok((await rpc('tools/list', {})).result.tools.filter((t) => t.name.startsWith('sports_') && t.name !== 'sports_evaluate_entry').every((t) => t.annotations.readOnlyHint && !t.annotations.destructiveHint), 'all marked read-only but the entry check');
 ok((await rpc('tools/list', {})).result.tools.filter((t) => t.name === 'sports_evaluate_entry').every((t) => !t.annotations.readOnlyHint && !t.annotations.destructiveHint), 'the entry check writes the payout log (not destructive)');
 eq((await rpc('tools/list', {}, { token: guestToken })).result.tools.filter((t) => t.name.startsWith('sports_')), [], 'a non-owner token sees none');
@@ -838,6 +840,23 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   ok(Object.keys(bbOne.results.lists).join() === 'moneyline' && bbOne.results.lists.moneyline.length <= 1, 'best bets: one list, limited');
   const bbOff = (await tool('sports_best_bets', { sport: 'nba' }, { env: { SPORTS_BEST_BETS: '0' } })).structuredContent;
   ok(bbOff.warnings.some((w) => /^OFF:/.test(w)) && bbOff.results.state === 'off', 'best bets: the switch turns it off');
+  // Every sport's picks in one list (all-picks.mjs, 2026-12-31): the record the
+  // props scan saves, built here from the same stored line history.
+  {
+    const { buildAllPicks, writeAllPicks } = await import('../lib/sports/all-picks.mjs');
+    const { recordLoader } = await import('../lib/sports/http.mjs');
+    const none = (await tool('sports_all_picks', {})).structuredContent;
+    ok(none.results.state === 'none' && none.results.total_players === 0 && none.warnings.filter((w) => /^NO_LIST:/.test(w)).length === 4, 'all picks: nothing saved yet reads as none');
+    const raw = { rawGet: async (k) => (objects.has(k) ? Buffer.from(objects.get(k)) : null), rawPut: async (k, v) => { objects.set(k, String(v)); } };
+    await writeAllPicks(raw, 'nba', await buildAllPicks({ sport: 'nba', now: NOW, store: raw, load: recordLoader(raw) }));
+    const w1 = writes.length, ap = (await tool('sports_all_picks', {})).structuredContent, first = ap.results.players[0];
+    ok(ap.results.state === 'ok' && first?.player_id === bosStar.player_id && first.side === 'over' && first.line === 24.5 && first.use?.name && !first.offers && ap.results.moneylines[0]?.use?.price != null, 'all picks: one list, each with the place to use');
+    ok(ap.warnings.some((w) => /^NOT_PROVEN:/.test(w)) && ap.warnings.filter((w) => /^NO_LIST:/.test(w)).length === 3 && writes.length === w1, 'all picks: says what is missing and unproven, writes nothing');
+    const apBook = (await tool('sports_all_picks', { sport: 'nba', kind: 'players', book: 'betmgm' })).structuredContent.results;
+    ok(apBook.players[0].use.book === 'betmgm' && apBook.moneylines.length === 0 && Object.keys(apBook.sports).join() === 'nba', 'all picks: one sport, one list, one book');
+    const apOff = (await tool('sports_all_picks', {}, { env: { SPORTS_ALL_PICKS: '0' } })).structuredContent;
+    ok(apOff.results.state === 'off' && apOff.warnings.some((w) => /^OFF:/.test(w)), 'all picks: the switch turns it off');
+  }
   // Probability ranges (distribution*.mjs, 2026-12-11), from the same stored
   // line history, model and team model; nothing written, no AI.
   const w0 = writes.length;

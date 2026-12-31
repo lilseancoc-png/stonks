@@ -207,7 +207,7 @@ passed += 2;
 
 // ---- wiring
 const settings = read('../lib/owner-settings.mjs');
-ok(/key: "SPORTS_AI_NOTES", scope: "site"/.test(settings) && /SPORTS_AI_NOTES: "0"/.test(settings) && /"SPORTS_AI_NOTES"/.test(read('../api/auth/[action].js')), 'Owner Settings site switch');
+ok(/key: "SPORTS_AI_NOTES", scope: "site"/.test(settings) && /SPORTS_AI_NOTES: "0"/.test(settings) && /"SPORTS_AI_NOTES"/.test(read('../sports/api/auth/[action].js')), 'Owner Settings site switch');
 const scan = read('./refresh-sports-props.mjs');
 // The scan's loader hands back deep-frozen shared records (read-cache.mjs,
 // 2026-12-18): the paragraphs go onto a fresh copy of sleeper.json, never the

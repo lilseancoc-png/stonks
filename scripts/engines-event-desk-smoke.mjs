@@ -8,12 +8,13 @@
 // mode, off, the trial's slots and the day limit, sizing to the risk budget
 // and the hedge, the Owner controls, the never-trade list, the same-contract
 // rule, stale files, the time exit at the 11:00 ET run after the event, the
-// stock stop on a share trade, no short stock, the switch and the registry.
+// stock stop on a share trade, no short stock, the switch and the registry,
+// and the reaction trade logged but not traded since 2026-12-30.
 import assert from "node:assert/strict";
 import { stepBook, emptyRecord, emptyState } from "../lib/engines/book.mjs";
 import { ENGINES, CLOSE_LABEL, engineSwitches, engineSpecs, ENGINE_TRIALS, contractFor } from "../lib/engines/config.mjs";
 import { quoteContract, pickContract } from "../lib/engines/contracts.mjs";
-import { EVENT_TRADES, deskGate, eventDeskMode, eventExitDue, deskTradesById, isEventDeskTrade } from "../lib/engines/event-desk-trades.mjs";
+import { EVENT_TRADES, LOG_ONLY_WHY, logOnlyKinds, deskGate, eventDeskMode, eventExitDue, deskTradesById, isEventDeskTrade } from "../lib/engines/event-desk-trades.mjs";
 import { ownerSettingDef } from "../lib/owner-settings.mjs";
 import { navPlan } from "../lib/engines/nav-sizing.mjs";
 
@@ -70,6 +71,9 @@ function input(live, { nowIso = PM_RUN, decisions = null, mode = "auto", builtAt
   };
 }
 const run = (live, o) => { const rec = emptyRecord(), st = emptyState(); const out = stepBook(st, rec, input(live, o)); return { rec, st, out }; };
+// The reaction trade is logged, not traded, since 2026-12-30: the switch off
+// brings the trade back.
+const TRADED = engineSpecs({ ...engineSwitches({}).fixes, reactionLogged: false });
 const whyOf = (out, engine, sym) => (out.candidates?.[engine] || []).find((r) => r.symbol === sym)?.why || null;
 
 ok("registry: two paper-trial setups on the engines whose subject they are, an Owner setting, no AI", () => {
@@ -120,7 +124,7 @@ ok("protect: the Earnings engine buys the put, sized to the budget and the hedge
 });
 
 ok("after: the Macro engine buys SPY shares with a stock stop, or a bought put on the down side", () => {
-  const { rec } = run([afterShares()], { nowIso: "2026-12-02T16:00:00.000Z" });
+  const { rec } = run([afterShares()], { nowIso: "2026-12-02T16:00:00.000Z", specs: TRADED });
   assert.equal(rec.open.length, 1);
   const s = rec.open[0];
   assert.equal(s.engine, "macro"); assert.equal(s.setup, "event-after"); assert.equal(s.side, "call");
@@ -129,9 +133,32 @@ ok("after: the Macro engine buys SPY shares with a stock stop, or a bought put o
   assert.equal(s.contract.shares, Math.floor((2000 / 0.012) / 600));
   assert.equal(s.stopLevel, +(600 * (1 - 0.012)).toFixed(2));
   assert.match(s.tradeId, /^MAC:SPY-S-.*-EV$/);
-  const { rec: r2 } = run([afterPut()], { nowIso: "2026-12-02T16:00:00.000Z" });
+  const { rec: r2 } = run([afterPut()], { nowIso: "2026-12-02T16:00:00.000Z", specs: TRADED });
   assert.equal(r2.open.length, 1);
   assert.equal(r2.open[0].side, "put"); assert.equal(r2.open[0].contract.optionType, "put"); assert.ok(r2.open[0].contract.qty >= 1);
+});
+
+ok("the reaction trade is logged, not traded, by default; its own switch brings it back and leaves protect alone", () => {
+  const at = { nowIso: "2026-12-02T16:00:00.000Z" };
+  for (const idea of [afterShares(), afterPut()]) {
+    const { rec, st, out } = run([idea], at);
+    assert.equal(rec.open.length, 0);
+    const row = out.candidates.macro.find((r) => r.symbol === "SPY");
+    assert.equal(row.why, LOG_ONLY_WHY); assert.equal(row.logOnly, true);
+    assert.equal(Object.values(st.shadow?.open || st.shadow || {}).flat().filter((t) => t?.setup === "event-after").length, 0, "no shadow trade: the desk's own log scores the idea");
+  }
+  // Even an approved idea is not bought while the switch is on.
+  assert.equal(run([afterShares()], { ...at, mode: "approved", decisions: { [afterShares().id]: { act: "approve" } } }).rec.open.length, 0);
+  assert.equal(run([protect()]).rec.open.length, 1, "protect ideas still trade");
+  assert.equal(ENGINES.macro.setups["event-after"].logOnly, true); assert.ok(!ENGINES.earnings.setups["event-protect"].logOnly);
+  assert.deepEqual(logOnlyKinds(ENGINES), ["after"]); assert.deepEqual(logOnlyKinds(TRADED), []);
+  assert.equal(engineSwitches({}).fixes.reactionLogged, true);
+  for (const v of ["0", "off", "false", "no"]) assert.equal(engineSwitches({ ENGINES_REACTION_LOG_ONLY: v }).fixes.reactionLogged, false, v);
+  assert.ok(!TRADED.macro.setups["event-after"].logOnly); assert.doesNotMatch(TRADED.macro.setups["event-after"].how, /not traded/);
+  assert.match(ENGINES.macro.setups["event-after"].how, /^Logged and scored, not traded, since 2026-12-30/);
+  assert.equal(ENGINES.macro.rules.date, "2026-12-30"); assert.match(ENGINES.macro.rules.note, /event rules/);
+  assert.notEqual(TRADED.macro.rules.key, ENGINES.macro.rules.key); assert.equal(TRADED.earnings.rules.key, engineSpecs(engineSwitches({}).fixes).earnings.rules.key);
+  assert.equal(ownerSettingDef("ENGINES_REACTION_LOG_ONLY")?.default, true);
 });
 
 ok("visibility: an idea without enough visibility never trades", () => {
@@ -201,7 +228,7 @@ ok("exit: sold at the 11:00 ET run after the event, whatever it shows; a share t
   stepBook(st, rec, { ...input([], { nowIso: NEXT_AM }), eventDesk: null });
   assert.equal(rec.open.length, 0); assert.equal(rec.closed[0].status, "after-event");
   // A share trade whose stop is hit closes as a stock stop before its time exit.
-  const s = run([afterShares()], { nowIso: "2026-12-02T16:00:00.000Z" });
+  const s = run([afterShares()], { nowIso: "2026-12-02T16:00:00.000Z", specs: TRADED });
   const down = { ...CHAINS, SPY: chainOf(590) };
   stepBook(s.st, s.rec, { ...input([], { nowIso: "2026-12-02T20:30:00.000Z", chains: down }), eventDesk: null });
   assert.equal(s.rec.closed[0]?.status, "stock-stop");
@@ -210,12 +237,12 @@ ok("exit: sold at the 11:00 ET run after the event, whatever it shows; a share t
 ok("NAV caps: engine stock and open risk hold an event trade back; a protect does not count against its stock's name cap", () => {
   // A $1M account: the name cap ($50,000) is well under the $166K SPY trade.
   const small = navPlan({ nav: 1_000_000 });
-  const sh = run([afterShares()], { nowIso: "2026-12-02T16:00:00.000Z", navPlan: small });
+  const sh = run([afterShares()], { nowIso: "2026-12-02T16:00:00.000Z", navPlan: small, specs: TRADED });
   assert.equal(sh.rec.open.length, 0, "the share trade passes the name cap");
   assert.match(whyOf(sh.out, "macro", "SPY"), /account cap/);
   // A $10M account takes it, and a protect on a name held $1,000 under its $500,000 cap still opens.
   const big = navPlan({ nav: 10_000_000 });
-  const ok1 = run([afterShares()], { nowIso: "2026-12-02T16:00:00.000Z", navPlan: big });
+  const ok1 = run([afterShares()], { nowIso: "2026-12-02T16:00:00.000Z", navPlan: big, specs: TRADED });
   assert.equal(ok1.rec.open.length, 1);
   const rec = emptyRecord(), st = emptyState();
   rec.open.push({ engine: "fundamentals", tag: "FUN", symbol: "AAPL", side: "call", setup: "rank-top", entryDate: "2026-11-20T16:00:00.000Z", contract: { structure: "shares", shares: 4990, mid: 100, usd: 499000 }, stopLevel: 95, tradeId: "FUN:AAPL-S" });

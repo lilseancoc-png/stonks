@@ -35,7 +35,9 @@ One Sports league covers seven competitions: Premier League (`eng.1`),
 LaLiga (`esp.1`), Bundesliga (`ger.1`), Serie A (`ita.1`), Ligue 1 (`fra.1`),
 MLS (`usa.1`) and the Champions League (`uefa.champions`); every game and
 row carries its `league`, and Player stats and Team stats take a Competition
-filter (the team table leaves the Champions League out). A season runs July
+filter (the team table leaves the Champions League out). The MLS All-Star
+game, which ESPN lists among the league's, is left out (2026-12-29); a
+finished season that still holds one is read again. A season runs July
 to June. Games come from one scoreboard per competition per calendar year;
 player lines from one match summary per finished match (about 430 KB each),
 read at most 1,200 a run, newest first, so the first runs fill the two
@@ -152,6 +154,11 @@ read. A player missing from a posted lineup, or listed under another id, still
 blocks. Owner Settings switch "NBA lineup fallback"
 (`SPORTS_NBA_LINEUP_FALLBACK=0`) goes back to `nba-market-4`.
 
+The `nba-market-6` record mixes picks from before and after December 29,
+2026, 4:36 PM ET. That day the current rosters and missed games went live
+(`lib/sports/rosters.mjs`, #1197), which changed who counts as out but not the
+rule set's name. Split at that time before you compare its picks.
+
 **`nba-market-6`: the NBA's official injury report (2026-12-22, Owner: "Read
 PropLine official_status (the NBA official injury report), with the NBA
 injury PDFs as backup").** Teams file the official report with the league,
@@ -251,7 +258,10 @@ proven edge.
 **"No edge" label.** `propEdge` (`lib/sports/prop-record.mjs`) reads the
 record: the current rule set is the newest pick's `rank_version`, and the
 label reads "Edge shown" only when that rule set's whole Wilson 95% range is
-above the 57.7% break-even with 30 or more decided picks (`PROP_EDGE_MIN`).
+above the 57.7% break-even with 300 or more decided picks (`PROP_EDGE_MIN`,
+30 until 2026-12-29). From 30 (`PROP_AHEAD_MIN`) the same range reads "Ahead
+so far, not proven", as for the best bets' record: luck gets a new chance on
+every game day. The MCP keeps its `NO_EDGE` warning until the edge is shown.
 It shows on the NFL board, on every NFL pick, on the prop track record and in
 the MCP (`edge`, warning `NO_EDGE`). The record also splits `by_rules` (never
 reset; each rule set counted apart) and `by_book` (books at or above
@@ -336,7 +346,7 @@ built from the scan's own feed read, into `<sport>/mcp-slate.json` (board for
 36 hours, safe overs and game day at the default 10-game window, best bets),
 and a call is served from that copy only when a live build would give the same
 answer: the same rules (`slateRules`: the NBA picker version, NFL book picks
-and 18 Sports switches), at most 90 minutes old, no newer data job run
+and 22 Sports switches), at most 90 minutes old, no newer data job run
 (`status.last_success_utc`), today's date in ET, built from feeds that read
 (`feedsOk`; a failed read is built live so it retries), the call's arguments
 inside what was saved (a longer board window, another stat or `min_hits`, a
@@ -351,6 +361,51 @@ the hourly props scan (N min ago)", and Refresh lines builds live
 builds live). No AI, no new PropLine request; one more store write per sport a
 scan. The copy is a cache, so the data archive skips it. Test: `node
 scripts/sports-mcp-smoke.mjs`.
+
+### All picks page (2026-12-31)
+
+Owner ask: "add a page/new section that just puts all our recommended
+player/moneylines. All in one place", "simple and easy to look at, also tells
+us which sportsbook to use. Something quick and fast". Page `sports-all-picks`
+(first in the tab row; the site still opens on NBA), code `sports/all-picks.mjs`
+and `sports/all-picks.css`, record and rules `lib/sports/all-picks.mjs`.
+
+**What is on it.** One line per player and game: the picks the props board
+issued, the Best bets player list, and sportsbook props that pay better than
+fair (the stronger of two when a player is on more than one list). One
+moneyline per game, on the side Best bets picked. Games run a day ahead for NBA
+and MLB, two for soccer and six for the NFL. A line leaves when its game starts.
+
+**Which sportsbook.** `playerOffers` and `moneylineOffers` list every place
+that takes that exact bet (another number is a different bet) and what it
+returns per $1 at the fair chance: the median no-vig chance of the *other*
+books, so no book grades its own price. The best one is named first.
+PrizePicks has no price, so it counts as a bet that must win 57.7% (a 2-pick
+power play pays 3x). Exchange fees are counted: Novig 0.03 x price x
+(1 - price) a contract, ProphetX 2% of winnings, Kalshi and Polymarket US from
+the venue records. The price shown is the one in the app, before the fee. A
+price that stood still for two hours while other books moved is never named
+first, and neither is one that beats the other books by 8 or more points of
+chance (`far`: a wrong price far more often than a gift). A sportsbook prop
+listed only for its price drops off when that price does not hold up here.
+
+**Tags.** Clears 57.7%: the lowest of three or more books' no-vig chances is at
+or above it. Good price: the place named pays 1% or more over fair. Our model
+likes it: Best bets' `model_lean`. Player picks with neither of the first two
+sit under "Weaker picks". Moneylines with no tag are folded as "best price
+only". The page says no list has a proven edge.
+
+**Cost.** Each full props scan saves `<sport>/all-picks.json` from what it has
+just stored (no PropLine request, no AI). The page (route op `picks`) and the
+MCP tool `sports_all_picks` read the four records and build nothing: about 9 ms
+of CPU on a very busy day. A scan that could not read the lines keeps the older
+copy; the page shows its age, warns past 90 minutes and drops it after 36
+hours. Nothing here changes a pick, a rank or a record. "My sportsbooks" is
+kept on the device (`stonks-sports-my-books-v1`). Owner Settings site switch
+`SPORTS_ALL_PICKS`. The record is a cache, so the data archive skips it. Tests:
+`node scripts/sports-all-picks-smoke.mjs` (run by `sports-best-bets-smoke`) and,
+after `node sports/build.mjs`, `node scripts/sports-all-picks-browser.mjs`.
+Copying picks into a sportsbook app is a later idea, not built.
 
 `lib/sports/prop-sources.mjs` normalizes PropLine's odds-compatible format
 and ESPN's public league injury endpoint. Per-game picks use PrizePicks
@@ -381,6 +436,57 @@ as `not_on_active_roster`. The props job logs how many lines matched by id,
 by name and by variant, and how many names matched no one (counts only).
 An explicit clearance such as "no minutes restriction" does not exclude an
 available player; actual restrictions still do.
+
+**Teams today, and who is out** (`lib/sports/rosters.mjs`, 2026-12-29; Owner
+Settings site switch `SPORTS_ROSTERS`, `0` = as before; no AI, no PropLine
+request):
+
+- NBA and MLB: the data job reads each player's team now, from ESPN's 30
+  roster files (`readNbaRosters`) and from MLB's own people list, 100 players
+  a request (`readMlbTeams`, about 19 requests). A farm club counts for the
+  big-league club that holds his rights. Stored on the player: `team`,
+  `roster_team` (null: on none) and `roster_date`. Before, a player's team was
+  the team of his last game, so a trade, a waiver or a winter move did not
+  show until he played again. MLB keeps listing some unsigned free agents
+  with their last club.
+- A roster counts only when it was read on a later day than his last game
+  (`rosterTeam`). A line for a player who has moved is skipped as
+  `team_changed`; the page shows the new team and its next game; an upcoming
+  game's panel drops him from the old team and lists him with the new one
+  (`new_team`). On no roster: "Not on a roster now" and no next game, but his
+  lines still match by name (`currentTeam` falls back to his last team).
+- When a source is down or half read, nobody is moved or marked out: "on no
+  roster" needs all 30 NBA files, a name on two rosters is ignored, the read
+  stops after three misses or 90 seconds, and players keep the last good
+  answer until they play again. The job's status counts it
+  (`integrity.rosters`) with a warning.
+- NFL: a regular who is off the active roster in `players.csv` (injured
+  reserve, PUP, suspended, released) or now on another team counts as out
+  for his teammates even when ESPN's report, 25 names a team, leaves him out
+  (`nflRosterAbsence`). A report that lists him wins, and a practice-squad
+  player is never counted. The board lists him with `status_source: 'roster'`.
+- NBA missed games: box scores have no line for most injured players, so a
+  finished team game without one counts as missed when it falls between two
+  of his games for that team, or after his last one while today's roster
+  still has him there (`missedGames`). Never before his first game, between
+  two teams, or for a game whose box score is not in. Worked out when read,
+  never stored: "Without this teammate" splits, the role check, the page's
+  log, `games_missed` and the season table's missed count use it. Averages,
+  charts and the forecast model do not.
+- What that does to NBA picks: a game with a rotation player out was nearly
+  always passed on (`role_uncertain`), because fewer than three games without
+  him were on record. Many now have them. Replayed on 21,402 PrizePicks
+  mirror lines (December 2025 to November 2026, only earlier games used, the
+  day's real absences as the report): lines past the role check go from
+  4,044 to 7,401. The forecast's side was right on 52.2% (± 0.8) of the new
+  ones and 50.1% (± 0.8) of the ones that passed before, so they are no
+  worse; the rank score and the minutes scenario score the same as before.
+- A saved board does not check `SPORTS_ROSTERS`, `SPORTS_NFL_QB_STARTS` or
+  `SPORTS_NFL_FILL_IN`: it changes at the next scan or Refresh.
+
+Player search and the page fold ø, æ, œ, ß, ə, ł, đ, ð, þ and ı to plain
+letters (`foldName`), and a name with an apostrophe or dots is found without
+them ("deaaron", "cj").
 
 Each candidate uses a sample-discounted last-20 hit rate; where a fresh
 fitted model covers the stat, the rank combines that history with the model's
@@ -639,9 +745,20 @@ player. `lib/sports/line-history.mjs`.
   pair priced closest to even) with its Over / Under American prices and the
   no-vig Over chance; and each game's books' median total, home margin and
   no-vig home win (and draw) chance. A step is saved when a line moves, when a
-  book's Over chance moves 3 points or more without a line move, and when a
-  standard line leaves the board while its game still has other lines
-  ("pulled"; a re-post steps back to a number).
+  book's Over chance moves 1 point or more without a line move (3 points before
+  2026-12-31; each day's file says the coarsest step in it as `price_step`),
+  and when a standard line leaves the board while its game still
+  has other lines ("pulled"; a re-post steps back to a number).
+- **When a book last moved.** The checks that ask "has this book moved since"
+  (a stale price in best bets, outlier bets and All picks, a pick'em app that
+  lags the books, news before books) read `movedAt` (`lib/sports/line-steps.mjs`): the
+  last line change or 3-point move, the same size of move as before, so a
+  1-point drift never makes another book's price look stale. The time is
+  about the one the old steps gave, not always the same: when prices move fast
+  it is usually a little earlier. Two readers take the steps themselves and
+  shift a little too: the NBA stale-line flag, which compares prices at the
+  time PrizePicks set its line, and the count of price changes on a game's
+  moneyline, which rises.
 - **When.** A step's time is PropLine's own change stamp (`last_change_at`)
   when it falls inside the window since the last step (marked exact), else
   the time of the scan that first saw it. Scans run hourly from 9:37 AM to
@@ -676,6 +793,38 @@ player. `lib/sports/line-history.mjs`.
 - **Switch.** `SPORTS_LINE_HISTORY=0` (Vercel), or the Owner Settings site
   switch "Sports line history" (the hourly scan reads it from the store),
   stops new steps; stored files stay readable.
+
+### Closing prices (2026-12-28)
+
+The steps say when a price moved, but the price a book showed at the start was
+only known to within a step, and a line that never moved had no reading near
+the start at all. `lib/sports/closing-prices.mjs` keeps each book's exact last
+price before the game.
+
+- **What is kept.** One row per book for every player line and every game, in
+  one gzipped file per sport and ET game date
+  (`<sport>/closing-prices/<date>.json.gz`): when it was read, the line, both
+  American prices, the no-vig Over chance to four decimals and the provider's
+  change time; for a game, the total, spread and moneyline with their prices.
+  Each props scan replaces the rows of the books it read, moved or not. A book
+  that takes a line down while posting others has its row marked, and a marked
+  row is never read as a closing price.
+- **Only before the start.** A game that has started by the time the file is
+  written is left alone, since its prices may already be in-play ones.
+- **Who writes it.** The props scan only (GitHub), inside the line history's
+  own lease, from the lines it already read: no new request, no AI, nothing on
+  Vercel. The scan's log says how many prices it kept. A damaged file is never
+  started over, and a failure here never costs the steps.
+- **Who reads it.** The best-bets record's closing read (below).
+- **Size.** Steps of 1 point make the line-history file grow faster, so past
+  12 MB (before compression) a day goes back to 3-point steps by itself; the
+  ceiling is 24 MB.
+- **Switch.** `SPORTS_CLOSING_PRICES=0` (Vercel), or "Sports closing prices" in
+  the Sports site's own Settings (saved in the Sports store, where both jobs
+  read it): no closing file, 3-point steps, and the
+  record reads the close from the steps, as before. Off with the line history.
+- **Test.** `node scripts/sports-closing-prices-smoke.mjs` (run by
+  `sports-line-history-smoke`).
 
 ## Kalshi and Polymarket game lines (2026-12-10)
 
@@ -1019,8 +1168,27 @@ request, no AI call. Research only: never a pick, a model input or an order.
   (`updateBestBetsRecord`, `<sport>/best-bets-record.json`, 4,000 entries):
   each list and tier on the last copy, the first copy apart, return per $1 on
   priced picks, each piece of player-line evidence, and the verdict. "Proven"
-  needs 30+ graded "clears" lines with the whole Wilson range above 57.7%;
-  until then every view says there is no proven edge.
+  needs 300+ graded "clears" lines with the whole Wilson range above 57.7%.
+  From 30 the same range reads "ahead so far, not proven" (`edge: 'ahead'`,
+  since 2026-12-29); below that every view says there is no proven edge. The
+  record is read again after each day of games, so luck gets many chances: a
+  list with no edge met the old 30-line rule at some point in 12% of simulated
+  runs to 300 lines (6 a day). From 300 on it is 8% by 600 lines, so a
+  "proven" list still needs watching.
+- **Price and gap on every bet (2026-12-28).** A graded moneyline, spread,
+  total, book prop or outlier-book entry keeps its book, its American price and
+  its gap over fair (`edge`), won or lost, with `price_assumed` where the price
+  was; before, a losing bet kept none of them. Entries graded earlier are
+  filled in from their own frozen copy while it is still kept (21 days).
+- **Exact closing price (`bb-clv-2`, 2026-12-28).** Where the day has closing
+  prices (above) and any of the books the read needs was read within 45
+  minutes of the start, the read at the start uses those books' exact prices:
+  `clv.exact` is 1, `age` is how long before the start they were read, and a
+  priced bet also keeps its own book's closing line and price on our side
+  (`own_line`, `own_price`). Otherwise it uses each book's newest price or
+  step, as before. `record.summary.closing` counts the exact reads per list
+  (`exact`, `exact_priced`, `exact_return_at_close`); the props list's cutoff
+  and length are not judged before 300 bets have one (`CLV.exactGoal`).
 - **Closing line (`bb-clv-1`, 2026-12-22).** The data job reads each graded
   pick twice from the stored line history (`<sport>/line-history/<date>.json.gz`),
   when its copy was frozen and at the game's start, with the same measure
@@ -1116,9 +1284,10 @@ writes). Research only: never a pick, a model input or an order.
   the win rate (`return_check`, since 2026-12-13): each graded bet's return
   per $1, a book bet at its own price, a pick'em app pick at a 2-pick 3x Power
   play's per-pick payout (1/0.577); a bet whose price was assumed (-110) is
-  left out. Proven only with 30+ decided and the whole 95% range of the return
-  above zero. The earlier rule (win range above the bets' average need) could
-  call a losing record proven when the wins paid less than the losses cost.
+  left out. Ahead from 30 decided and proven from 300, each with the whole 95%
+  range of the return above zero. The earlier rule (win range above the bets'
+  average need) could call a losing record proven when the wins paid less than
+  the losses cost.
 - **Switch.** Owner Settings site switch `SPORTS_OUTLIER_BOOK` (Vercel `0`
   too): off drops the list, the tag and the field; the record stays. Test:
   `node scripts/sports-outlier-book-smoke.mjs` (run by
@@ -1140,7 +1309,7 @@ no new request: everything comes from stored records.
   last 5, 10, 20 and 50 games and this season. An sd or skew needs 10+ games;
   a longer window shows only once he has more games than the shorter one. His
   hit rate at half-point lines across his usual range (plus every posted
-  line); a push on a whole line is counted apart. Per 36 minutes (NBA, games of
+  line); a push on a whole line is left out and counted apart. Per 36 minutes (NBA, games of
   10+ minutes) beside it.
 - **Swing tag.** Steady (0.85x or less) / usual / swingy (1.15x or more): his
   last 20-50 games' sd against the model's usual sd at his average
@@ -1403,7 +1572,14 @@ through the MCP. No AI call and no new PropLine request.
 - **Landing spot (`lib/sports/book-grid.mjs`).** A book's line moved by its
   price: line + sd x z(no-vig Over chance), sd = the model's own spread for
   the stat at that line (`spreadFor`), else 1.15 x sqrt(line) (`sd_source`
-  `line_scale`). The **consensus** is the median landing spot across priced
+  `line_scale`). Since 2026-12-28 NFL receiving yards never use a spread under
+  10 yards (`LOW_LINE_SPREAD`): under a line of about 7.5 the model's rule
+  falls to 0.4 yards at a 0.5 line, while real results there miss by 10 and
+  more, so a price moved between two books' numbers read near 0% or 100%. The
+  rule passes 10 yards at 7.5, so nothing above changes. On such a line the
+  landing spot may sit under 0, which keeps a book's own chance at its own
+  line. Switch `SPORTS_LOW_LINE_SPREAD=0` (Vercel, or "NFL low receiving-yards
+  lines" in the Sports site's own Settings). The **consensus** is the median landing spot across priced
   books; a book 1.5+ points and 12%+ away (3+ books) is an outlier. PrizePicks
   has no price, so its line is shown against the consensus with the books'
   Over chance there (`consensus_over`).
@@ -1750,13 +1926,13 @@ fields).
 |---|---|---|
 | NBA | `sports-nba` | Today's and tomorrow's games, player charts and game logs, player and team stats |
 | NFL | `sports-nfl` | The same for the NFL |
+| MLB | `sports-mlb` | Baseball games, teams, players and lines |
+| Soccer | `sports-soccer` | Matches, competitions, teams and players |
 | Pick Builder | `sports-pick-builder` | A 1 to 6 pick entry with its real payout, the odds, and a paper journal |
 
-The three pages sit in their own **Sports** sidebar group (`SITE_SECTIONS` in
-`scripts/render/site-map.mjs`) and in `OWNER_PAGE_IDS`
-(`lib/owner-access-policy.mjs`), so they follow the same Owner gate as every
-other Owner page: no group, pane, palette entry or request unless
-`/api/auth/me` reports both Owner claims. `SPORTS_PAGE_IDS` lists them.
+The [Sports project](../sports-deployment.md) serves all six pages.
+`sports/render.mjs` builds the navigation from `SPORTS_PAGE_IDS`. `sports/browser.mjs`
+mounts the boards after `/api/auth/me` verifies an Owner session for Sports.
 
 **Today and Tomorrow** are calendar days in `America/Los_Angeles` by default
 (`lib/sports/time.mjs`). The picker offers Pacific, Mountain, Central and
@@ -1796,7 +1972,53 @@ tabs below, keyboard-reachable (arrow keys, Home, End):
 
 Rest days in every Sports view count only gaps of 30 days or less; a longer
 gap (the first game of a season) shows as "first game of the season" and
-gives no rest edge.
+gives no rest edge. `rest_days` is the days between two game dates: 1 is a
+back-to-back and 3 is two days off.
+
+**How the numbers are counted (since 2026-12-29).** The same on every page, card
+and MCP tool, and `node scripts/sports-counts-smoke.mjs` holds it there:
+
+- **Ties.** A game that lands exactly on a whole-number line is a tie: neither a
+  hit nor a miss. The count leaves it out and says how many (`3/5`, 5 ties;
+  `ties_last10` in the MCP, `lib/sports/ties.mjs`). Display only: the props
+  ranking (`lowerRate` in `props.mjs`), the Props board's sort and the "Use X%"
+  chips in the Pick Builder still count a tie as a game, so no pick moved.
+- **Average against the next opponent.** The header, the Upcoming tab and the Vs
+  teams tab all read every stored game against that team (the newest 200 games).
+- **Defense places.** Teams are ranked on the exact average and shown rounded, so
+  two teams share a place only when they are really level. The Teams view sends
+  the places (`allowed_places`), and the Card view uses them.
+- **NBA Cup final.** Left out of season averages, the season chart and the
+  team averages, as the NBA does; last-N windows and the game log keep it.
+
+**Card view (since 2026-12-29, optional; NBA, NFL, MLB and soccer).** The Classic /
+Card view switch on a player page, or "Player cards" on a sport's page, opens a
+second layout (`sports/player-view.mjs` and `player-view.css`, pasted in by
+`sports/render.mjs`). The choice is kept on the
+device (`stonks-sports-player-view`); Classic is the default and the off switch.
+On NBA, Classic is the player workspace (`sports/nba.mjs`): the switch sits above
+it, outside its header (`ownPage` in `sports-client.mjs`), and NBA's choice is saved
+apart (`stonks-sports-player-view-nba`), so Card view picked for another sport never
+replaces that page. NBA faces and team logos come from the workspace's own `photo`.
+
+| Part | Reads | Rule |
+|---|---|---|
+| Players down the side | the saved props board (`lines`) | everyone with a posted line, game by game |
+| Line | PrizePicks', else the line most books post, else the half point by his average (marked) | a typed line wins; a line a book took down is not offered |
+| Bars | the player record | green past the line on the chosen side; the outlined box is the count behind it (targets, attempts) only when both share an axis |
+| Place over a bar | `teams` for that game's season | the opponent's place at allowing the stat to his position; 1st = fewest, ties share a place |
+| Hit rates | the player record | hits of the games that did not land on the line, as on every page; ties are left out and named |
+| Odds | `book-grid` for the next game's New York date (one stored day) | prices as posted; an exchange's fee is not taken out, so no price is called best |
+| Right panel | `teams`, the forecast, the last games | a stat allowed under once in three games is never the softest or toughest spot |
+
+Left out because no source we use has it: quarters and halves, photos and
+logos outside NBA, coverage, alignment, a player rating (our own forecast is shown
+instead). No AI and no new kind of request; nothing feeds a pick. Server time:
+about one player read and one stored day of lines for each player opened, plus
+one team table a season a visit; on NBA also the stored line history that the
+workspace reads for each player. Tests: `node scripts/sports-player-view-smoke.mjs`
+and, after `node sports/build.mjs`, `node scripts/sports-player-view-browser.mjs`
+(needs `PLAYWRIGHT_MODULE`).
 
 ## Stats
 
@@ -1823,7 +2045,7 @@ rebounds minus offensive rebounds. The fantasy score uses PrizePicks'
 published NBA weights: points 1, rebounds 1.2, assists 1.5, steals 3,
 blocks 3, turnovers −1. Settlement uses the same sums.
 
-The page gets the catalog's names and groups from `app-js.mjs`
+The page gets the catalog's names and groups from `sports/render.mjs`
 (`statCatalog`); every stat picker is grouped Main / Combos / More, and the
 player panel's averages and game log and the Player stats table each have a
 **Main / Combos / More / All** switch for their columns.
@@ -1841,7 +2063,7 @@ stored games; the page asks the route for every stored game, `CHART_LIMIT`):
 |---|---|
 | Bars | One bar per game, oldest first, a dashed line at the average of the games shown. Green above it, red below. With a typed line, colors follow the line instead and both lines are drawn |
 | Trend | The game-by-game line with a five-game moving average |
-| Hit rates | For a ladder of half-point lines around the average (and the typed line): how many of the games went over |
+| Hit rates | For a ladder of half-point lines around the average (and the typed line): how many of the games went over; a tie is left out of its share and named |
 | Spread | How many games landed in each range of values |
 | Vs minutes / volume | The stat against minutes (NBA) or pass attempts, targets or carries (NFL), with the per-minute or per-target rate the stat model also uses |
 | Splits | Home or away, started or bench (NBA), rest before the game, each opponent and each season |
@@ -1902,10 +2124,8 @@ model section, which is labeled.
 
 ## Server route
 
-`GET /api/auth/me?sports=<op>` inside `api/auth/[action].js`
-(`lib/sports/http.mjs`). It rides in the existing auth function, like the
-Update checker's `?checker=`, so Sports adds no Vercel function (the Hobby plan caps
-the project at 12).
+The Sports site's `sports/api/auth/[action].js` handles `/api/auth/me?sports=<op>`
+through `lib/sports/http.mjs`. Stocks rejects Sports operations.
 
 - Needs `PRIVATE_DATA_ENABLED=1` and a signed session carrying both Owner
   claims (`tr` + `tp`) and a subject (`lib/sports/access.mjs`).
@@ -1972,6 +2192,7 @@ and the MCP’s general key filter refuses it (only the Sports MCP tools’ own 
 | `model` | `{sport}/model.json` | data jobs (stat model numbers and their check, plus the same-game links as `joint`; about 120 KB for NBA, 70 KB for NFL) |
 | `lines` | `{sport}/lines/{YYYY-MM-DD}.json` | props scans (every pregame PrizePicks main line matched to a stored player, by game date in ET; since 2026-11-11; NBA also keeps each game's sportsbook spread and total under `games`) |
 | `line-history` | `{sport}/line-history/{YYYY-MM-DD}.json.gz` | props scans and the Owner props board (every step of every line, gzipped, by game date in ET; since 2026-12-03, see Line history) |
+| `closing-prices` | `{sport}/closing-prices/{YYYY-MM-DD}.json.gz` | props scans (each book's exact last price before each game, gzipped, by game date in ET; since 2026-12-28, see Closing prices) |
 | `statcast` | `mlb/statcast.json` | MLB data job (Baseball Savant expected stats per finished season, three kept; since 2026-12-03) |
 | `market-check` | `soccer/market-check.json` | soccer data job (football-data.co.uk closing 1X2 prices matched to the frozen forecasts, with the graded summary; since 2026-12-03) |
 | `injuries` | `{sport}/injuries.json` | NFL data job (the official injury report, newest week; since 2026-11-11) |
@@ -2528,6 +2749,16 @@ experimental and carry `real_lines_check`; that is the honest read, since
 PrizePicks' own lines already hold what the model knows. `real_lines.sources`
 counts `mirror` beside `issued` and `archive`.
 
+**MLB seed (2026-12-29).** The same mirror's MLB file, matched the same way
+(`--sport mlb`; a doubleheader is told apart by its start): 28,519 lines of
+the 2026 season (March 25 to October 28). Until then every MLB stat read
+"Passed the check" with no real line behind it. On these lines nine of the
+thirteen stats lose it (total bases, runs, hitter strikeouts, walks, pitcher
+strikeouts, pitching outs, hits allowed, earned runs, walks allowed); hits
+keeps it by a hair (Brier 0.2493 on 2,213 held-out lines), and RBIs (97
+lines), pitches thrown (222) and hits + runs + RBIs (none) have too few to
+be tested. The seed is refreshed by hand: run the script again after a season.
+
 **Teammates out (NBA, since 2026-11-11).** A regular is a player whose latest
 game was for that team within 12 days, who played 3 of his last 5, and who
 averaged 15+ minutes over his last 10 played. When regulars are missing, a
@@ -2731,6 +2962,34 @@ passed on one holdout and not the other:
   (carries beta +0.52). Forecasts carry `vacated: { targets_share,
   carries_share, factor, applied }` when a share is above 0, and the NFL
   teammates out list each regular's targets and carries.
+- Work handed to a fill-in (NFL, since 2026-12-13; the share since
+  2026-12-29): when a runner or receiver is ruled out (not just Doubtful),
+  40% of his recent carries and targets a game go to the active players of
+  his position group, by their own recent share (`redistributeVolume`,
+  `REDISTRIBUTE.keep`), and the vacated factor is left out for them. It was
+  80%: over 75 games this season for backs with a teammate officially out it
+  projected 55.6 rushing yards, 40% projects 45.3 and they ran for 46.9
+  (receiving yards, 311 games: 32.6, 28.1 and 28.6). The same number now
+  reaches the board, the player page, the Pick Builder and the MCP; before,
+  the player's own page handed him nothing (`nflTeamAbsence` read his oldest
+  game as his last). Forecasts carry `redistributed: { added, carries,
+  targets, from }`. Owner Settings site switch `SPORTS_NFL_FILL_IN` (`0`
+  brings 80% back).
+- Starting quarterbacks (`sports-model-13`, 2026-12-29): a quarterback listed
+  as the starter (`liveDepthFlag`) is projected only from games where he threw
+  10 or more passes, once he has two (`quarterbackGames`, `QB_STARTS`); no
+  carries are handed to him on top. Replayed week by week with only earlier
+  games: at his 2nd to 4th start in a row (83 games with a line of 150+,
+  December 2025 to December 2026) the forecast went from 158.7 to 183.0
+  passing yards against an actual 220.4, and its miss from 82.5 to 67.2 (the
+  line: 210.6, 53.8). Over every listed starter the miss went from 63.3 to
+  60.2 in 2026 and from 59.1 to 58.9 in 2025. A first or second start still
+  reads low (every stored game counts until he has two), and so does a
+  starter the depth chart does not list yet. The fit and its check read
+  every game, as before: fitting on starts too did slightly worse on both
+  seasons. Forecasts carry `starts_only: {
+  games, attempts }` when games were left out. Owner Settings site switch
+  `SPORTS_NFL_QB_STARTS`.
 - `rest` (NFL): a short week (5 days or less since the team's last finished
   game) and 12+ days off (`REST`, `teamRestDays`). It passes completions and
   pass attempts on both holdouts, with the same direction both times: a
@@ -3055,9 +3314,9 @@ the line the hourly props scan archived for that game day.
 
 ## MCP tools
 
-The Mingstreet MCP (`/mcp/sports` since 2026-12-23, `/mcp` before; docs/mcp.md) has nine Owner-only Sports tools (all
-four leagues since 2026-12-01) in
-`lib/mcp/sports-tools.mjs`: `sports_list_games`, `sports_find_players`,
+The Sports connector at `<sports-origin>/mcp` exposes Owner-only tools for
+all four leagues. `lib/mcp/sports-tools.mjs` includes `sports_get_data_health`,
+`sports_list_games`, `sports_find_players`,
 `sports_get_game`, `sports_team_odds`, `sports_get_player`,
 `sports_evaluate_entry`, `sports_get_model_check`, `sports_get_prop_record`
 and `sports_get_league_stats`. They call the same functions as the pages
@@ -3311,7 +3570,8 @@ node scripts/sports-mlb-soccer-smoke.mjs   # MLB and soccer adapters, ingest, ro
 node scripts/sports-kalshi-props-smoke.mjs   # Kalshi NBA ladders: labels, tight markets, event join, three-book rule, kill switch (also run by sports-nba-smoke)
 node scripts/sports-stale-line-smoke.mjs     # stale-line flag, grading, rule, record split, model check block (also run by sports-nba-smoke)
 node scripts/sports-line-history-smoke.mjs   # line history: steps, provider times, book price rule, Goblin / Demon, pulled lines, caps, kill switch, size (also run by sports-line-archive-smoke)
-node scripts/regen-sports.mjs # rebuild index.html / app.js / styles.css without data/
+node scripts/sports-closing-prices-smoke.mjs # closing prices, 1-point steps, the exact closing read, price and gap on every bet, low receiving-yards lines (also run by sports-line-history-smoke)
+npm run build:sports # generate sports/public/ offline
 node scripts/sports-nfl-book-picks-smoke.mjs   # NFL book picks, the No edge label, the record splits (also run by sports-props-smoke)
 node scripts/sports-nfl-book-browser.mjs       # the NFL board and record in a real browser at 1440 and 390
 node scripts/sports-promo-smoke.mjs   # promos, promo tables, the parlay check, the mirror seed (also run by sports-pick-smoke)

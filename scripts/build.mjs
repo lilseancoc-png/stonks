@@ -33,6 +33,7 @@ import { writeFile, readFile, mkdir, rm, readdir, appendFile, rename } from "nod
 import { marketAnalysis } from "../lib/market-analysis.mjs";
 import { topPicksMarket, topPicksMarketSources } from "../lib/top-picks-market.mjs";
 import { callRelief, callReliefEnabled, reliefAssessment, reliefApplies, CALL_RELIEF_VERSION } from "../lib/top-picks-call-relief.mjs";
+import { PPI_RULE_VERSION, ppiWaitOn, isPpiReport, nearestMacroEvent, ppiOldRead } from "../lib/ppi-wait.mjs";
 import { advanceMarketStudy, marketStudyView, unavailableMarketStudyView, MARKET_STUDY_FILE } from "../lib/top-picks-market-study.mjs";
 import { leveragedEntryPlan, shareEntryPayoff, pickDisplayDecision } from "../lib/research-display.mjs";
 import { buildGradeResearch, emptyGradeResearch, betaBefore, seriesFromChains, writeGradeResearchFile } from "../lib/grade-research.mjs";
@@ -50,6 +51,9 @@ import { LONG_HISTORY_KEY, refreshLongHistory, secTextFetcher, longValuation } f
 // valuation methods per stock on adjustable inputs. Display only, no AI, no
 // fetch; kill switch VALUATION_LAB=0.
 import { buildValuationLab, valuationLabFactory, valuationLabEnabled, VALUATION_LAB_KEY } from "../lib/valuation-lab.mjs";
+// Money raised and handed back, one entry per deal (2026-12-29): the Capital
+// markets timeline. The scan's own rows, which the grades read, stay as they are.
+import { raiseDeals, readRaiseRow, raiseKindOf, CHECKED_DEALS } from "../lib/raise-deals.mjs";
 // Valuation trends (lib/valuation-trends.mjs, 2026-12-01): rates, spreads,
 // bond sales, hyperscaler capex, sector money and price trends, priced into
 // the umbrella (odds tilts and a seventh factor). Owner-only, display only.
@@ -68,6 +72,11 @@ import { attachUmbrella, valuationUmbrellaFactory, umbrellaContext, valuationUmb
 // site-wide list of inputs we lacked. No AI, no fetch; display only.
 // VALUATION_EXPLAIN=0 leaves it out.
 import { buildPriceExplain, explainHoles, closesOf, PRICE_EXPLAIN_VERSION } from "../lib/price-explain.mjs";
+// What is driving this stock (lib/stock-drivers.mjs, 2026-12-28, Owner-only):
+// each stock's distance from its 200-day average split into market, sector,
+// fundamentals and the rest, the driver in charge and since when, plus one
+// dated row a session. No AI, no fetch; no pick, grade or engine reads it.
+import { buildStockDrivers, updateDriversLog, driversLogCheck, stockDriversOn, STOCK_DRIVERS_KEY, STOCK_DRIVERS_LOG_KEY, STOCK_DRIVERS_VERSION, ESTIMATE_SEED_PATH } from "../lib/stock-drivers.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
@@ -91,7 +100,7 @@ import { secondCheckPass, secondCheckGate, applySecondChecks, secondCheckSummary
 import { FORWARD_CALLS_KEY, forwardCallsOn, updateForwardCalls, forwardCallSources } from "../lib/forward-calls.mjs";
 import { companyEventCards, companyEventCardsOn } from "../lib/company-event-cards.mjs";
 import { eventStartMs, EVENT_DESK_KEY, eventDeskOn, buildEventCards, eventReadPass, updateEventJournal, buildEventDeskFile, dayUseOf as eventDeskDayUse, bookEffect as eventBookEffect, unlockRows as eventUnlockRows } from "../lib/event-desk.mjs";
-import { deskTradesById, eventDeskMode } from "../lib/engines/event-desk-trades.mjs";
+import { deskTradesById, eventDeskMode, logOnlyKinds } from "../lib/engines/event-desk-trades.mjs";
 // Nothing Owner-only beside a stock's name in the public build log (2026-12-23).
 import { guardPublicLog, aiCallNamesStock } from "../lib/public-log.mjs";
 import { newsStoriesInText, PUBLIC_TEXT_PROMPT, NOTHING_PUBLIC, readCorpus, keepPublic, ownerNotes } from "../lib/news-public-text.mjs";
@@ -184,7 +193,7 @@ import { OWNER_SETTINGS_APPLIED_KEY } from "../lib/owner-settings.mjs";
 const OWNER_SETTINGS_REPORT = (() => { try { const r = JSON.parse(process.env.OWNER_SETTINGS_REPORT || "null"); return r && typeof r === "object" ? r : null; } catch { return null; } })();
 import { buildCrowdPayload, buildCrowdOwner, readCrowdPrior, writeCrowdFiles, marketGauges, crowdScoresForRow, CROWD_KEY, CROWD_OWNER_KEY } from "../lib/crowd/index.mjs";
 import { loadEngineFiles, carryEngineFiles, writeEngineFiles, runEngines, sessionPatchView, loadEnginesResearch, flagshipCompare, enginesEnabled, ENGINES_RECORD_KEY, ENGINES_STATE_KEY, ENGINES_VIEW_KEY } from "../lib/engines/index.mjs";
-import { engineSwitches } from "../lib/engines/config.mjs";
+import { engineSpecs, engineSwitches } from "../lib/engines/config.mjs";
 import { HEDGE as ENGINES_HEDGE } from "../lib/engines/hedge.mjs";
 import { firstFridays as enginesFirstFridays } from "../lib/engines/macro.mjs";
 import { pickTradeId } from "../lib/pick-trade-text.mjs";
@@ -13952,6 +13961,43 @@ export function capitalRaiseIssuerIsSubject(sym, companyName, kind, title) {
   return !CAPITAL_RAISE_BUYER_RE.test(String(title || "").slice(named, action));
 }
 
+// One entry per deal (lib/raise-deals.mjs, 2026-12-29), for the Capital markets
+// page: the issuer checks above, handed to the module that folds headlines.
+export function raiseDealContext(nameOf, tickers = []) {
+  // Funds never sell stock or bonds of their own, and their names ("Gold
+  // Shares", "Treasury Bond") read like deal wording.
+  const companies = new Set(tickers.filter((t) => SECTORS[t] !== "ETF"));
+  return {
+    nameOf,
+    matches: (row) => companies.has(row.ticker) && capitalRaiseHeadlineMatchesIssuer(row.ticker, nameOf(row.ticker), row.headline),
+    nameAt: (ticker, text) => capitalRaiseNameIndex(ticker, nameOf(ticker), text),
+    others: (ticker, text) => [...companies].filter((t) => t !== ticker).map((t) => capitalRaiseNameIndex(t, nameOf(t), text)).filter((i) => i >= 0),
+  };
+}
+// Names a headline uses where the legal name is never printed.
+const RAISE_NAME_IN_NEWS = { SPCX: "SpaceX" };
+const raiseNameOf = (chains) => (t) => RAISE_NAME_IN_NEWS[t] || chains?.[t]?.fundamentals?.name || t;
+
+// Every public headline about a covered company's own deal this build, for the
+// one-entry-per-deal list only. The scan below keeps one headline per kind, the
+// newest, so "prices $15 billion" was lost under the next day's commentary.
+let _raiseDealRows = [];
+export function collectRaiseDealRows(sym, headlines, companyName = null, nowMs = Date.now()) {
+  const nameOf = (t) => RAISE_NAME_IN_NEWS[t] || (t === sym && companyName) || t;
+  const ctx = raiseDealContext(nameOf, [sym]);
+  const out = [];
+  for (const h of headlines || []) {
+    const at = Date.parse(h?.publishedAt || "");
+    if (!h?.title || !Number.isFinite(at) || (nowMs - at) / 86400000 > CAPITAL_RAISE_MAX_AGE_DAYS) continue;
+    const kind = raiseKindOf(h.title);
+    if (!kind) continue;
+    const row = { ticker: sym, kind, headline: String(h.title).trim(), publishedAt: h.publishedAt, publisher: h.publisher || null, link: h.link || null };
+    const read = readRaiseRow(row, { ...ctx, name: nameOf(sym) });
+    if (read.own && (!read.comment || read.amount)) out.push(row);
+  }
+  return out;
+}
+
 // ── Thesis-category classifier (Track Record analytics) ─────────────────────
 // Deterministically tags a pick's thesis "style" from its dominant scored
 // drivers (+ an earnings-in-window catalyst boost + a macro-backbone nudge), so
@@ -14657,6 +14703,27 @@ function icAccumulateRaiseEvents(prior, priorCapitalRaises, curKey) {
   events.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
   return events;
 }
+// The same headlines folded into deals (lib/raise-deals.mjs), rebuilt from the
+// rows on every build. Kept beside `events`, which the grades, the Valuation lab
+// and the quarter totals go on reading as before.
+export function icRaiseDeals({ events = [], prior = null, priorCapitalRaises = null, flags = [], fresh = [], chains = {}, tickers = TICKERS, curKey }) {
+  const keep = new Set(icLastNQuarters(curKey, IC_EVENT_QUARTERS));
+  const kept = (r) => r?.publishedAt && keep.has(icQuarterKey(new Date(Date.parse(r.publishedAt)).toISOString().slice(0, 10)));
+  const seen = new Set(events.map((e) => `${e.ticker}|${String(e.headline || "").toLowerCase()}`));
+  const rows = [];
+  for (const r of [...fresh, ...(prior?.raises?.universe?.dealRows || [])]) {
+    const id = `${r?.ticker}|${String(r?.headline || "").toLowerCase()}`;
+    if (!r?.ticker || !Number.isFinite(Date.parse(r.publishedAt || "")) || !kept(r) || seen.has(id)) continue;
+    seen.add(id);
+    rows.push({ ticker: r.ticker, kind: r.kind, headline: r.headline, publishedAt: r.publishedAt, publisher: r.publisher || null, link: r.link || null });
+  }
+  rows.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+  // Rows with a source link first: a headline stored twice keeps its link.
+  const linked = [...(flags || []), ...(priorCapitalRaises?.events || [])].map((f) => ({ ...f, headline: f.headline || f.title })).filter((r) => r.publishedAt && kept(r));
+  const nameOf = raiseNameOf(chains);
+  const { version, deals, leftOut } = raiseDeals([...linked, ...rows, ...events, ...CHECKED_DEALS.filter(kept)], raiseDealContext(nameOf, tickers));
+  return { version, deals: deals.slice(0, 200).map((d) => ({ ...d, name: nameOf(d.ticker) })), leftOut, dealRows: rows.slice(0, 250) };
+}
 function icQuarterRaiseAgg(events, key) {
   const inQ = events.filter((ev) => icQuarterKey(ev.day) === key);
   const raises = inQ.filter((ev) => ev.kind !== "buyback");
@@ -14901,7 +14968,7 @@ export function icMergeLateListings(cached, yearItems, key) {
   return { ...cached, count: (Number.isFinite(cached.count) ? cached.count : cached.items.length) + added.length, items: items.slice(0, 400), lateAdded: (cached.lateAdded || 0) + added.length };
 }
 
-export async function buildIpoCreditPayload(builtAtIso, prior = null, priorCapitalRaises = null) {
+export async function buildIpoCreditPayload(builtAtIso, prior = null, priorCapitalRaises = null, chains = {}) {
   const etDate = etDateKey();
   const curKey = icQuarterKey(etDate);
   const prevKey = icPrevQuarterKey(curKey);
@@ -15050,6 +15117,14 @@ export async function buildIpoCreditPayload(builtAtIso, prior = null, priorCapit
       events: events.slice(0, 200),
       note: "News-flagged issuance events across the ~138 tracked tickers only; $ totals sum disclosed headline amounts.",
     };
+    // A failed fold leaves the list out: the page then shows the headlines.
+    try {
+      const folded = icRaiseDeals({ events, prior, priorCapitalRaises, flags: _capitalRaiseFlags, fresh: _raiseDealRows, chains, curKey });
+      Object.assign(raises.universe, { deals: folded.deals, dealsVersion: folded.version, dealsLeftOut: folded.leftOut, dealRows: folded.dealRows });
+    } catch (err) {
+      console.log(`    ⚠ ipo-credit: folding headlines into deals failed (${err.message})`);
+      if (prior?.raises?.universe?.dealRows) raises.universe.dealRows = prior.raises.universe.dealRows;
+    }
   } catch (err) {
     console.log(`    ⚠ ipo-credit: universe raise aggregation failed (${err.message})`);
     if (prior?.raises?.universe) raises.universe = prior.raises.universe;
@@ -15087,8 +15162,8 @@ export async function buildIpoCreditPayload(builtAtIso, prior = null, priorCapit
 async function readPriorIpoCredit() {
   try { return JSON.parse(await readFile(resolve(DATA_DIR, IPO_CREDIT_FILE), "utf8")); } catch { return null; }
 }
-async function writeIpoCreditFile(builtAtIso, prior = null, priorCapitalRaises = null) {
-  const payload = await buildIpoCreditPayload(builtAtIso, prior, priorCapitalRaises);
+async function writeIpoCreditFile(builtAtIso, prior = null, priorCapitalRaises = null, chains = {}) {
+  const payload = await buildIpoCreditPayload(builtAtIso, prior, priorCapitalRaises, chains);
   const json = JSON.stringify(payload);
   await writeFile(resolve(DATA_DIR, IPO_CREDIT_FILE), json, "utf8");
   return {
@@ -19442,8 +19517,13 @@ export function attachPredictionTrends(pmFomc, history, todayIso) {
 //  2. ODDS-GATED events — any OTHER release whose prediction-market top outcome is
 //     priced below PICKS_EVENT_RISK_MAX_PROB (a coin-flip the crowd can't call).
 //
+// Producer prices (PPI) count on neither path since 2026-12-30 (lib/ppi-wait.mjs,
+// owner decision; PICKS_PPI_WAIT=1 brings the wait back): options barely price
+// that report. When the old rule would have named one, it is kept as `ppi`.
+//
 // Returns { active, label, daysOut, sessionsOut, topProb, alwaysDefer } or
-// { active:false }.
+// { active:false }, plus `ppi` (same fields) when the old rule would have
+// answered with a producer price report.
 const PICKS_EVENT_RISK = process.env.PICKS_EVENT_RISK !== "0";
 // Carry the nearest major event through the full seven-day scoring window.
 // computeEntryTiming distinguishes a hard next-two-trading-session wait from
@@ -19457,6 +19537,8 @@ const PICKS_EVENT_RISK_MAX_PROB = Number(process.env.PICKS_EVENT_RISK_MAX_PROB ?
 const PICKS_FOMC_ALWAYS_DEFER = process.env.PICKS_FOMC_ALWAYS_DEFER !== "0";
 // The report subtypes major enough to be guaranteed vol events (CPI/PPI/payrolls).
 // The lower-impact prints (unemployment rate, JOLTS) stay on the odds-gated path.
+// PPI stays in the set for the AI grader's macro calendar; computeMacroEventRisk
+// leaves it out of the entry gate unless PICKS_PPI_WAIT=1.
 const ALWAYS_DEFER_REPORT_SUBTYPES = new Set([
   "cpi-mom", "cpi-yoy", "core-cpi-mom", "core-cpi-yoy", "ppi-mom", "nfp",
 ]);
@@ -19476,7 +19558,7 @@ const PICKS_EVENT_NO_NAKED_LONG = process.env.PICKS_EVENT_NO_NAKED_LONG !== "0";
 const EVENT_RELEASE_ET_MIN = { jolts: 600, fomc: 840 };
 const EVENT_RELEASE_ET_MIN_DEFAULT = 510; // 8:30 ET
 const EVENT_RESOLVED_BUFFER_MIN = 15;
-export function computeMacroEventRisk(predictionMarkets, meetings, reportEvents, todayIso, nowDate = new Date()) {
+export function computeMacroEventRisk(predictionMarkets, meetings, reportEvents, todayIso, nowDate = new Date(), { ppiWait = ppiWaitOn() } = {}) {
   if (!PICKS_EVENT_RISK) return { active: false };
   const nowMs = Date.parse(todayIso + "T00:00:00Z");
   if (!Number.isFinite(nowMs)) return { active: false };
@@ -19539,12 +19621,23 @@ export function computeMacroEventRisk(predictionMarkets, meetings, reportEvents,
     // the FOMC, with the crowd odds kept only for the card. Lesser releases stay on
     // the odds-gated path (skipped here when there's no uncertain prediction market).
     if (PICKS_FOMC_ALWAYS_DEFER && ev && ALWAYS_DEFER_REPORT_SUBTYPES.has(ev.subtype)) {
-      candidates.push({ label: ev.title || "Macro release", date: ev.date, topProb: oddsProb, alwaysDefer: true });
+      candidates.push({ label: ev.title || "Macro release", date: ev.date, topProb: oddsProb, alwaysDefer: true, ppi: isPpiReport(ev.subtype) });
       continue;
     }
     if (oddsProb == null) continue;
-    candidates.push({ label: ev.title || "Macro release", date: ev.date, topProb: oddsProb });
+    candidates.push({ label: ev.title || "Macro release", date: ev.date, topProb: oddsProb, ppi: isPpiReport(ev?.subtype) });
   }
+  const old = pickNearestMacroEvent(candidates, todayIso, nowMs);
+  if (ppiWait || !old?.ppi) return publicMacroEvent(old) || { active: false };
+  const { active, ...skipped } = publicMacroEvent(old);
+  return { ...(publicMacroEvent(pickNearestMacroEvent(candidates.filter((c) => !c.ppi), todayIso, nowMs)) || { active: false }), ppi: skipped };
+}
+const publicMacroEvent = (e) => {
+  if (!e) return null;
+  const { ppi, ...rest } = e;
+  return rest;
+};
+function pickNearestMacroEvent(candidates, todayIso, nowMs) {
   let best = null;
   for (const c of candidates) {
     const ms = Date.parse(c.date + "T00:00:00Z");
@@ -19556,10 +19649,10 @@ export function computeMacroEventRisk(predictionMarkets, meetings, reportEvents,
     // (scheduled FOMC / major prints) fire regardless of how confident the odds are.
     if (!c.alwaysDefer && !(Number.isFinite(c.topProb) && c.topProb < PICKS_EVENT_RISK_MAX_PROB)) continue;
     if (!best || sessionsOut < best.sessionsOut || (sessionsOut === best.sessionsOut && daysOut < best.daysOut)) {
-      best = { active: true, label: c.label, date: c.date, daysOut, sessionsOut, topProb: c.topProb, alwaysDefer: !!c.alwaysDefer };
+      best = { active: true, label: c.label, date: c.date, daysOut, sessionsOut, topProb: c.topProb, alwaysDefer: !!c.alwaysDefer, ppi: !!c.ppi };
     }
   }
-  return best || { active: false };
+  return best;
 }
 
 // Forward macro-calendar look-ahead for the AI final grader. The execution gate
@@ -21359,6 +21452,10 @@ export function computeEntryTiming(side, data, spot, opts = {}) {
       reasons.push(`- ${eventRisk.label || "major macro event"} in ${Math.round(eventSessions)} trading sessions${PICKS_EVENT_SOFT_BLOCKS ? "" : " (noted; entry not held back)"}`);
     }
   }
+  // What the old producer price wait would have done with this name (a log
+  // field, lib/ppi-wait.mjs); nothing below reads it.
+  const ppiRule = opts.topPicksPolicy
+    ? ppiOldRead({ eventRisk, side, regime, fightsTape, eventAware, hardSessions: PICKS_TIMING_EVENT_HARD_DAYS }) : null;
   const ed = data?.fundamentals?.nextEarningsDate ? etDaysUntil(data.fundamentals.nextEarningsDate) : null;
   const earningsSessions = data?.fundamentals?.nextEarningsDate
     ? tradingSessionsBetween(etDateKey(), data.fundamentals.nextEarningsDate)
@@ -21622,6 +21719,7 @@ export function computeEntryTiming(side, data, spot, opts = {}) {
     executionOnly: true,
     deferKind, hardVeto, hardWait, fightsTape, crowdedAligned,
     ...(eventAware ? { eventPlay, eventReads } : {}),
+    ...(ppiRule ? { ppiRule } : {}),
     extensionTier, setupKind, headline, reasons, components, structure,
     readiness: {
       score, bar: PICKS_ENTRY_READY_BAR, independentFamilies, directionConfirmed,
@@ -21667,7 +21765,7 @@ export function computeIvCostContribution(data, universe = null, opts = {}) {
     ? etDaysUntil(data.fundamentals.nextEarningsDate, referenceNow)
     : null;
   const earningsLoaded = earnDays != null && earnDays >= 0 && earnDays <= QUANT_TERM_EVENT_DAYS;
-  const macroLoaded = opts?.eventRisk?.active === true;
+  const macroLoaded = nearestMacroEvent(opts?.eventRisk)?.active === true;
   const termExplained = earningsLoaded || macroLoaded;
   const termInverted = !termExplained && ((termZ != null && termZ <= -1.5) || (termSlope != null && termSlope <= -0.03));
   const termPenalty = termInverted ? -0.5 : 0;
@@ -22131,7 +22229,7 @@ export function computeMacroRegime(macroBackdrop, fedwatchHistory = null, narrat
   // --- Fed-path axis (FedWatch hawkish repricing + imminent FOMC event risk) --
   {
     const drift = fedHawkishDrift(fedwatchHistory);
-    const er = macroBackdrop.eventRisk;
+    const er = nearestMacroEvent(macroBackdrop.eventRisk);
     const fomcNear = er && er.active && /fomc/i.test(String(er.label || "")) && pnum(er.daysOut) != null && er.daysOut <= PICKS_MACRO_FOMC_NEAR_DAYS;
     let s = 0, label = "no Fed-path data";
     if (drift != null) {
@@ -23200,7 +23298,7 @@ export function selectStrategy(r, side, opts = {}) {
     && (side === "put" ? skew25 >= PICKS_SKEW_ADVERSE_RAW : skew25 <= -PICKS_SKEW_ADVERSE_RAW);
   const adverseSkew = adverseSkewByZ || adverseSkewByRaw;
   const skewBasis = adverseSkewByZ ? (relSkew ? "vs-market-z" : "history-z") : adverseSkewByRaw ? "raw-fallback" : null;
-  const eventImminent = !!(opts.eventRisk && opts.eventRisk.active);
+  const eventImminent = nearestMacroEvent(opts.eventRisk)?.active === true;
   const earningsInWindow = !!opts.earningsInWindow;
   // IV reads come from the site's one "expensive options" rule
   // (lib/iv-richness.mjs). Very rich (>= 90th percentile and IV above 30-day
@@ -24524,6 +24622,10 @@ export function buildTopPicks(chains, narratives, streaksMap = null, unusualPayl
   meta.eventPlays = [];
   meta.eventCapped = [];
   meta.eventWaits = [];
+  // Producer prices no longer hold a pick (lib/ppi-wait.mjs): the report the old
+  // rule would have named, and the picks of this run it would have held.
+  meta.ppiRule = macroBackdrop?.eventRisk?.ppi ? { version: PPI_RULE_VERSION, ...macroBackdrop.eventRisk.ppi } : null;
+  meta.ppiWaitLifted = [];
   meta.shockLane = shockLane.active ? { active: true, state: shockLane.state, indexesScore: shockLane.indexesScore, reason: shockLane.reason }
     : shockLane.bottomHeld ? { active: false, state: shockLane.state, bottomHeld: shockLane.bottomHeld, reason: shockLane.reason } : null;
   meta.eventLimits = PICKS_EVENT_AWARE ? { ...EVENT_PLAY_LIMITS, openWeek: eventCounts.week, shockOpen: eventCounts.shockOpen } : null;
@@ -24876,12 +24978,14 @@ export function buildTopPicks(chains, narratives, streaksMap = null, unusualPayl
     if (marketLane) { pickObj.marketLane = marketLane; pickObj.actionableBar = marketLaneBar(marketLane, strongBar); }
     // Call relief: the call took the base bar on a long rates-and-oil risk-off.
     if (side === "call" && r.callRelief && !tactical) pickObj.callRelief = true;
+    if (r.timing?.ppiRule) pickObj.ppiRule = r.timing.ppiRule;
     picks.push(pickObj);
     if (group === "actionable") {
       actN++; traceGate(r, side, "picked");
       // Opened only because of the market-side lane (below the plain strong bar).
       if (marketLane === "with" && Math.abs(pnum(r.total) ?? 0) < strongBar) meta.marketLaneOpened.push({ sym: r.sym, side, total: r2(pnum(r.total) ?? 0) });
       if (eventPlay) { eventPlayCountAdd(eventPlay, eventCounts); meta.eventPlays.push({ sym: r.sym, side, kind: eventPlay.kind, label: eventPlay.label, date: eventPlay.date }); }
+      if (r.timing?.ppiRule?.old === "wait") meta.ppiWaitLifted.push(r.sym);
     } else watchN++;
   }
   meta.turnedAway = turnedAway;
@@ -32671,6 +32775,11 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
       // lib/news-positions.mjs): the rule version while it is on (Track
       // Record divider). A close under it carries newsClose.rule "good-news".
       ...(newsPutRuleVersion(process.env) ? { newsPutVersion: newsPutRuleVersion(process.env) } : {}),
+      // No wait before producer prices (lib/ppi-wait.mjs, since 2026-12-30): the
+      // rule version while the wait is off, and, on a trade opened inside the
+      // two sessions before one, what the old rule would have done with it.
+      ...(ppiWaitOn() ? {} : { ppiRuleVersion: PPI_RULE_VERSION }),
+      ...(!ppiWaitOn() && p.ppiRule ? { ppiRule: { ...p.ppiRule } } : {}),
       // Free cash flow read after stock pay (lib/stock-pay.mjs, since
       // 2026-12-22): Track Record divider. Unset with FCF_AFTER_STOCK_PAY=0.
       ...(stockPayEnabled() ? { stockPayVersion: STOCK_PAY_VERSION } : {}),
@@ -33515,6 +33624,60 @@ async function writeHeatmapFile(chains, builtAtIso, priorEodSummary = null, prio
     eodPreserved,
     rotationAlerts: sectorRotation?.alerts?.length || 0,
   };
+}
+
+// The saved record: null when there is none yet, false when the file is there
+// but can't be read. A false one is never written over (400 sessions sit in it).
+export async function readStockDriversLog(dataDir = DATA_DIR) {
+  try {
+    const log = JSON.parse(await readFile(resolve(dataDir, STOCK_DRIVERS_LOG_KEY), "utf8"));
+    return log?.days && typeof log.days === "object" && !Array.isArray(log.days) ? log : false;
+  } catch (err) { return err?.code === "ENOENT" ? null : false; }
+}
+// The driver files. Runs after the wide list is written, because most peer
+// groups hold names from it. Reads only what this build already has.
+export async function writeStockDriverFiles({ chains, earningsStore = null, estimates = null, builtAtIso, priorLog = null, dataDir = DATA_DIR, env = process.env }) {
+  const put = (key, value) => writeFile(resolve(dataDir, key), JSON.stringify(value), "utf8");
+  try {
+    if (!stockDriversOn(env)) {
+      await put(STOCK_DRIVERS_KEY, { v: STOCK_DRIVERS_VERSION, off: true, builtAt: builtAtIso });
+      console.log(`wrote data/${STOCK_DRIVERS_KEY} — switched off (STOCK_DRIVERS=0)`);
+      return null;
+    }
+    const read = async (path) => { try { return JSON.parse(await readFile(path, "utf8")); } catch { return null; } };
+    const [wide, stories, seed] = await Promise.all([read(resolve(dataDir, WIDE_TIER_STATE_KEY)), read(resolve(dataDir, STORYLINES_KEY)), read(resolve(ROOT, ESTIMATE_SEED_PATH))]);
+    const lines = readStorylines(stories).lines || {};
+    const at = new Date(builtAtIso);
+    // Finished sessions only, with the site's own bars first.
+    const barsOf = (s) => { const d = chains?.[s]; const b = d ? confirmedDailyBars(d._patternBars || d._bars, d.marketState, at) : []; return b.length ? b : wide?.bars?.dates ? wideBarsFor(wide.bars, s) : []; };
+    const names = TICKERS.filter((s) => chains?.[s] && sectorGroupOf(s) && sectorGroupOf(s) !== "ETF");
+    const out = buildStockDrivers({
+      spy: barsOf("SPY"), barsOf, seed, builtAt: builtAtIso,
+      fallbackGroup: (s) => ({ label: sectorGroupOf(s), members: names.filter((x) => sectorGroupOf(x) === sectorGroupOf(s)) }),
+      stocks: names.map((sym) => {
+        const d = chains[sym], iv = d.ivRank || {}, bars = d._patternBars || d._bars;
+        return {
+          sym, name: d.fundamentals?.name || null, bars: barsOf(sym), events: earningsStore?.tickers?.[sym]?.events || d.earningsHx?.events || [], next: d.earningsHx?.next?.date || null,
+          estimates: estimates?.[sym] || [], splits: bars?.splitEvents || [], storyline: lines[sym] || null,
+          iv: { now: Number.isFinite(iv.iv) ? iv.iv * 100 : null, usual: Number.isFinite(iv.mean) ? iv.mean * 100 : null },
+        };
+      }),
+    });
+    if (!out) { console.log(`[stock-drivers] no price history this build; the stored copy is left as it was`); return null; }
+    const unreadable = priorLog === false;
+    const { log, added } = unreadable ? { log: null, added: 0 } : updateDriversLog(priorLog, out.days, { builtAt: builtAtIso });
+    out.file.log = unreadable ? { unreadable: true } : driversLogCheck(log);
+    if (unreadable) console.warn(`[stock-drivers] the saved record is there but can't be read; nothing is written over it`);
+    const json = JSON.stringify(out.file);
+    await writeFile(resolve(dataDir, STOCK_DRIVERS_KEY), json, "utf8");
+    if (added) await put(STOCK_DRIVERS_LOG_KEY, log);
+    // Counts only: build logs are public.
+    console.log(`wrote data/${STOCK_DRIVERS_KEY} — ${Object.keys(out.file.stocks).length} names (${out.file.skipped.length} without enough history), ${json.length} bytes; record: ${added} row(s) added, ${out.file.log.sessions ?? "unknown"} session(s)`);
+    return out;
+  } catch (err) {
+    console.warn(`[stock-drivers] skipped — ${String(err?.message || err).split("\n")[0]}`);
+    return null;
+  }
 }
 
 // Wide tier (lib/wide-tier.mjs, 2026-11-19): S&P 500 + Nasdaq-100 members
@@ -40476,6 +40639,7 @@ export async function attachTickerJudgments(chains, macroBackdrop, priorCache = 
   const entries = Object.entries(chains);
   console.log(`Generating combined ticker judgments (news + fundamentals) for ${entries.length} tickers…`);
   _capitalRaiseFlags = []; // reset the capital-raises accumulator each build
+  _raiseDealRows = [];
   resetBodyFetchStats();
   const nextCache = {};
   let reused = 0;
@@ -40541,6 +40705,7 @@ export async function attachTickerJudgments(chains, macroBackdrop, priorCache = 
         // the per-ticker Fundamentals-pillar "Capital raise" driver. Runs on
         // cache hits too — the _capitalRaiseFlags accumulator resets each build.
         const crFlags = scanCapitalRaiseHeadlines(sym, rawHeadlines, data.fundamentals?.name);
+        _raiseDealRows.push(...collectRaiseDealRows(sym, rawHeadlines, data.fundamentals?.name));
         const cr = pickCapitalRaiseForScoring(crFlags);
         if (cr) data.capitalRaise = cr; else delete data.capitalRaise;
         // Cross-build cache: same headlines (exactly, or within the new-title
@@ -42348,6 +42513,8 @@ async function main() {
   // Forward calls log (lib/forward-calls.mjs): what the site said about dates
   // ahead, graded when they pass. Read before the wipe like the rest.
   const forwardCallsPrev = await readPriorDataJson(FORWARD_CALLS_KEY);
+  // The driver record (one row a session): read before the wipe.
+  const stockDriversLogPrev = await readStockDriversLog();
   // Event desk suggestions (lib/event-suggest.mjs): the Owner's approve /
   // skip (request-time, hydrated) and the Webull held sizes for the protect
   // rule (the ledger and its report reset, both request-time), read before
@@ -43992,7 +44159,7 @@ async function main() {
   // counts + accumulated universe issuance events + FRED G.19/H.8 + NY Fed
   // household credit) — per-section last-good carry-forward (graceful).
   try {
-    const icInfo = await writeIpoCreditFile(builtAtIso, priorIpoCredit, priorCapitalRaises);
+    const icInfo = await writeIpoCreditFile(builtAtIso, priorIpoCredit, priorCapitalRaises, chains);
     console.log(`wrote data/ipo-credit.json — ${icInfo.ipoCount ?? "?"} IPOs this quarter, ${icInfo.secQuarters} EDGAR quarters, ${icInfo.bondMonths} bond months, ${icInfo.universeEvents} universe events, NY Fed ${icInfo.nyfedQuarter ?? "n/a"}, ${icInfo.bytes} bytes${icInfo.staleSections.length ? ` [stale: ${icInfo.staleSections.join(",")}]` : ""}`);
   } catch (err) {
     console.log(`  ⚠ IPOs & Credit step failed (non-fatal): ${err.message}`);
@@ -44386,6 +44553,7 @@ async function main() {
       const er = macroBackdrop.eventRisk;
       console.log(`  · macro event-risk: ${er.label} in ${er.daysOut}d (top ~${Math.round((er.topProb > 1.5 ? er.topProb / 100 : er.topProb) * 100)}%) — entries deferred`);
     }
+    if (macroBackdrop.eventRisk?.ppi) console.log(`  · producer prices in ${macroBackdrop.eventRisk.ppi.daysOut}d: no wait (the old rule would have named it)`);
     // Forward macro-calendar look-ahead for the AI final grader's prompt (the
     // hard defer gate above only sees 5 days; the thesis gets the full ~2-week
     // trade horizon — FOMC + major prints the position will ride through).
@@ -46432,7 +46600,7 @@ async function main() {
         // Which engine trade each idea became (the engines ran earlier in this bake).
         let deskTrades = null;
         try { const rec = JSON.parse(await readFile(resolve(DATA_DIR, "engines-record.json"), "utf8")); deskTrades = deskTradesById(rec); } catch { deskTrades = null; }
-        file.suggest = suggestView(suggestions, logOut, { trades: deskTrades, mode: eventDeskMode(process.env) });
+        file.suggest = suggestView(suggestions, logOut, { trades: deskTrades, mode: eventDeskMode(process.env), logOnly: logOnlyKinds(engineSpecs(engineSwitches(process.env).fixes)) });
         console.log(`  · event desk suggestions: ${suggestions.length} live, ${logOut.added} new, ${logOut.scored} scored this run${suggestOn(process.env) ? "" : " (EVENTS_SUGGEST off: scoring only)"}${bookNote}`);
       } catch (err) {
         if (eventDeskPrev?.suggest) file.suggest = eventDeskPrev.suggest;
@@ -46604,6 +46772,7 @@ async function main() {
   // non-fatal and leaves the prior copy (or nothing) on failure.
   await writeNewViewFiles({ chains, oiTracker, unusual, builtAtIso, priorSiteChanges, priorMarketDays, priorMarketDayBriefs });
   await writeWideTierFiles({ chains, unusual, builtAtIso, priorState: priorWideState, priorPayload: priorWide });
+  await writeStockDriverFiles({ chains, earningsStore: earningsHxStore, estimates: (earningsForecastPrepared?.state || priorEarningsForecast)?.estimates || null, builtAtIso, priorLog: stockDriversLogPrev });
   // Data source health (lib/source-health.mjs): reads the payloads written
   // above and records what each outside source delivered (newest observation,
   // carried parts, failed source checks) plus a 60-day day history. Owner-only,

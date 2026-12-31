@@ -169,7 +169,7 @@ ok(gradeLetter('moneyline', 0.06, 1) === 'A', 'moneyline grades ignore the book 
 // ---- wiring
 ok(sportsKey('best-bets-board', { sport: 'nfl' }).endsWith('nfl/best-bets-board.json'), 'store kind');
 assert.throws(() => sportsKey('best-bets-board', { sport: 'nhl' }));
-ok(/bb\.added \|\| bb\.board_added/.test(read('../lib/sports/ingest.mjs')), 'the data job writes the record when only the board changed');
+ok(/bb\.added \|\| bb\.filled \|\| bb\.board_added/.test(read('../lib/sports/ingest.mjs')), 'the data job writes the record when only the board changed, or only older entries were given their price');
 ok(/sports-grade-board-smoke/.test(read('./sports-best-bets-smoke.mjs')), 'run with the best-bets smoke');
 
 // ---- NFL sportsbook game lines are read (one request a scan)

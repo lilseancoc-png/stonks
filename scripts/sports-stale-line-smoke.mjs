@@ -134,7 +134,7 @@ ok(STALE_LINE.ruleMin === 30, 'rule needs 30 decided');
 
 // The Owner Settings site switch reaches the board and the hourly scan.
 eq(runtimeEnvOverrides({ values: { SPORTS_STALE_LINE: false } }), { SPORTS_STALE_LINE: '0' }, 'Owner Settings switch');
-ok(/const SITE_SWITCH_KEYS = \[[^\]]*"SPORTS_STALE_LINE"/.test(readFileSync(new URL('../api/auth/[action].js', import.meta.url), 'utf8')), 'board reads the site switch');
+ok(/const SITE_SWITCH_KEYS = \[[^\]]*"SPORTS_STALE_LINE"/.test(readFileSync(new URL('../sports/api/auth/[action].js', import.meta.url), 'utf8')), 'board reads the site switch');
 ok(/SPORTS_STALE_LINE/.test(readFileSync(new URL('./refresh-sports-props.mjs', import.meta.url), 'utf8')), 'hourly scan reads it');
 
 console.log(`sports-stale-line-smoke: ${n} checks passed`);

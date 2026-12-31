@@ -109,9 +109,9 @@ let readable = true;
 try { await ro.rawGet('_stonks/sports/v1/nfl/venue-props.json'); } catch { readable = false; }
 ok(readable, 'the MCP can read the record');
 const settings = read('../lib/owner-settings.mjs');
-ok(/key: "SPORTS_PM_PROPS", scope: "site"/.test(settings) && /SPORTS_PM_PROPS: "0"/.test(settings) && /"SPORTS_PM_PROPS"/.test(read('../api/auth/[action].js')), 'Owner Settings site switch, its off value and the site switch list');
+ok(/key: "SPORTS_PM_PROPS", scope: "site"/.test(settings) && /SPORTS_PM_PROPS: "0"/.test(settings) && /"SPORTS_PM_PROPS"/.test(read('../sports/api/auth/[action].js')), 'Owner Settings site switch, its off value and the site switch list');
 const scan2 = read('./refresh-sports-props.mjs');
-ok(/SITE_KEYS = \[[^\]]*'SPORTS_PM_PROPS'/.test(scan2) && /readVenueProps\(/.test(scan2) && /recordLineHistory\(\{ store, sport, view, sources, now, ladders \}\)/.test(scan2), 'the props scan reads the switch, the ladders and passes them to the line history');
+ok(/SITE_KEYS = \[[^\]]*'SPORTS_PM_PROPS'/.test(scan2) && /readVenueProps\(/.test(scan2) && /recordLineHistory\(\{ store, sport, view, sources, now, ladders, closing: true, clock: Date\.now \}\)/.test(scan2), 'the props scan reads the switch, the ladders and passes them to the line history');
 ok(/ladderView\(/.test(read('../lib/mcp/sports-books-tools.mjs')) && /combo_price/.test(read('../lib/mcp/sports-books-tools.mjs')) && /combo_price/.test(read('../lib/sports/http.mjs')), 'MCP compare_books ladders; combo price in the MCP and the route');
 ok(/data-sp-cmp-cents/.test(read('../scripts/render/sports-client.mjs')) && /combo_check/.test(read('../scripts/render/sports-client.mjs')), 'Pick Builder: combo price inputs and the combo check line');
 ok(/polymarket_intl' \|\| r\.book === 'kalshi' \? 'prediction_market'/.test(read('../lib/sports/book-grid.mjs')), 'the grid labels Polymarket International a prediction market');

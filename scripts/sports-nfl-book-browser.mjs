@@ -6,10 +6,11 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { handleSportsRequest } from '../lib/sports/http.mjs';
+import { propEdge } from '../lib/sports/prop-record.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
 import { normalizeQuotes } from '../lib/sports/nba-market.mjs';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const root = resolve(new URL('..', import.meta.url).pathname), now = Date.parse('2026-11-05T18:00Z'), at = new Date(now).toISOString();
+const root = resolve(new URL('../sports/public/', import.meta.url).pathname), now = Date.parse('2026-11-05T18:00Z'), at = new Date(now).toISOString();
 const game = { sport: 'nfl', game_id: 'g', season: 2026, season_type: 'REG', week: 10, status: 'scheduled', local_date: '2026-11-05', start_utc: '2026-11-05T23:00Z', home_team: 'la', away_team: 'sea' };
 const HOME = 'Los Angeles Rams', AWAY = 'Seattle Seahawks';
 const players = ['One', 'Two'].map((name, i) => ({ sport: 'nfl', player_id: 'p' + i, name: 'Test ' + name, position: 'WR', team: i === 0 ? 'la' : 'sea', status: 'ACT', provider_ids: { espn: String(i + 1) } }));
@@ -90,6 +91,24 @@ try {
     ok(overflow <= 1, 'no sideways scroll at ' + width + ' (' + overflow + 'px)');
     await page.screenshot({ path: resolve(process.env.QA_OUTPUT || '/tmp', 'nfl-book-board-' + width + '.png'), fullPage: false });
     ok(errors.length === 0, 'no page errors: ' + errors.join(' | '));
+    await context.close();
+  }
+  // 60 decided picks, 48 won: ahead, never an edge (2026-12-29).
+  {
+    const edge = propEdge(Array.from({ length: 60 }, (_, i) => ({ issued_utc: '2026-11-01T00:00:00Z', rank_version: 'nfl-market-1', result: i < 48 ? 'win' : 'loss' })));
+    const context = await browser.newContext({ viewport: { width: 390, height: 1000 } }), page = await context.newPage();
+    await page.clock.install({ time: now });
+    await page.route('**/*', async (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== base) return route.fulfill({ body: '' });
+      if (url.searchParams.get('sports') !== 'props') return route.continue();
+      const answer = await route.fetch(); return route.fulfill({ response: answer, json: { ...await answer.json(), edge } });
+    });
+    await page.goto(base + '/?tab=sports-nfl');
+    const pane = page.locator('#page-pane-sports-nfl'), label = pane.locator('[data-sp-edge="ahead"]').first();
+    await label.waitFor({ timeout: 20000 });
+    ok(/^Ahead so far, not proven\. 48 of 60 /.test(await label.innerText()), 'a short good run reads as ahead: ' + (await label.innerText()).slice(0, 80));
+    ok(await pane.locator('.sp-prop .sp-badge', { hasText: 'Not proven' }).count() === 2, 'each pick says the edge is not proven');
     await context.close();
   }
 } finally { await browser.close(); server.close(); }

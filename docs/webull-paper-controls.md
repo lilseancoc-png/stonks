@@ -100,6 +100,42 @@ even after the sale filled. Now:
 
 Off = one stuck sale holds every new buy, as before; the review still clears.
 
+**A review mark left by one odd answer (`WEBULL_REVIEW_CLEAR`, 2026-12-31).**
+When an answer from Webull does not fit a trade (a filled order with another
+count, other contracts than ordered), or the trade is missing from our record,
+the trade is marked for review and no new buy goes out for any engine or Top
+Pick. Before this date the mark had no code and never cleared, even when the
+next answer was right. Now:
+
+- The mark carries a code (`FILL_COUNT_MISMATCH`, `ORDER_LEGS_MISMATCH`,
+  `RECORD_MISSING`), so the public log names the kind. A mark saved before the
+  codes has none and is read the same way (`checkReview`).
+- At each run every order of a marked trade is read again at Webull, finished
+  ones too (`proveReviews`), then the holdings (`settleReviews`). One good look
+  means: each order is finished at Webull with the count and contracts on our
+  ledger, the filled count is what we ordered, Webull holds that same position
+  with nothing unexplained in the account, and the trade is open on our record.
+- The marked trade's orders are read before every other order of the run
+  (2026-12-31). Read last, they had no turn on the first live night: about ten
+  resting stops alone use up the room under Webull's call limit in each run.
+- The mark clears at the second good look, 60 seconds or more after the first.
+  A look that shows anything less starts the count again. A run that still has
+  no room to read the orders says nothing about them; the holdings count. After the first good look
+  the build window comes back for the second; outside a window the next price
+  pass does it.
+- It stays, and a person has to look, when any count or contract differs, an
+  order's outcome is unknown or it can't be read, an order was refused three
+  times, the stock split, the option expired or is about to, only part of the
+  order filled, or the trade is closed on our record.
+- A marked option position Webull lists as a group is matched to it again only
+  after its orders read right, and only when no other unmatched trade has the
+  same contracts.
+- Reviews of a cancel, a sale, a missing price or a split keep their own rules.
+
+It sends and cancels no order itself, and changes no size, price or engine
+rule. Off = the old rule: the mark stays until a person clears it. Test:
+`node scripts/webull-review-clear-smoke.mjs` (run by `webull-stuck-sale-smoke`).
+
 **The Owner's open orders before a sale (`WEBULL_OWNER_ORDERS`, 2026-12-24).**
 Webull sets aside what an open sell order covers. An Owner's own order that
 also covers an engine's contracts or shares makes Webull refuse the engine's
@@ -110,8 +146,9 @@ exit, a scale-out or a resting stop) with no order of its own working,
 
 - **What is read.** Webull's open-orders list, once a run and only when a sale
   is due (3 pages at most). A working sell in the Owner's saved record that the
-  list does not show is read by its own ID (3 at most), because the scan stops
-  re-reading an order a day after it was placed. Both are reads: no Owner order
+  list does not show is read by its own ID (3 at most), because its count may
+  have changed since the run began (older orders are also followed on every run,
+  [`owner-trades.md`](owner-trades.md)). Both are reads: no Owner order
   is ever placed, changed or cancelled. An order found filled, ended or
   changed in size is written back to the Owner's record (`applyOrderUpdates`). All reads of one
   run get 8 seconds together; one that hangs is given up.
@@ -494,8 +531,11 @@ engine, from fixed labels (`REVIEW_KIND_LABELS` / `describeReviewKinds` in
 `review required (1 order outcome unconfirmed at the close (Fundamentals); Owner Webull test view)`.
 Kinds: order outcome unconfirmed at the close (`EOD_ORDER_UNCONFIRMED`, clears
 itself once the order is final), signaled exit unfilled at the close, cancel
-unconfirmed, fill price not confirmed, order status unverified, and account
-holdings check. No ticker, order, price or quantity reaches the log.
+unconfirmed, fill price not confirmed, order status unverified, account
+holdings check, and (2026-12-30) a fill count, contracts or a missing record
+that did not fit the trade. After such a mark the log also says why it stays, in
+fixed words (`reviewStop`, 2026-12-31): first good look, orders not read yet, an
+order differs, holdings differ, not filled as ordered, and the like. No ticker, order, price or quantity reaches the log.
 Review the Owner trade log for the trade itself. GitHub
 notification preferences govern notifications; this code sends no external
 messages.

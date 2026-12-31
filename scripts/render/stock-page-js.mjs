@@ -507,10 +507,17 @@ export function renderStockPageJs() {
       if (ps && ps.c && ps.c.length) return { close: ps.c[ps.c.length - 1], prev: ps.c.length > 1 ? ps.c[ps.c.length - 2] : null, date: ps.t[ps.t.length - 1] };
       return { close: d && d.spot, prev: null, date: null };
     }
+    // Saved while the market was open: the last daily point is that day's
+    // price so far, not a close.
+    function savedMidSession(d, lc){
+      if (!lc.date || String(d.marketState || '').toUpperCase() !== 'REGULAR' || !d.quoteAsOf) return false;
+      return etDay(d.quoteAsOf) === String(lc.date).slice(0, 10);
+    }
     function priceBlock(){
       var d = state.data || {};
       var lc = lastClose(d);
       var q = state.quote;
+      var midDay = savedMidSession(d, lc);
       var price = q && q.spot != null ? q.spot : (d.spot != null ? d.spot : lc.close);
       var changePct = q && q.changePct != null ? q.changePct : (lc.prev ? (lc.close / lc.prev - 1) * 100 : null);
       var change = q && q.change != null ? q.change : (lc.prev ? lc.close - lc.prev : null);
@@ -518,8 +525,8 @@ export function renderStockPageJs() {
       // Overnight Yahoo reads PREPRE / POSTPOST with no extended-hours price, so
       // the quote is the regular close: say so instead of "Pre-market".
       var regularPrice = q && q.quoteProvenance && q.quoteProvenance.field === 'regularMarketPrice';
-      var session = ms === 'REGULAR' ? 'Live' : (regularPrice && /^(PRE|POST)/.test(ms) ? 'Last close' : (ms.indexOf('POST') === 0 ? 'After hours' : (ms.indexOf('PRE') === 0 ? 'Pre-market' : (q ? 'Market closed' : 'Last close'))));
-      var asOf = q && q.quoteAsOf ? ago(q.quoteAsOf) : (lc.date ? dateLabel(lc.date) : '');
+      var session = ms === 'REGULAR' ? 'Live' : (regularPrice && /^(PRE|POST)/.test(ms) ? 'Last close' : (ms.indexOf('POST') === 0 ? 'After hours' : (ms.indexOf('PRE') === 0 ? 'Pre-market' : (q ? 'Market closed' : (midDay ? 'Price at the last update' : 'Last close')))));
+      var asOf = q && q.quoteAsOf ? ago(q.quoteAsOf) : (!q && midDay ? ago(d.quoteAsOf) : lc.date ? dateLabel(lc.date) : '');
       return '<div class="stp-price-row">' +
         '<span class="stp-price">' + money(price) + '</span>' +
         '<span class="stp-change">' + (change != null && isFinite(change) ? '<span class="stp-chg-abs ' + (change >= 0 ? 'is-up' : 'is-down') + '">' + (change >= 0 ? '+' : '−') + num(Math.abs(change)) + '</span> ' : '') + chg(changePct) + '</span>' +
@@ -618,8 +625,11 @@ export function renderStockPageJs() {
       var d = state.data || {};
       // The tab row comes right under the name and price, above the chart,
       // so every view is visible without scrolling; it stays pinned.
+      // Owner only, on the Overview: which force put the price here (stp-driver,
+      // stock-drivers-client.mjs).
       parkGrade();
       root.innerHTML = headerHtml() + tabStripHtml() +
+        (HAS_OWNER_ACCESS ? '<section class="stp-sec" id="stp-driver" data-drv-stock="' + escapeHtml(state.sym) + '" hidden></section>' : '') +
         '<div class="stp-chart-card">' +
           '<div class="stp-chart-tools"><div class="stp-kind" role="group" aria-label="Chart style">' +
             '<button type="button" class="ck-range" data-stock-kind="area" aria-pressed="' + (state.kind === 'area') + '">Line</button>' +
@@ -757,6 +767,7 @@ export function renderStockPageJs() {
       var body = document.getElementById('stp-tab-body');
       if (!body) return;
       var t = state.tab;
+      if (HAS_OWNER_ACCESS) drvMountStock('stp-driver', t === 'overview' ? state.sym : null);
       if (t === 'grade' && HAS_OWNER_ACCESS){ mountGrade(body); return; }
       parkGrade();
       var fn = t === 'news' ? tabNews : t === 'earnings' ? tabEarnings : t === 'options' ? tabOptions : t === 'ownership' ? tabOwnership : t === 'leadership' ? tabLeadership : t === 'similar' ? tabSimilar : t === 'owner' ? tabOwner : t === 'story' ? tabStory : tabOverview;
@@ -948,7 +959,9 @@ export function renderStockPageJs() {
       var f = d.fundamentals || {};
       var n = d.news || {};
       var tech = d.technicals || {};
-      var html = '';
+      // Owner only: the year of drivers (stock-drivers-client.mjs), filled in
+      // once its file arrives; its card sits above the chart (render).
+      var html = HAS_OWNER_ACCESS ? '<section class="stp-sec" id="stp-driver-line" data-drv-stock="' + escapeHtml(state.sym) + '" hidden></section>' : '';
       if (n.paragraph){
         html += '<section class="stp-sec"><h3 class="stp-h3">What is moving it</h3><p class="stp-lede">' + escapeHtml(n.paragraph) + '</p>' +
           (n.builtAt ? '<p class="stp-src">Summary of recent headlines · ' + escapeHtml(ago(n.builtAt)) + '</p>' : '') + '</section>';
@@ -998,7 +1011,7 @@ export function renderStockPageJs() {
       // The valuation band fills in once its public file arrives, after any
       // chart this tab already queued.
       var prevAfter = state.afterTab, vSym = state.sym, vToken = state.token;
-      state.afterTab = function(){ if (typeof prevAfter === 'function') prevAfter(); fillValuation(vSym, vToken); fillOdds(vSym, vToken); fillAid(vSym, vToken); if (typeof ocRenderStock === 'function') ocRenderStock(); };
+      state.afterTab = function(){ if (typeof prevAfter === 'function') prevAfter(); if (HAS_OWNER_ACCESS) drvMountStock('stp-driver-line', vSym); fillValuation(vSym, vToken); fillOdds(vSym, vToken); fillAid(vSym, vToken); if (typeof ocRenderStock === 'function') ocRenderStock(); };
       return html;
     }
     function tabNews(){
@@ -1256,7 +1269,7 @@ export function renderStockPageJs() {
         });
         moves.sort(function(a, b){ return Math.abs(b.r.valueChange || 0) - Math.abs(a.r.valueChange || 0); });
         if (moves.length){
-          html += '<section class="stp-sec"><h3 class="stp-h3">Big funds that moved ' + escapeHtml(sym) + ' in ' + escapeHtml(j.period || 'the last quarter') + '</h3><div class="stp-table-wrap"><table class="stp-table"><thead><tr><th scope="col">Fund</th><th scope="col">Move</th><th scope="col" class="num">Change in value</th><th scope="col" class="num">Held now</th></tr></thead><tbody>' +
+          html += '<section class="stp-sec"><h3 class="stp-h3">Big funds that moved ' + escapeHtml(sym) + ' in ' + escapeHtml(j.period || 'the last quarter') + '</h3><div class="stp-table-wrap"><table class="stp-table"><thead><tr><th scope="col">Fund</th><th scope="col">Move</th><th scope="col" class="num">Change in value</th><th scope="col" class="num">Held at quarter end</th></tr></thead><tbody>' +
             moves.slice(0, 12).map(function(m){
               var r = m.r;
               var kind = r.isNew ? 'New position' : r.isExit ? 'Sold out' : (r.valueChange >= 0 ? 'Added' : 'Trimmed');
@@ -1565,7 +1578,7 @@ export function renderStockPageJs() {
       if (s !== state.sym){ state.sym = s; if (!wantGrade && state.tab === 'grade') state.tab = 'overview'; load(); }
       else if (wantGrade !== (state.tab === 'grade')){ state.tab = wantGrade ? 'grade' : 'overview'; load(); }
     });
-    return { open: open, load: load, showTab: showTab, follow: follow, names: names, nameOf: nameOf, watchlist: readWatch, watchNoteHtml: watchNoteHtml, icsToken: function(){ return HAS_OWNER_ACCESS ? watchSync.icsToken : null; }, href: function(sym){ return '?tab=stock&s=' + encodeURIComponent(String(sym || '').toUpperCase()); } };
+    return { open: open, load: load, tab: function(){ return state.tab; }, showTab: showTab, follow: follow, names: names, nameOf: nameOf, watchlist: readWatch, watchNoteHtml: watchNoteHtml, icsToken: function(){ return HAS_OWNER_ACCESS ? watchSync.icsToken : null; }, href: function(sym){ return '?tab=stock&s=' + encodeURIComponent(String(sym || '').toUpperCase()); } };
   })();
 `;
 }

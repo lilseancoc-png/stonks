@@ -84,7 +84,8 @@ await ok("every deployed function is metered, and the sign-in function names its
   for (const f of files) assert.match(readFileSync(new URL(f.replace(/\[/g, "%5B").replace(/\]/g, "%5D"), root), "utf8"), /^export default metered\(/m, f);
   const { meterPart, default: handler } = await import("../api/auth/[action].js");
   assert.equal(typeof handler, "function");
-  for (const [query, want] of [[{ action: "me" }, "sign-in check"], [{ action: "me", data: "AAPL.json" }, "site data"], [{ action: "me", sports: "props" }, "sports props"], [{ action: "me", checker: "status" }, "update checker"], [{ action: "webull-mirror" }, "webull-mirror"], [{ action: "mcp" }, "mcp"], [{ action: "hello-there" }, "other"], [{ action: "constructor" }, "other"], [{ action: "me", sports: "my-words" }, "sports other"], [{ action: "me", sports: ["props", "x"] }, "sports other"]]) assert.equal(meterPart({ url: "/api/auth/" + query.action, query }), want);
+  const { meterPart: sportsPart } = await import("../sports/api/auth/[action].js");
+  for (const [query, want] of [[{ action: "me" }, "sign-in check"], [{ action: "me", data: "AAPL.json" }, "site data"], [{ action: "me", sports: "props" }, "sports props"], [{ action: "me", checker: "status" }, "update checker"], [{ action: "webull-mirror" }, "webull-mirror"], [{ action: "mcp" }, "mcp"], [{ action: "hello-there" }, "other"], [{ action: "constructor" }, "other"], [{ action: "me", sports: "my-words" }, "sports other"], [{ action: "me", sports: ["props", "x"] }, "sports other"]]) assert.equal((query.sports ? sportsPart : meterPart)({ url: "/api/auth/" + query.action, query }), want);
 });
 
 await ok("a visitor's own words never become a part's name", async () => {
@@ -92,7 +93,7 @@ await ok("a visitor's own words never become a part's name", async () => {
   const names = (text) => [...text.matchAll(/["']([a-z-]+)["']/g)].map((m) => m[1]).sort(), setOf = (text, name) => names(text.match(new RegExp(`const ${name} = new Set\\(\\[(.*?)\\]\\)`, "s"))[1]);
   const body = src.slice(src.indexOf("async function handler(req, res) {")), cases = [...body.slice(0, body.indexOf("\n}\n")).matchAll(/case "([a-z-]+)"/g)].map((m) => m[1]).filter((a) => a !== "me").sort();
   assert.ok(cases.length > 25); assert.deepEqual(setOf(src, "METER_ACTIONS"), cases, "a new action needs its name in METER_ACTIONS");
-  assert.deepEqual(setOf(src, "METER_SPORTS"), [...setOf(sports, "GET_OPS"), ...setOf(sports, "POST_OPS")].sort(), "a new Sports route needs its name in METER_SPORTS");
+  assert.deepEqual(setOf(readFileSync(new URL("../sports/api/auth/%5Baction%5D.js", import.meta.url), "utf8"), "METER_SPORTS"), [...setOf(sports, "GET_OPS"), ...setOf(sports, "POST_OPS")].sort(), "a new Sports route needs its name in METER_SPORTS");
   const s = rig(), any = s.metered((r) => r.p, async () => { s.cpu += 600; });
   for (const p of ["constructor", "valueof", "quote"]) { await any({ p }, {}); await s.settle(); }
   assert.deepEqual(s.saved()[0][1].parts, { constructor: [1, 600], valueof: [1, 600], quote: [1, 600] }, "a built-in object name loses nothing");
