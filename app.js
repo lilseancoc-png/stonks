@@ -4830,7 +4830,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
         var p = r.probAbove != null ? r.probAbove : r.prob;
         var lbl = r.probAbove != null ? 'above ' + r.level : (r.title || r.level);
         return '<div class="crd-dist-row"><span class="crd-dist-label">' + escapeHtml(String(lbl)) + (def.unit && r.probAbove != null ? escapeHtml(def.unit === 'k' ? 'k' : def.unit) : '') + '</span><span class="crd-dist-bar"><i style="width:' + (p * 100).toFixed(1) + '%"></i></span><span class="crd-dist-p">' + Math.round(p * 100) + '%</span></div>';
-      }).join('') + '</div>' + (ev.ladder.median != null ? '<p class="crd-fact">Market-implied median about <b>' + escapeHtml(String(ev.ladder.median)) + (def.unit === 'k' ? 'k' : def.unit || '') + '</b>.</p>' : '') : crowdEmpty('No priced levels.');
+      }).join('') + '</div>' + (ev.ladder.median != null ? '<p class="crd-fact">Market-implied median about <b>' + escapeHtml(String(ev.ladder.median)) + (def.unit === 'k' ? 'k' : def.unit || '') + '</b>.' + (def.step ? ' This report comes out in tenths, so “above ' + rows[0].level + def.unit + '” pays only from ' + (rows[0].level + def.step).toFixed(1) + def.unit + '.' : '') + '</p>' : '') : crowdEmpty('No priced levels.');
     }
     return '<div class="crd-event"><div class="crd-event-head"><b>' + escapeHtml(ev.title || def.label) + '</b>' + (ev.subTitle ? ' <span class="crd-dim">' + escapeHtml(ev.subTitle) + '</span>' : '') + '<span class="crd-event-meta">' + when + ' ' + vol + '</span></div>' + body + '</div>';
   }
@@ -5132,7 +5132,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
     var cs = d.consensus || {};
     var up = cs.upcoming || [], recent = cs.recent || [];
     var h = '<div class="crd-head"><h3>What traders expect from the next releases</h3></div>' +
-      '<p class="crd-lede">Kalshi lists a ladder of yes/no contracts for each release (above 0.2%, above 0.3% and so on). The level where the ladder crosses 50% is the market’s middle guess; the 10% and 90% crossings bound an 80% range.</p>';
+      '<p class="crd-lede">Kalshi lists a ladder of yes/no contracts for each release (above 0.2%, above 0.3% and so on). The level where the ladder crosses 50% is the market’s middle guess; the 10% and 90% crossings bound an 80% range. CPI and unemployment come out in tenths, so “above 0.3%” pays only from 0.4%, and we read its price as the chance of more than 0.35%.</p>';
     if (!up.length) h += pmkEmpty('No open release ladder right now.');
     else h += VIEWS.tableHtml([
       { label: 'Release', cell: function(u){ return '<b>' + escapeHtml(u.label) + '</b>' + (u.title && u.title !== u.label ? '<div class="crd-dim">' + escapeHtml(u.title) + '</div>' : ''); }, sort: function(u){ return u.label; } },
