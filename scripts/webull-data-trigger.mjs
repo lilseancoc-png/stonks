@@ -1,12 +1,13 @@
 // Pings the daily Webull data runner (api/auth/[action].js "webull-data")
-// until today's work is done or 50 minutes pass. Run by
+// until today's work is done or 55 minutes pass. Run by
 // .github/workflows/webull-data.yml after the close. The repo is public, so
 // this prints only HTTP statuses, counts and fixed labels: never a ticker,
 // price, contract or account detail. The bearer token is derived from
 // R2_SECRET_ACCESS_KEY (lib/webull-data/trigger.mjs), like the mirror's.
 //
 // Env: R2_SECRET_ACCESS_KEY (required), WEBULL_DATA_URL (default the site),
-// WEBULL_DATA_MINUTES (default 50), WEBULL_DATA_BACKFILL (0 / 1 / empty),
+// WEBULL_DATA_MINUTES (default 55, the most allowed),
+// WEBULL_DATA_BACKFILL (0 / 1 / empty),
 // EVENT_NAME + TRIGGER_SCHEDULE (the workflow's event and cron line, for the
 // daylight-saving route), WEBULL_DATA_STRICT=1 (fail the job when the day
 // did not finish or the runner kept failing).
@@ -53,6 +54,12 @@ export function routeRun({ eventName, schedule, nowMs = Date.now() }) {
 // a backup and finds the day already done.
 export const WAIT_AFTER_CLOSE_MIN = 40;
 export const WAIT_LIMIT_MIN = 45;
+// How long the save may work once the wait is over. It was 50: the first full
+// days on the GitHub runner (2026-12-28 and 29) took 48 to 49 minutes at
+// Webull's call limit. The wait plus this must stay under the workflow step's
+// own limit (webull-data-smoke checks that).
+export const WINDOW_MIN = 55;
+export const windowMinutes = (raw) => Math.max(1, Math.min(WINDOW_MIN, Number(raw) || WINDOW_MIN));
 export function waitMinutes(nowMs = Date.now()) {
   const clock = etClock(nowMs), s = sessionForDate(clock.date);
   if (!s?.open) return 0;
@@ -161,7 +168,7 @@ async function main() {
       while (waitMinutes() > 0) await sleep(15000);
     }
   }
-  const deadline = Date.now() + Math.max(1, Math.min(55, Number(process.env.WEBULL_DATA_MINUTES) || 50)) * 60000;
+  const deadline = Date.now() + windowMinutes(process.env.WEBULL_DATA_MINUTES) * 60000;
   const mode = runnerMode();
   const keys = localKeys();
   if (mode !== "vercel" && keys && hasStoreEnv()) {

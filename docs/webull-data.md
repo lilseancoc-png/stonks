@@ -13,15 +13,15 @@ close bake dispatch (waits for 16:40 ET), GitHub cron as backup -> scripts/webul
    -> POST /api/auth/webull-data (bearer derived from R2_SECRET_ACCESS_KEY)
       -> lib/webull-data/runner.mjs runWebullData() under the R2 lease "webull-data"
          -> each job: plan -> one Webull call per item -> save to R2
-   <- { more, waitMs, counts }   (pings again until more is false or 50 minutes pass)
+   <- { more, waitMs, counts }   (pings again until more is false or 55 minutes pass)
 ```
 
 - **Workflow** `.github/workflows/webull-data.yml`: two UTC crons (`40 20` and
   `40 21`, Mon-Fri); `routeRun` keeps only the one that is 16:40 ET and skips
   NYSE holidays (`lib/us-equity-calendar.mjs`). Manual dispatch inputs:
-  `backfill` (`auto` / `1` / `0`), `minutes` (the ping window, default 50) and
-  `wait` (`1` = wait for 40 minutes after the close first, at most 45
-  minutes). GitHub's cron runs hours late or not at all, and a skipped day's
+  `backfill` (`auto` / `1` / `0`), `minutes` (the ping window, default 55,
+  which is also the most) and `wait` (`1` = wait for 40 minutes after the
+  close first, at most 45 minutes). GitHub's cron runs hours late or not at all, and a skipped day's
   option snapshots cannot be fetched later, so since 2026-11-20 the 16:10 ET
   close bake (`daily.yml`, on time through cron-job.org) dispatches it with
   `wait=1` (`waitMinutes` in the trigger); the scheduled run stays as a backup
@@ -107,7 +107,7 @@ the job's own object, kept across days (also `ctx.state` in run and save).
    snapshots (20 contracts a call) for standard 100-share contracts 7 to 400
    days out, up to
    18,000 contracts a day shared across the names (12,000 until 2026-11-29;
-   the 12,000-contract days used about 30 of the 50-minute window). Each
+   the 12,000-contract days used about 30 minutes of the window). Each
    name's share is split across its expiries by `EXPIRY_WEIGHTS` (most for
    15-60 days, least past 120) and each expiry takes its share nearest the
    money (distance in rough standard moves, capped at `Z_CAP`); unused shares
@@ -281,21 +281,25 @@ as Webull sent them (15 minutes delayed on the paper keys), never filled in.
   `WEBULL_APP_KEY` / `WEBULL_APP_SECRET` (and optional `WEBULL_ACCESS_TOKEN`);
   it does not need `WEBULL_MIRROR=on` or the paper account ID.
 - Workflow env: `WEBULL_DATA_URL` (default the production site),
-  `WEBULL_DATA_MINUTES`, `WEBULL_DATA_BACKFILL`, `WEBULL_DATA_STRICT=1` (fail
-  the job when the day did not finish).
+  `WEBULL_DATA_MINUTES` (55), `WEBULL_DATA_BACKFILL`,
+  `WEBULL_DATA_STRICT=1` (fail the job when the day did not finish).
 
 ## Budget (estimates until the first live runs)
 
 - Webull calls: about 600 option snapshot calls, 150-250 contract-list pages,
   2 stock snapshot calls and 75-450 bar calls a day (more on monthly expiry
-  weeks), each group at 24 a minute: about 25-35 minutes a day.
+  weeks), each group at 24 a minute. The first two full days on the GitHub
+  runner (2026-12-28 and 29) took 49 and 48 minutes, so the window is 55
+  minutes (50 before). A day that still runs out ends red and keeps its
+  place, and the evening check (`collect-or-lose.yml`) starts it once more.
 - Vercel: about 30-60 pings a day of up to 40 seconds (Hobby's function hours
-  absorb this; the runner stops at the 50-minute workflow window).
+  absorb this; the runner stops at the 55-minute workflow window).
 - R2: about 2,000-5,000 class A operations a day (the free tier is 1 million a
   month); about 1 MB a day of snapshots, and about 2-3 GB a year with the
   expired bars, under the 10 GB free tier.
-- GitHub Actions: one job a trading day of up to 58 minutes (the repo is
-  public, so Actions minutes are free).
+- GitHub Actions: one job a trading day of about 75 minutes, some 25 of them
+  waiting for 16:40 ET, and 105 at most (the repo is public, so Actions
+  minutes are free).
 
 The status block on the Track Record's Webull tab shows the real counts (calls,
 pings, contracts, expired saved and already deleted, misses).

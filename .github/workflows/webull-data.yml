@@ -3,7 +3,7 @@ name: Webull data
 # The daily Webull data runner (docs/webull-data.md): after the 16:00 ET
 # close, and after the 16:10 bake and the mirror's closing window, it pings
 # the Vercel action /api/auth/webull-data in a loop (each ping works ~40 s
-# under Webull's per-minute caps) until the day's saves are done or 50
+# under Webull's per-minute caps) until the day's saves are done or 55
 # minutes pass. Logs print counts and fixed labels.
 # Since 2026-12-22, when the Webull paper keys are also Actions secrets
 # (WEBULL_APP_KEY, WEBULL_APP_SECRET, optional WEBULL_ACCESS_TOKEN), the same
@@ -29,7 +29,7 @@ on:
       minutes:
         description: "Most minutes to keep pinging (1-55)"
         required: false
-        default: "50"
+        default: "55"
       wait:
         description: "1 = wait for 40 minutes after the close first (at most 45 minutes; the close build sets this)"
         required: false
@@ -74,7 +74,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           TRIGGER_SCHEDULE: ${{ github.event.schedule }}
           WEBULL_DATA_BACKFILL: ${{ inputs.backfill || '' }}
-          WEBULL_DATA_MINUTES: ${{ inputs.minutes || '50' }}
+          WEBULL_DATA_MINUTES: ${{ inputs.minutes || '55' }}
           WEBULL_DATA_WAIT: ${{ inputs.wait || '' }}
           WEBULL_DATA_STRICT: '1'
         run: node scripts/webull-data-trigger.mjs

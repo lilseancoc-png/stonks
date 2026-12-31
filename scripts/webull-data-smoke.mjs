@@ -16,7 +16,8 @@ import { researchUniverse } from "../lib/site-catalog/universe.mjs";
 import { createWebullClient, WebullError } from "../lib/webull-client.mjs";
 import { webullDataTriggerToken } from "../lib/webull-data/trigger.mjs";
 import { mirrorTriggerToken } from "../lib/webull-mirror.mjs";
-import { routeRun, waitMinutes, LABELS as TRIGGER_LABELS } from "./webull-data-trigger.mjs";
+import { routeRun, waitMinutes, windowMinutes, WAIT_LIMIT_MIN, WINDOW_MIN, LABELS as TRIGGER_LABELS } from "./webull-data-trigger.mjs";
+import { COLLECT_JOBS } from "../lib/collect-or-lose.mjs";
 import { exportWebullOptions } from "./webull-options-export.mjs";
 import { mkdtempSync, readFileSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -309,6 +310,18 @@ eq(waitMinutes(at("2026-11-19T22:30:00Z")), 0, "no wait after 16:40 ET");
 eq(waitMinutes(at("2026-11-19T20:30:00Z")), 0, "never waits more than 45 minutes");
 eq(waitMinutes(at("2026-11-27T21:18:00Z")), 0, "half day: 13:40 ET has passed by the close bake");
 eq(waitMinutes(at("2026-11-26T21:18:00Z")), 0, "no wait on a holiday");
+// The save's time limit: 55 minutes unless the run asks for less, and every
+// limit around it leaves room for the wait plus the whole window.
+eq([undefined, "", "0", "abc", "55", "90"].map(windowMinutes), [55, 55, 55, 55, 55, 55], "55 minutes by default and at most");
+eq(["1", "50", "-5"].map(windowMinutes), [1, 50, 1], "a shorter window is kept, never under a minute");
+{
+  const wf = readFileSync(new URL("../.github/workflows/webull-data.yml", import.meta.url), "utf8");
+  const preset = /\n      minutes:\n[^\n]*\n[^\n]*\n        default: "(\d+)"/.exec(wf)?.[1], passed = /WEBULL_DATA_MINUTES: \$\{\{ inputs\.minutes \|\| '(\d+)' \}\}/.exec(wf)?.[1];
+  eq([Number(preset), Number(passed)], [WINDOW_MIN, WINDOW_MIN], "both workflow defaults are the script's window");
+  const jobLimit = Number(/\n    timeout-minutes: (\d+)/.exec(wf)?.[1]), stepLimit = Number(/\n        timeout-minutes: (\d+)/.exec(wf)?.[1]);
+  ok(WAIT_LIMIT_MIN + WINDOW_MIN + 2 <= stepLimit && stepLimit < jobLimit, "the longest wait plus the window fits the step, and the step fits the job");
+  ok(COLLECT_JOBS.find((j) => j.id === "webull").waitMinutes >= jobLimit, "the evening check waits out a whole save");
+}
 
 // --- the trigger log prints every count a job records -------------------------------
 {
