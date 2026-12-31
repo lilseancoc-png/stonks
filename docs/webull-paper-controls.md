@@ -115,9 +115,12 @@ next answer was right. Now:
   means: each order is finished at Webull with the count and contracts on our
   ledger, the filled count is what we ordered, Webull holds that same position
   with nothing unexplained in the account, and the trade is open on our record.
+- The marked trade's orders are read before every other order of the run
+  (2026-12-31). Read last, they had no turn on the first live night: about ten
+  resting stops alone use up the room under Webull's call limit in each run.
 - The mark clears at the second good look, 60 seconds or more after the first.
-  A look that shows anything less starts the count again. A run without room
-  under Webull's call limit says nothing either way. After the first good look
+  A look that shows anything less starts the count again. A run that still has
+  no room to read the orders says nothing about them; the holdings count. After the first good look
   the build window comes back for the second; outside a window the next price
   pass does it.
 - It stays, and a person has to look, when any count or contract differs, an
@@ -551,7 +554,9 @@ Kinds: order outcome unconfirmed at the close (`EOD_ORDER_UNCONFIRMED`, clears
 itself once the order is final), signaled exit unfilled at the close, cancel
 unconfirmed, fill price not confirmed, order status unverified, account
 holdings check, and (2026-12-30) a fill count, contracts or a missing record
-that did not fit the trade. No ticker, order, price or quantity reaches the log.
+that did not fit the trade. After such a mark the log also says why it stays, in
+fixed words (`reviewStop`, 2026-12-31): first good look, orders not read yet, an
+order differs, holdings differ, not filled as ordered, and the like. No ticker, order, price or quantity reaches the log.
 Review the Owner trade log for the trade itself. GitHub
 notification preferences govern notifications; this code sends no external
 messages.

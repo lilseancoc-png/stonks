@@ -65,7 +65,16 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ## 2026-12-31
 
+### Added
+
+- **All picks** (#1212), a new first tab on Mingstreet Sports (Owner-only): every recommended player line and moneyline of the four sports in one list, one line each, with the sportsbook to use and its price. A price that is old, or far better than every other sportsbook, is never named first. Strong picks come first and weaker ones sit under their own heading. Filter by sport, day or the sportsbooks you use. The hourly props scan saves the list, so the page opens from saved data. The connector reads it as `sports_all_picks`. No AI, no new odds request, and no pick changes. Switch `SPORTS_ALL_PICKS`.
+
+### Changed
+
+- The Sports data job's log now counts the team rosters it read (numbers only) (#1212).
+
 ### Fixed
+- **The Webull review mark now gets its two looks** (#1210's follow-up, $0, no AI; no rule for clearing it changes): on its first night the repair never read the marked trade's orders, because about ten resting stop orders used up the room under Webull's call limit first, so the mark stayed and new paper buys stayed held. The marked trade is now read first. The public run log also says in fixed words why a mark stays.
 - **One odd answer from Webull no longer stops every new paper buy for good** (#1210, $0, no AI; no pick, engine rule or trade size changes): when an answer about an order did not fit its trade, the trade was marked for review, all new buys waited, and the mark never cleared even when the next answer was right. The mark now clears by itself after two looks at Webull, at least a minute apart, that both show the trade's orders finished exactly as ordered, that same position held and the trade still open on our record. It stays for a person when any count or contract differs, an order's outcome is unknown, Webull refused the order three times, the stock split or the option expired. The public run log now names these kinds of review. Owner Settings, Live site: "Clear a review mark once Webull agrees again" turns it off.
 - **The Top Picks missed-run check no longer repeats a run that published** (#1208): on December 30 GitHub's list of runs came back without that day's builds three times, and each time the check called the 11:00 ET run missed and ran it again. It now joins two lists and reads both again after 20 seconds, reads the build that is asking by its own ID, treats a build's own commit with no run behind it as proof that the list is incomplete, and never sends the same repeat twice in a day. A run that really failed or never started is still repeated once. No pick rule, grade or engine changes; $0 AI.
 
