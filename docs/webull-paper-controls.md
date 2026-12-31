@@ -100,7 +100,7 @@ even after the sale filled. Now:
 
 Off = one stuck sale holds every new buy, as before; the review still clears.
 
-**A review mark left by one odd answer (`WEBULL_REVIEW_CLEAR`, 2026-12-30).**
+**A review mark left by one odd answer (`WEBULL_REVIEW_CLEAR`, 2026-12-31).**
 When an answer from Webull does not fit a trade (a filled order with another
 count, other contracts than ordered), or the trade is missing from our record,
 the trade is marked for review and no new buy goes out for any engine or Top
