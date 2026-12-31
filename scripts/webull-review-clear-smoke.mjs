@@ -6,7 +6,7 @@
 // sent. Run: node scripts/webull-review-clear-smoke.mjs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runWebullMirror, mergeEngineTrades, resolveOrderReview, checkReview, reviewLooksRight, describeReviewKinds, REVIEW_KIND_LABELS, LIVE_SIZING } from "../lib/webull-mirror.mjs";
+import { runWebullMirror, mergeEngineTrades, resolveOrderReview, checkReview, reviewLooksRight, reviewStop, describeReviewKinds, REVIEW_KIND_LABELS, LIVE_SIZING } from "../lib/webull-mirror.mjs";
 import { EXIT_TRIES_NOTE } from "../lib/webull-sale-hold.mjs";
 import { bindNewFilledGroups } from "../lib/webull-position-groups.mjs";
 import { ownerSettingDef } from "../lib/owner-settings.mjs";
@@ -54,7 +54,7 @@ function broker() {
     set odd(f) { odd = f; }, set held(f) { held = f; },
     of: (e) => ledger.trades[e.tradeId || pickTradeId(e)],
     buys: (s) => sent.filter((x) => x.s === s && x.side !== "SELL").length,
-    fill(iso) { for (const o of orders.values()) if (o.status === "SUBMITTED") Object.assign(o, { status: "FILLED", filledQty: Number(o.body.quantity || o.body.legs[0].quantity || 1), px: o.body.limit_price, at: iso }); },
+    fill(iso, keepStops = false) { for (const o of orders.values()) if (o.status === "SUBMITTED" && !(keepStops && /STOP/.test(o.body.order_type))) Object.assign(o, { status: "FILLED", filledQty: Number(o.body.quantity || o.body.legs[0].quantity || 1), px: o.body.limit_price, at: iso }); },
     async run(iso, open, closed = [], execution = ON, extra = {}) {
       const side = (engine) => ({ version: 1, builtAtIso: iso, open: open.filter((e) => !!e.engine === engine), closed: closed.filter((e) => !!e.engine === engine) });
       const acc = mergeEngineTrades(side(false), side(true), ledger, { shares: true });
@@ -159,11 +159,13 @@ await ok("another stock's unexplained holdings keep the mark; it clears once the
   w.held = null; await w.run(at("15:11"), [pick, other]); still(w.of(pick)); await w.run(at("15:13"), [pick, other]); assert.equal(w.of(pick).needsReview, false);
 });
 
-await ok("an odd answer between two good looks counts, even when the next read of that run is good", async () => {
-  const { w, pick, t } = await marked(); await w.run(at("15:07"), [pick]); assert.ok(t().reviewOkSinceIso);
-  let once = 0; w.L.trades[pickTradeId(pick)].entryAttempts.at(-1).feeActual = null; w.odd = () => once++ ? {} : COUNT();
-  await w.run(at("15:10"), [pick]); assert.ok(once > 1); still(t()); assert.equal(t().reviewOkSinceIso, at("15:10").replace("Z", ".000Z"), "the count starts again");
-  await w.run(at("15:12"), [pick]); assert.equal(t().needsReview, false);
+await ok("an odd answer between two good looks counts, whichever read of that run gets it", async () => {
+  for (const oddRead of [1, 2]) {
+    const { w, pick, t } = await marked(); await w.run(at("15:07"), [pick]); assert.ok(t().reviewOkSinceIso);
+    let read = 0; w.L.trades[pickTradeId(pick)].entryAttempts.at(-1).feeActual = null; w.odd = () => ++read === oddRead ? COUNT() : {};
+    await w.run(at("15:10"), [pick]); assert.ok(read > 1); still(t()); assert.equal(t().reviewOkSinceIso, undefined, "the count starts again"); w.odd = null;
+    await w.run(at("15:12"), [pick]); still(t()); await w.run(at("15:14"), [pick]); assert.equal(t().needsReview, false);
+  }
 });
 
 await ok("a finished order whose contracts once read wrong is read again and clears", async () => {
@@ -254,11 +256,33 @@ await ok("a trade that went missing from the record and came back clears", async
   await w.run(at("15:09"), [pick]); await w.run(at("15:11"), [pick]); assert.equal(w.of(pick).needsReview, false);
 });
 
+await ok("many open orders: the marked trade is read first, so the call limit can't leave it out for good", async () => {
+  const many = Array.from({ length: 20 }, (_, i) => ({ ...shares("S" + String.fromCharCode(65 + i), at("15:00")), stopLevel: 4, lastSpot: 5, entrySpot: 5 }));
+  const w = broker(), pick = spread("AAA", at("15:00")), all = [pick, ...many], x = { ...ON, restingStops: true };
+  for (let m = 2; m < 32; m += 3) { const hm = `15:${String(m).padStart(2, "0")}`; await w.run(at(hm), all, [], x); w.fill(at(hm, "30"), true); }
+  assert.equal([...w.orders.values()].filter((o) => o.status === "SUBMITTED").length, 20, "twenty resting stops work at Webull");
+  Object.assign(w.L.trades[pickTradeId(pick)], { needsReview: true, reviewCode: null, note: null });
+  const s = await w.run(at("16:30"), all, [], x); assert.ok(s.readsDeferred >= 1, "the call limit is used up"); still(w.of(pick)); assert.ok(w.of(pick).reviewOkSinceIso, "and yet the first look is done");
+  await w.run(at("17:30"), all, [], x); assert.equal(w.of(pick).needsReview, false);
+});
+
+await ok("the public log says in fixed words why a mark stays", async () => {
+  const kind = (s) => Object.keys(s.reviewKinds || {}).join(); const L0 = REVIEW_KIND_LABELS.FILL_COUNT_MISMATCH;
+  const m = await marked(), { w, pick } = m; assert.equal(kind(await w.run(at("15:07"), [pick])), `${L0}: first good look (Top Picks)`);
+  w.odd = COUNT; assert.equal(kind(await w.run(at("15:09"), [pick])).split(",")[0], `${L0}: an order differs (Top Picks)`); w.odd = null;
+  w.L.webullCalls = { orderDetail: Array(27).fill(Date.parse(at("15:20"))) }; assert.equal(kind(await w.run(at("15:20", "30"), [pick])), `${L0}: orders not read yet (Top Picks)`);
+  w.held = (rows) => rows.map((r) => ({ ...r, quantity: "1" })); assert.match(kind(await w.run(at("15:25"), [pick])), /: holdings differ \(Top Picks\)/); w.held = null;
+  const legacy = await marked(); Object.assign(legacy.w.L.trades[pickTradeId(legacy.pick)], { reviewCode: null }); assert.equal(kind(await legacy.w.run(at("15:07"), [])).split(",")[0], "trade missing from the record: not on our record (Top Picks)");
+  const off = await marked({ execution: OFF }); assert.equal(kind(await off.w.run(at("15:07"), [off.pick], [], OFF)).split(",")[0], `${L0} (Top Picks)`, "switch off: as before");
+});
+
 await ok("the call limit: no read room says nothing either way", async () => {
   const { w, pick, t } = await marked(); await w.run(at("15:07"), [pick]); const since = t().reviewOkSinceIso; assert.ok(since);
   const now = Date.parse(at("15:09")); w.L.webullCalls = { orderDetail: Array(27).fill(now - 1000) };
   const s = await w.run(at("15:09"), [pick]); still(t()); assert.equal(t().reviewOkSinceIso, since, "the first look stands"); assert.ok(s.readsDeferred >= 1);
-  await w.run(at("15:12"), [pick]); assert.equal(t().needsReview, false);
+  w.L.webullCalls = { orderDetail: Array(27).fill(Date.parse(at("15:11"))) }; w.held = (rows) => rows.map((r) => ({ ...r, quantity: "1" })); await w.run(at("15:11", "30"), [pick]); w.held = null;
+  still(t()); assert.equal(t().reviewOkSinceIso, undefined, "holdings that differ count, orders read or not"); await w.run(at("15:13"), [pick]); still(t());
+  await w.run(at("15:15"), [pick]); assert.equal(t().needsReview, false);
 });
 
 await ok("an unmarked trade costs no extra read and is left alone", async () => {
@@ -288,7 +312,7 @@ await ok("each rule stands on its own", async () => {
   for (const [why, x, o] of [["no record", {}, { record: null }], ["record closed", {}, { record: { closed: true } }], ["expiry unknown", {}, { expiry: { known: false } }], ["expired", {}, { expiry: { known: true, expired: true } }],
     ["expiry close due", {}, { expiry: { known: true, due: true } }], ["no expiry read", {}, { expiry: null }], ["split", { splitFlagged: true }], ["read as flat", { flatSinceIso: at("15:06") }], ["part filled", { requestedQty: 9 }], ["more than ordered", { requestedQty: 0 }],
     ["nothing open", { openQty: 0 }], ["being sold", { state: "exiting" }], ["sold more than bought", { closedQty: 99 }], ["not marked", { needsReview: false }]])
-    assert.equal(reviewLooksRight({ ...t, ...x }, { ...good, ...o }), false, why);
+    { assert.equal(reviewLooksRight({ ...t, ...x }, { ...good, ...o }), false, why); assert.equal(why === "not marked", reviewStop({ ...t, ...x }, { ...good, ...o }) === null, why); }
   for (const [why, a] of [["order working", { status: "SUBMITTED" }], ["outcome unknown", { status: "UNKNOWN" }], ["read failed", { lookupFailed: true }]])
     assert.equal(reviewLooksRight({ ...t, entryAttempts: t.entryAttempts.map((e) => ({ ...e, ...a })) }, good), false, why);
   assert.equal(reviewLooksRight({ ...t, stopAttempts: [{ status: "SUBMITTED" }] }, good), false, "a resting stop still working");
