@@ -1311,6 +1311,7 @@ Trade posture prioritizes dilution first, then debt/refinancing, then buyback su
 - Rows of one company and kind within 14 days are one deal (60 days for "completes", 200 for the same buyback amount named again). A sale in euros or another money is its own deal.
 - The amount is the one from the latest step: closed, then priced, then planned. A size stated for stock and bonds together is not given to either.
 - State: `sold`, `announced` (shown apart, not in the bars), `talks` (no amount counted), `authorized` (a buyback limit, not shares bought) or `stopped`.
+- Money already spent on buybacks, or left of an old program, makes no deal ("boosts buybacks to $1.5B", "$10.5 billion in buybacks"). It joins a program of the same size (rule version 2, 2026-12-31).
 - `CHECKED_DEALS` holds the few deals whose size no headline gave, each looked up by hand with a link to the SEC filing or the company's own release.
 - `collectRaiseDealRows` keeps every matching public headline of a build (`raises.universe.dealRows` in `ipo-credit.json`); the deals are rebuilt from the rows on each build, so a better rule also mends old rows. The licensed Owner-only news feed is never read here, since the page is public.
 - Display only. The grades, the Top Picks grader, the Valuation lab and the Briefs go on reading the scan's own rows (`events`, `capital-raises.json`), unchanged. No AI call. A file saved before this list shows the old headline view.
