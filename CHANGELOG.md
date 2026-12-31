@@ -32,6 +32,9 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - Every Mingstreet Sports tab and the sign-in card use the NBA page's purple, in dark and light. NFL, MLB, Soccer and Pick Builder were green, so the page changed color on a tab switch. Colors only: no layout, number or pick changes.
 - NFL forecasts: a quarterback listed as the starter is projected only from games where he threw 10 or more passes, once he has two of them, so a backup who takes over is no longer averaged with the games he sat. When a runner or receiver is ruled out, 40% of his carries and targets go to his position group instead of 80%. Both change NFL picks; Owner Settings switches "NFL quarterbacks: starts only" and "NFL fill-ins: 40% of the missing work" bring the old numbers back. No AI cost.
 - MLB "Passed the check" badges are tested on 28,519 real PrizePicks lines from the 2026 season. Nine of the thirteen stats lose the badge at the next data refresh. Forecast numbers do not change.
+- Capital markets shows one entry per deal, at the size it sold for, in place of one per headline ($0 AI, display only: grades, picks and the Valuation lab read what they read before). Plans, talks and buyback limits are labelled as such, and a sale that is only announced stays out of the chart.
+- The Engines page counts slots used, with share twins and paper trials beside the count, and "Open result" takes in all of them, the same as the All engines table.
+- Clearer labels: AI spending says it is all capital spending, Market themes counts fading stories apart, "Held now" reads "Held at quarter end", 13F links open the readable filing page, and a manager's biggest moves open on a tap.
 - Best bets says "ahead so far, not proven" from 30 graded picks and "proven" only from 300, on the PrizePicks list and the other-books list, in the shared text and in the connector. It said "proven so far" from 30, which a list with no edge reached by luck in about 1 of 8 simulated seasons. No pick, chance or ranking changes. The NFL props label follows the same two steps: "Ahead so far, not proven" from 30 decided picks, "Edge shown" from 300.
 
 ### Fixed
@@ -49,6 +52,9 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - Keep saved settings, history, undo and deployment alerts scoped to each website.
 - Clear retired Sports links and empty Sports workspaces from Stocks. Keep valid saved windows.
 - Restore Sports links after a Discord retry and hide cached boards when owner access expires.
+- Leadership tab: holdings that differ only by number ("LLC 1" to "LLC 6") are kept apart, so an insider's stake no longer loses all but one of them, and each person has one voting figure on every view. About 420 filings are read once more over the next builds.
+- Calendar: a news headline of the day is counted apart from the scheduled events, is tagged News, and no longer raises "Event risk today". It said a binary risk was active on a holiday with three news stories.
+- Compare and the stock page no longer call a price saved during the session a close, and the volume calendar drops the old stock's numbers while a new one loads.
 
 ## 2026-12-31
 

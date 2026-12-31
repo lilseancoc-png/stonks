@@ -51,6 +51,9 @@ import { LONG_HISTORY_KEY, refreshLongHistory, secTextFetcher, longValuation } f
 // valuation methods per stock on adjustable inputs. Display only, no AI, no
 // fetch; kill switch VALUATION_LAB=0.
 import { buildValuationLab, valuationLabFactory, valuationLabEnabled, VALUATION_LAB_KEY } from "../lib/valuation-lab.mjs";
+// Money raised and handed back, one entry per deal (2026-12-29): the Capital
+// markets timeline. The scan's own rows, which the grades read, stay as they are.
+import { raiseDeals, readRaiseRow, raiseKindOf, CHECKED_DEALS } from "../lib/raise-deals.mjs";
 // Valuation trends (lib/valuation-trends.mjs, 2026-12-01): rates, spreads,
 // bond sales, hyperscaler capex, sector money and price trends, priced into
 // the umbrella (odds tilts and a seventh factor). Owner-only, display only.
@@ -13958,6 +13961,43 @@ export function capitalRaiseIssuerIsSubject(sym, companyName, kind, title) {
   return !CAPITAL_RAISE_BUYER_RE.test(String(title || "").slice(named, action));
 }
 
+// One entry per deal (lib/raise-deals.mjs, 2026-12-29), for the Capital markets
+// page: the issuer checks above, handed to the module that folds headlines.
+export function raiseDealContext(nameOf, tickers = []) {
+  // Funds never sell stock or bonds of their own, and their names ("Gold
+  // Shares", "Treasury Bond") read like deal wording.
+  const companies = new Set(tickers.filter((t) => SECTORS[t] !== "ETF"));
+  return {
+    nameOf,
+    matches: (row) => companies.has(row.ticker) && capitalRaiseHeadlineMatchesIssuer(row.ticker, nameOf(row.ticker), row.headline),
+    nameAt: (ticker, text) => capitalRaiseNameIndex(ticker, nameOf(ticker), text),
+    others: (ticker, text) => [...companies].filter((t) => t !== ticker).map((t) => capitalRaiseNameIndex(t, nameOf(t), text)).filter((i) => i >= 0),
+  };
+}
+// Names a headline uses where the legal name is never printed.
+const RAISE_NAME_IN_NEWS = { SPCX: "SpaceX" };
+const raiseNameOf = (chains) => (t) => RAISE_NAME_IN_NEWS[t] || chains?.[t]?.fundamentals?.name || t;
+
+// Every public headline about a covered company's own deal this build, for the
+// one-entry-per-deal list only. The scan below keeps one headline per kind, the
+// newest, so "prices $15 billion" was lost under the next day's commentary.
+let _raiseDealRows = [];
+export function collectRaiseDealRows(sym, headlines, companyName = null, nowMs = Date.now()) {
+  const nameOf = (t) => RAISE_NAME_IN_NEWS[t] || (t === sym && companyName) || t;
+  const ctx = raiseDealContext(nameOf, [sym]);
+  const out = [];
+  for (const h of headlines || []) {
+    const at = Date.parse(h?.publishedAt || "");
+    if (!h?.title || !Number.isFinite(at) || (nowMs - at) / 86400000 > CAPITAL_RAISE_MAX_AGE_DAYS) continue;
+    const kind = raiseKindOf(h.title);
+    if (!kind) continue;
+    const row = { ticker: sym, kind, headline: String(h.title).trim(), publishedAt: h.publishedAt, publisher: h.publisher || null, link: h.link || null };
+    const read = readRaiseRow(row, { ...ctx, name: nameOf(sym) });
+    if (read.own && (!read.comment || read.amount)) out.push(row);
+  }
+  return out;
+}
+
 // ── Thesis-category classifier (Track Record analytics) ─────────────────────
 // Deterministically tags a pick's thesis "style" from its dominant scored
 // drivers (+ an earnings-in-window catalyst boost + a macro-backbone nudge), so
@@ -14663,6 +14703,27 @@ function icAccumulateRaiseEvents(prior, priorCapitalRaises, curKey) {
   events.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
   return events;
 }
+// The same headlines folded into deals (lib/raise-deals.mjs), rebuilt from the
+// rows on every build. Kept beside `events`, which the grades, the Valuation lab
+// and the quarter totals go on reading as before.
+export function icRaiseDeals({ events = [], prior = null, priorCapitalRaises = null, flags = [], fresh = [], chains = {}, tickers = TICKERS, curKey }) {
+  const keep = new Set(icLastNQuarters(curKey, IC_EVENT_QUARTERS));
+  const kept = (r) => r?.publishedAt && keep.has(icQuarterKey(new Date(Date.parse(r.publishedAt)).toISOString().slice(0, 10)));
+  const seen = new Set(events.map((e) => `${e.ticker}|${String(e.headline || "").toLowerCase()}`));
+  const rows = [];
+  for (const r of [...fresh, ...(prior?.raises?.universe?.dealRows || [])]) {
+    const id = `${r?.ticker}|${String(r?.headline || "").toLowerCase()}`;
+    if (!r?.ticker || !Number.isFinite(Date.parse(r.publishedAt || "")) || !kept(r) || seen.has(id)) continue;
+    seen.add(id);
+    rows.push({ ticker: r.ticker, kind: r.kind, headline: r.headline, publishedAt: r.publishedAt, publisher: r.publisher || null, link: r.link || null });
+  }
+  rows.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+  // Rows with a source link first: a headline stored twice keeps its link.
+  const linked = [...(flags || []), ...(priorCapitalRaises?.events || [])].map((f) => ({ ...f, headline: f.headline || f.title })).filter((r) => r.publishedAt && kept(r));
+  const nameOf = raiseNameOf(chains);
+  const { version, deals, leftOut } = raiseDeals([...linked, ...rows, ...events, ...CHECKED_DEALS.filter(kept)], raiseDealContext(nameOf, tickers));
+  return { version, deals: deals.slice(0, 200).map((d) => ({ ...d, name: nameOf(d.ticker) })), leftOut, dealRows: rows.slice(0, 250) };
+}
 function icQuarterRaiseAgg(events, key) {
   const inQ = events.filter((ev) => icQuarterKey(ev.day) === key);
   const raises = inQ.filter((ev) => ev.kind !== "buyback");
@@ -14907,7 +14968,7 @@ export function icMergeLateListings(cached, yearItems, key) {
   return { ...cached, count: (Number.isFinite(cached.count) ? cached.count : cached.items.length) + added.length, items: items.slice(0, 400), lateAdded: (cached.lateAdded || 0) + added.length };
 }
 
-export async function buildIpoCreditPayload(builtAtIso, prior = null, priorCapitalRaises = null) {
+export async function buildIpoCreditPayload(builtAtIso, prior = null, priorCapitalRaises = null, chains = {}) {
   const etDate = etDateKey();
   const curKey = icQuarterKey(etDate);
   const prevKey = icPrevQuarterKey(curKey);
@@ -15056,6 +15117,14 @@ export async function buildIpoCreditPayload(builtAtIso, prior = null, priorCapit
       events: events.slice(0, 200),
       note: "News-flagged issuance events across the ~138 tracked tickers only; $ totals sum disclosed headline amounts.",
     };
+    // A failed fold leaves the list out: the page then shows the headlines.
+    try {
+      const folded = icRaiseDeals({ events, prior, priorCapitalRaises, flags: _capitalRaiseFlags, fresh: _raiseDealRows, chains, curKey });
+      Object.assign(raises.universe, { deals: folded.deals, dealsVersion: folded.version, dealsLeftOut: folded.leftOut, dealRows: folded.dealRows });
+    } catch (err) {
+      console.log(`    ⚠ ipo-credit: folding headlines into deals failed (${err.message})`);
+      if (prior?.raises?.universe?.dealRows) raises.universe.dealRows = prior.raises.universe.dealRows;
+    }
   } catch (err) {
     console.log(`    ⚠ ipo-credit: universe raise aggregation failed (${err.message})`);
     if (prior?.raises?.universe) raises.universe = prior.raises.universe;
@@ -15093,8 +15162,8 @@ export async function buildIpoCreditPayload(builtAtIso, prior = null, priorCapit
 async function readPriorIpoCredit() {
   try { return JSON.parse(await readFile(resolve(DATA_DIR, IPO_CREDIT_FILE), "utf8")); } catch { return null; }
 }
-async function writeIpoCreditFile(builtAtIso, prior = null, priorCapitalRaises = null) {
-  const payload = await buildIpoCreditPayload(builtAtIso, prior, priorCapitalRaises);
+async function writeIpoCreditFile(builtAtIso, prior = null, priorCapitalRaises = null, chains = {}) {
+  const payload = await buildIpoCreditPayload(builtAtIso, prior, priorCapitalRaises, chains);
   const json = JSON.stringify(payload);
   await writeFile(resolve(DATA_DIR, IPO_CREDIT_FILE), json, "utf8");
   return {
@@ -40570,6 +40639,7 @@ export async function attachTickerJudgments(chains, macroBackdrop, priorCache = 
   const entries = Object.entries(chains);
   console.log(`Generating combined ticker judgments (news + fundamentals) for ${entries.length} tickers…`);
   _capitalRaiseFlags = []; // reset the capital-raises accumulator each build
+  _raiseDealRows = [];
   resetBodyFetchStats();
   const nextCache = {};
   let reused = 0;
@@ -40635,6 +40705,7 @@ export async function attachTickerJudgments(chains, macroBackdrop, priorCache = 
         // the per-ticker Fundamentals-pillar "Capital raise" driver. Runs on
         // cache hits too — the _capitalRaiseFlags accumulator resets each build.
         const crFlags = scanCapitalRaiseHeadlines(sym, rawHeadlines, data.fundamentals?.name);
+        _raiseDealRows.push(...collectRaiseDealRows(sym, rawHeadlines, data.fundamentals?.name));
         const cr = pickCapitalRaiseForScoring(crFlags);
         if (cr) data.capitalRaise = cr; else delete data.capitalRaise;
         // Cross-build cache: same headlines (exactly, or within the new-title
@@ -44088,7 +44159,7 @@ async function main() {
   // counts + accumulated universe issuance events + FRED G.19/H.8 + NY Fed
   // household credit) — per-section last-good carry-forward (graceful).
   try {
-    const icInfo = await writeIpoCreditFile(builtAtIso, priorIpoCredit, priorCapitalRaises);
+    const icInfo = await writeIpoCreditFile(builtAtIso, priorIpoCredit, priorCapitalRaises, chains);
     console.log(`wrote data/ipo-credit.json — ${icInfo.ipoCount ?? "?"} IPOs this quarter, ${icInfo.secQuarters} EDGAR quarters, ${icInfo.bondMonths} bond months, ${icInfo.universeEvents} universe events, NY Fed ${icInfo.nyfedQuarter ?? "n/a"}, ${icInfo.bytes} bytes${icInfo.staleSections.length ? ` [stale: ${icInfo.staleSections.join(",")}]` : ""}`);
   } catch (err) {
     console.log(`  ⚠ IPOs & Credit step failed (non-fatal): ${err.message}`);

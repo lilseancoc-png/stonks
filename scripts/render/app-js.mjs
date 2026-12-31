@@ -8966,6 +8966,9 @@ ${renderExportBindings()}
     var real = collectRealNarratives(grouped);
     if (!real.length){ box.hidden = true; box.innerHTML = ''; return; }
     var bullCount = 0, bearCount = 0, bullW = 0, bearW = 0;
+    // The page header leaves fading stories out of its live count; the counts
+    // here take them in, so the sentence names both.
+    var fadingCount = real.filter(function(x){ return x.n.status === 'fading'; }).length;
     var postureCounts = { ready:0, early:0, risk:0, late:0 };
     var sectorsSeen = {};
     for (var i=0; i<real.length; i++){
@@ -9026,7 +9029,7 @@ ${renderExportBindings()}
     var decision = '<section class="narr-decision ' + (freshness.current ? 'is-current' : 'is-reference') + '">' +
       '<div class="narr-decision-head"><div><span class="narr-decision-kicker">Narrative decision</span><h3>' + escapeHtml(postureTitle) + '</h3></div>' +
         '<span class="narr-decision-status">' + escapeHtml(freshness.label) + ' · ' + escapeHtml(freshness.ageLabel) + '</span></div>' +
-      '<p class="narr-decision-read">' + real.length + ' live stor' + (real.length === 1 ? 'y' : 'ies') + ' across ' + Object.keys(sectorsSeen).length + ' sector' + (Object.keys(sectorsSeen).length === 1 ? '' : 's') + '. A narrative chooses where to research; Grade decides whether an individual ticker is enterable.</p>' +
+      '<p class="narr-decision-read">' + (real.length - fadingCount) + ' live stor' + (real.length - fadingCount === 1 ? 'y' : 'ies') + (fadingCount ? ' and ' + fadingCount + ' fading' : '') + ' across ' + Object.keys(sectorsSeen).length + ' sector' + (Object.keys(sectorsSeen).length === 1 ? '' : 's') + '. A narrative chooses where to research; Grade decides whether an individual ticker is enterable.</p>' +
       '<div class="narr-decision-rules">' +
         '<div><span>Entry rule</span><b>Validated = research priority, not permission to chase. Open a ticker and confirm timing.</b></div>' +
         '<div><span>Risk rule</span><b>' + escapeHtml(riskRuleCopy) + '</b></div>' +
@@ -10638,6 +10641,9 @@ ${renderExportBindings()}
     var sym = String(symbol || volCalState.symbol || (SYMBOLS.indexOf('AAPL') >= 0 ? 'AAPL' : SYMBOLS[0] || '')).toUpperCase();
     if (!sym) { renderVolumeCalendar(); return; }
     if (volCalState.data && volCalState.symbol === sym && !volCalState.error){ renderVolumeCalendar(); return; }
+    // Another stock: drop the old numbers now, so they never sit under the new
+    // name while its file loads.
+    if (volCalState.symbol !== sym) volCalState.data = null;
     volCalState.symbol = sym;
     volCalState.loading = true;
     volCalState.error = false;
@@ -10667,15 +10673,18 @@ ${renderExportBindings()}
     if (!root) return;
     var eyebrow = $('vol-cal-eyebrow');
     if (volCalState.loading && !volCalState.data){
+      if (eyebrow) eyebrow.textContent = (volCalState.symbol || 'Stock') + ' · loading';
       root.innerHTML = '<div class="vol-cal-empty">Loading ' + escapeHtml(volCalState.symbol || 'stock') + ' daily volume…</div>';
       return;
     }
     if (volCalState.error || !volCalState.data){
+      if (eyebrow) eyebrow.textContent = volCalState.symbol || '';
       root.innerHTML = '<div class="vol-cal-empty">' + (volCalState.error ? 'Couldn’t load this stock’s daily history. Choose another ticker or retry.' : 'Choose a stock to load its volume calendar.') + '</div>';
       return;
     }
     var rows = volCalRows();
     if (!rows.length){
+      if (eyebrow) eyebrow.textContent = volCalState.symbol || '';
       root.innerHTML = '<div class="vol-cal-empty">No daily volume history is available for ' + escapeHtml(volCalState.symbol) + '.</div>';
       return;
     }
@@ -18627,7 +18636,7 @@ ${renderExportBindings()}
       { key:'winRv', group:windowGroup, label:'Realized volatility', hint:'Annualized realized volatility from the daily closes inside this chart window.', get:function(j){ return cmpWin(j, 'rv'); }, fmt:'pct', better:'low', dual:true },
       { key:'winAvgVol', group:windowGroup, label:'Average daily volume', hint:'Average daily share volume across the sessions in this chart window.', get:function(j){ return cmpWin(j, 'avgVol'); }, fmt:'vol', better:null, dual:true },
       { key:'winTurn', group:windowGroup, label:'Window volume / shares out', hint:'That window\\'s average daily volume divided by current shares outstanding.', get:function(j){ return cmpWin(j, 'turnover'); }, fmt:'pct2', better:null, dual:true },
-      { key:'winRange', group:windowGroup, label:'Position in window range', hint:'Where the last close sits between this window\\'s low and high. 100% is the high.', get:function(j){ return cmpWin(j, 'rangePos'); }, fmt:'pct0', better:null, dual:true },
+      { key:'winRange', group:windowGroup, label:'Position in window range', hint:'Where the last price sits between this window\\'s low and high. 100% is the high.', get:function(j){ return cmpWin(j, 'rangePos'); }, fmt:'pct0', better:null, dual:true },
       { key:'winIv', group:windowGroup, label:'Implied vol change', hint:'Change in stored at-the-money IV, in percentage points, from the saved sample at the start of this window to the latest sample inside it. Hidden until that history covers the window.', get:function(j){ return cmpSeriesChange(j, compareState.ivHist, 'iv', true); }, fmt:'pp', better:null, dual:true },
       { key:'winPe', group:windowGroup, label:'Trailing P/E change', hint:'Change in trailing P/E, in points, from the saved snapshot at the start of this window to the latest saved snapshot. Hidden until that history covers the window.', get:function(j){ return cmpSeriesChange(j, compareState.fundHist, 'pe', false); }, fmt:'num1', better:null, dual:true },
       { key:'winFpe', group:windowGroup, label:'Forward P/E change', hint:'Change in forward P/E, in points, across the saved snapshots inside this window.', get:function(j){ return cmpSeriesChange(j, compareState.fundHist, 'fpe', false); }, fmt:'num1', better:null, dual:true },
@@ -19692,6 +19701,14 @@ ${renderExportBindings()}
     var key = s.slice(0, 10);
     return isFinite(Date.parse(key + 'T00:00:00Z')) ? key : null;
   }
+  // A site update made while the market is open saves that day's price so far
+  // as the last daily point. It is not a close, so the page must not call it one.
+  function cmpUnfinishedDay(j){
+    var ps = j && j.priceSeries, t = ps && ps.t;
+    if (!t || !t.length || String(j.marketState || '').toUpperCase() !== 'REGULAR') return null;
+    var last = cmpDateKey(t[t.length - 1]);
+    return last && last === etDateKeyOfIso(j.quoteAsOf) ? last : null;
+  }
   function cmpHistoryMap(j){
     var ps = j && j.priceSeries;
     if (!ps || !Array.isArray(ps.t) || !Array.isArray(ps.c)) return null;
@@ -19904,8 +19921,10 @@ ${renderExportBindings()}
     // Snap the range out to round steps so the axis reads 0%, 10%, 20%...
     var nt = niceTicks(lo, hi, 5), ystep = nt.values.length > 1 ? nt.values[1] - nt.values[0] : 0;
     if (ystep > 0){ lo = Math.floor(lo / ystep + 1e-9) * ystep; hi = Math.ceil(hi / ystep - 1e-9) * ystep; }
+    var lastDay = dates[dates.length - 1];
     return {
       W: 1000, H: 320, dates: dates, series: series, mode: mode, yStep: ystep,
+      dayOpen: ready.some(function(x){ return cmpUnfinishedDay(x.j) === lastDay; }),
       yMin: lo, yMax: hi, requested: requested, rangeLabel: rangeLabel,
       shortened: available < requested, available: available,
     };
@@ -20035,8 +20054,9 @@ ${renderExportBindings()}
           : 'The saved once-a-day grade total; days without a saved grade carry the last one.') +
         (compareState.bench && !modeDef.bench ? ' The benchmark line only shows in price and volatility modes.' : '');
     } else sub.textContent = model.shortened
-      ? 'Only ' + model.dates.length + ' shared daily closes are available for the requested ' + model.rangeLabel + ' view (' + from + ' to ' + to + '); the range is shortened so every line keeps the same baseline.'
-      : model.rangeLabel.charAt(0).toUpperCase() + model.rangeLabel.slice(1) + ' view - ' + model.dates.length + ' shared daily closes, ' + from + ' to ' + to + ', all rebased to 0% on the first session.';
+      ? 'Only ' + model.dates.length + ' shared ' + (model.dayOpen ? 'days' : 'daily closes') + ' are available for the requested ' + model.rangeLabel + ' view (' + from + ' to ' + to + '); the range is shortened so every line keeps the same baseline.'
+      : model.rangeLabel.charAt(0).toUpperCase() + model.rangeLabel.slice(1) + ' view - ' + model.dates.length + ' shared ' + (model.dayOpen ? 'days' : 'daily closes') + ', ' + from + ' to ' + to + ', all rebased to 0% on the first session.';
+    if (model.dayOpen && model.mode !== 'iv' && model.mode !== 'grade') sub.textContent += ' The point for ' + to + ' is the price at the last site update that day, not a close.';
 
     var lineStyles = { 0:'solid', 1:'long-dash', 2:'dot', 3:'dash-dot', 4:'short-dash', 5:'long-dot', bench:'thin dashed' };
     var legendHtml = '';
@@ -20046,7 +20066,7 @@ ${renderExportBindings()}
         '<span class="cmp-legend-swatch" aria-hidden="true"></span>' +
         '<span class="cmp-legend-sym">' + escapeHtml(ser.sym) + '</span>' +
         '<span class="cmp-legend-last"><span class="cmp-legend-return ' + (model.mode === 'vol' || model.mode === 'iv' ? '' : cmpRetClass(ser.lastVal)) + '">' + escapeHtml(cmpFmtMode(model.mode, ser.lastVal)) + '</span>' +
-        (ser.bench ? '<span class="cmp-legend-price">benchmark</span>' : '<span class="cmp-legend-price">' + escapeHtml(fmtMoney(ser.lastPrice)) + ' close</span>') + '</span></div>';
+        (ser.bench ? '<span class="cmp-legend-price">benchmark</span>' : '<span class="cmp-legend-price">' + escapeHtml(fmtMoney(ser.lastPrice)) + (model.dayOpen ? ' so far' : ' close') + '</span>') + '</span></div>';
     }
     legend.innerHTML = legendHtml;
 
@@ -20086,7 +20106,7 @@ ${renderExportBindings()}
     var leader = ranked[0], laggard = ranked[ranked.length - 1];
     var spread = leader.lastRet - laggard.lastRet;
     var aria = modeDef.title + ' for ' + model.series.map(function(s2){ return s2.sym + ' ' + cmpFmtMode(model.mode, s2.lastVal); }).join(', ') +
-      '. ' + leader.sym + ' leads and ' + laggard.sym + ' trails. Use left and right arrow keys to inspect each shared daily close.';
+      '. ' + leader.sym + ' leads and ' + laggard.sym + ' trails. Use left and right arrow keys to inspect each shared day.';
     chart.innerHTML = '<div class="cmp-chart-stage">' +
       '<div class="cmp-y-axis" aria-hidden="true">' + yLabels + '</div>' +
       '<div class="cmp-plot"' + chRangeAttr(model.dates.map(function(d){ return priceChartFmtDate(d, false); }), model.series.map(function(s3){ return { name:s3.sym, values:s3.prices }; })) + ' tabindex="0" role="group" aria-label="' + escapeHtml(aria) + '" aria-describedby="cmp-chart-read">' + svg +
@@ -22196,8 +22216,8 @@ ${renderExportBindings()}
       var cxYears = Object.keys(cxByYear).filter(function(y){ return cxYearCount[y] === cxCohort; }).sort().map(function(y){ return [y, cxByYear[y]]; });
       var cxShare = t.revenue && t.revenue.capexToRevenueTtmPct != null ? t.revenue.capexToRevenueTtmPct : (t.revenue && t.revenue.capexToRevenueFyPct);
       cxStrip = trendStripHtml({
-        kicker: 'AI spending · ' + cos.length + ' companies', value: cxDollars(t.ttmSum != null ? t.ttmSum : t.fyLatestSum),
-        note: (t.ttmSum != null ? 'Last 12 months of capital spending' : 'Latest fiscal year of capital spending') + (t.yoyPct != null ? '; latest fiscal years ' + (t.yoyPct >= 0 ? 'up ' : 'down ') + Math.abs(t.yoyPct).toFixed(1) + '% on the year before' : ''),
+        kicker: 'Capital spending of the AI builders · ' + cos.length + ' companies', value: cxDollars(t.ttmSum != null ? t.ttmSum : t.fyLatestSum),
+        note: (t.ttmSum != null ? 'Last 12 months of capital spending' : 'Latest fiscal year of capital spending') + (t.yoyPct != null ? '; latest fiscal years ' + (t.yoyPct >= 0 ? 'up ' : 'down ') + Math.abs(t.yoyPct).toFixed(1) + '% on the year before' : '') + '. This is everything they spend on buildings and equipment, not only AI data centers.',
         kpis: [
           { label: 'Latest fiscal year', value: cxDollars(t.fyLatestSum), sub: t.yoyPct != null ? deskStripSignedPct(t.yoyPct, 1) + ' vs prior year' : '', tone: t.yoyPct == null ? '' : t.yoyPct >= 0 ? 'pos' : 'neg' },
           cxShare != null ? { label: 'Share of revenue', value: Number(cxShare).toFixed(1) + '%', sub: t.revenue && t.revenue.capexToRevenueTtmPct != null ? 'CapEx ÷ revenue, last 12 months' : 'CapEx ÷ revenue, latest fiscal years' } : null,
@@ -24185,7 +24205,8 @@ ${renderExportBindings()}
     renderCapTimeline();
     var d = capitalRaisesState.data;
     if (!d){ stateInto(root, 'loading', { name: 'Capital raises' }); return; }
-    var ev = Array.isArray(d.events) ? d.events : [];
+    var dealRows = crDealRows(d);
+    var ev = dealRows || (Array.isArray(d.events) ? d.events : []);
     var freshness = crFreshness(d, ev);
     if (!ev.length){
       if (empty) empty.hidden = true;
@@ -24203,8 +24224,9 @@ ${renderExportBindings()}
     }
     if (empty) empty.hidden = true;
     var verifiedEv = [], reviewEv = [];
-    ev.forEach(function(e){ (crEventConfidence(e).verified ? verifiedEv : reviewEv).push(e); });
-    if (eye) eye.textContent = (freshness.current ? '' : 'reference · ') + verifiedEv.length + ' verified · ' + reviewEv.length + ' review';
+    ev.forEach(function(e){ (e.deal || crEventConfidence(e).verified ? verifiedEv : reviewEv).push(e); });
+    var countText = dealRows ? verifiedEv.length + ' deal' + (verifiedEv.length === 1 ? '' : 's') + ' in 3 weeks' : verifiedEv.length + ' verified · ' + reviewEv.length + ' review';
+    if (eye) eye.textContent = (freshness.current ? '' : 'reference · ') + countText;
     var byKind = { equity:[], convertible:[], debt:[], buyback:[], review:reviewEv };
     verifiedEv.forEach(function(e){ (byKind[e.kind] || byKind.review).push(e); });
     var dilution = byKind.equity.length + byKind.convertible.length;
@@ -24227,7 +24249,7 @@ ${renderExportBindings()}
           : 'The automated scan found possible matches, but the issuer or transaction wording is not explicit. Verify the source before changing a position.';
     if (!freshness.current) deskCopy = 'This event set is reference-only, so confirm fresh filings before acting. ' + deskCopy;
     var lead = crLeadEvent(verifiedEv, reviewEv);
-    var leadConfidence = crEventConfidence(lead);
+    var leadConfidence = lead && lead.deal ? { verified: true, reason: '' } : crEventConfidence(lead);
     var leadRead = leadConfidence.verified ? crEventRead(lead && lead.kind) : { tone:'review', label:'Issuer or action needs verification', check:leadConfidence.reason };
     var leadTkr = lead && lead.ticker ? (SYMBOLS.indexOf(lead.ticker) !== -1
       ? '<a class="cr-tkr" data-sym="' + escapeHtml(lead.ticker) + '" href="' + symGradeHref(lead.ticker) + '">' + escapeHtml(lead.ticker) + '<span class="stk-sym-go" aria-hidden="true">↗</span></a>'
@@ -24284,7 +24306,7 @@ ${renderExportBindings()}
       var known = crKnownAmount(list);
       var rows = list.map(function(e){
         var kc = CR_KIND_CLS[e.kind] || 'cr-debt';
-        var confidence = crEventConfidence(e);
+        var confidence = e.deal ? { verified: true, reason: '' } : crEventConfidence(e);
         var read = confidence.verified ? crEventRead(e.kind) : { tone:'review', label:'Association not explicit', check:confidence.reason };
         var amt = (e.headlineAmount != null) ? cxDollars(e.headlineAmount) : '';
         var filed = e.filed ? ('Latest filed: ' + cxDollars(e.filed.val) + (e.filed.asOf ? ' (period to ' + String(e.filed.asOf).slice(0,10) + ')' : '')) : '';
@@ -24306,12 +24328,13 @@ ${renderExportBindings()}
           '<div class="cr-meta">' +
             (e.publisher ? escapeHtml(e.publisher) : '') +
             (e.publishedAt ? ' · ' + escapeHtml(crDateShort(e.publishedAt)) : '') +
+            (capDealNote(e.deal) ? ' · ' + escapeHtml(capDealNote(e.deal)) : '') +
             (filed ? ' · <span class="cr-filed">' + escapeHtml(filed) + '</span>' : '') +
           '</div>' +
         '</article>';
       }).join('');
       return '<details class="cr-kind-group"' + (crLedgerOpen ? ' open' : '') + '>' +
-        '<summary><span><b>' + escapeHtml(def.label) + '</b><small>' + list.length + ' flag' + (list.length === 1 ? '' : 's') + '</small></span>' +
+        '<summary><span><b>' + escapeHtml(def.label) + '</b><small>' + list.length + (dealRows ? ' deal' : ' flag') + (list.length === 1 ? '' : 's') + '</small></span>' +
           '<em>' + (def.review ? 'excluded from risk totals' : known == null ? 'amounts not fully stated' : escapeHtml(cxDollars(known)) + ' stated') + '</em><i class="cr-chevron" aria-hidden="true"></i></summary>' +
         '<div class="cr-kind-body"><div class="cr-rows">' + rows + '</div></div>' +
       '</details>';
@@ -24321,8 +24344,8 @@ ${renderExportBindings()}
         '<div class="cr-desk-head"><span class="cr-desk-kicker">Financing-risk desk</span><h3>' + escapeHtml(deskTitle) + '</h3><p>' + escapeHtml(deskCopy) + '</p></div>' +
         '<div class="cr-desk-source"><span><b>' + escapeHtml(freshness.label) + '</b> · ' + escapeHtml(freshness.detail) + '</span><small>Headline scan + latest SEC context</small></div>' +
         '<div class="cr-mix" aria-label="Recent capital-event mix">' +
-          '<span class="cr-mix-risk"><small>Dilution flags</small><b>' + dilution + '</b><em>' + (!dilution ? 'none verified' : dilutionKnown == null ? 'amounts unstated' : escapeHtml(cxDollars(dilutionKnown)) + ' stated') + '</em></span>' +
-          '<span class="cr-mix-warn"><small>Debt flags</small><b>' + debt + '</b><em>' + (!debt ? 'none verified' : debtKnown == null ? 'amounts unstated' : escapeHtml(cxDollars(debtKnown)) + ' stated') + '</em></span>' +
+          '<span class="cr-mix-risk"><small>' + (dealRows ? 'Dilutive deals' : 'Dilution flags') + '</small><b>' + dilution + '</b><em>' + (!dilution ? 'none verified' : dilutionKnown == null ? 'amounts unstated' : escapeHtml(cxDollars(dilutionKnown)) + ' stated') + '</em></span>' +
+          '<span class="cr-mix-warn"><small>' + (dealRows ? 'Debt deals' : 'Debt flags') + '</small><b>' + debt + '</b><em>' + (!debt ? 'none verified' : debtKnown == null ? 'amounts unstated' : escapeHtml(cxDollars(debtKnown)) + ' stated') + '</em></span>' +
           '<span class="cr-mix-positive"><small>Buybacks</small><b>' + buybacks + '</b><em>' + (!buybacks ? 'none verified' : buybackKnown == null ? 'authorization only' : escapeHtml(cxDollars(buybackKnown)) + ' stated') + '</em></span>' +
         '</div>' +
         (lead ? '<div class="cr-lead cr-tone-' + leadRead.tone + '"><span class="cr-lead-label">' + (leadConfidence.verified ? 'Priority terms review' : 'Priority verification') + '</span><div>' + leadTkr + '<b>' + escapeHtml(leadRead.label) + '</b>' + (leadAmount ? '<strong>' + escapeHtml(leadAmount) + '</strong>' : '') + '</div><p>' + escapeHtml(lead.headline || '') + '</p>' +
@@ -24332,8 +24355,8 @@ ${renderExportBindings()}
         actionsHtml +
       '</section>' +
       '<details class="cr-ledger"' + (crLedgerOpen ? ' open' : '') + '>' +
-        '<summary><span><b>Event ledger</b><small>News flags with SEC context</small></span><em>' + verifiedEv.length + ' verified · ' + reviewEv.length + ' review</em><i class="cr-chevron" aria-hidden="true"></i></summary>' +
-        '<div class="cr-ledger-body"><div class="view-bar">' + VIEWS.sortMenuHtml('data-cr-sort', CR_SORTS, crSort, 'capital-raises', 'Sort capital-raise events') + '</div>' + groupHtml + '<p class="cr-scope">Only headlines that explicitly name the issuer and describe company-level financing enter the risk totals. Ambiguous ticker associations and possible insider-sale wording stay in review. Amounts are included only when stated in the headline; the latest SEC figure is context, not necessarily the same transaction.</p></div>' +
+        '<summary><span><b>Event ledger</b><small>' + (dealRows ? 'One entry per deal, with SEC context' : 'News flags with SEC context') + '</small></span><em>' + countText + '</em><i class="cr-chevron" aria-hidden="true"></i></summary>' +
+        '<div class="cr-ledger-body"><div class="view-bar">' + VIEWS.sortMenuHtml('data-cr-sort', CR_SORTS, crSort, 'capital-raises', 'Sort capital-raise events') + '</div>' + groupHtml + '<p class="cr-scope">' + (dealRows ? 'Each deal counts once, however many headlines it made. Insider sales, order books, weekly buyback notices and other companies\\' deals are left out.' : 'Only headlines that explicitly name the issuer and describe company-level financing enter the risk totals. Ambiguous ticker associations and possible insider-sale wording stay in review. Amounts are included only when stated in the headline.') + ' The latest SEC figure is context, not necessarily the same transaction.</p></div>' +
       '</details>';
     bindBriefChips(root);
     bindCapitalRaiseActions(root);
@@ -24363,11 +24386,39 @@ ${renderExportBindings()}
     var ms = Date.parse(String(day || '').slice(0, 10) + 'T12:00:00Z');
     return isFinite(ms) ? new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '';
   }
+  // The build folds every headline about a company's own deal into one entry
+  // (lib/raise-deals.mjs). Null when the stored file is from before that list.
+  function capDeals(){
+    var ic = ipoCreditState.data, u = ic && ic.raises && ic.raises.universe;
+    return u && Array.isArray(u.deals) ? u.deals : null;
+  }
+  // The same list for the desk below the timeline: the last 21 days, with the
+  // filed figure of the matching flag.
+  function crDealRows(d){
+    var deals = capDeals(); if (!deals) return null;
+    var ev = Array.isArray(d.events) ? d.events : [];
+    var built = Date.parse(d.builtAtIso) || Date.now();
+    return deals.filter(function(x){
+      var last = (x.reports || []).reduce(function(m, r){ return r.day > m ? r.day : m; }, x.day);
+      return x.state !== 'stopped' && (built - Date.parse(last + 'T12:00:00Z')) / 86400000 <= 21;
+    }).map(function(x){
+      var flag = ev.filter(function(e){ return e && e.ticker === x.ticker && e.kind === x.kind; })[0] || null;
+      return { deal: x, ticker: x.ticker, name: x.name || (flag && flag.name) || x.ticker, kind: x.kind, kindLabel: { debt: 'Debt / notes', convertible: 'Convertible', equity: 'Share issuance', buyback: 'Buyback' }[x.kind] || x.kind,
+        headline: x.headline, publisher: x.publisher || null, link: x.link || null, publishedAt: x.publishedAt,
+        headlineAmount: x.state === 'talks' ? null : x.amountUsd, filed: flag && flag.filed || null };
+    });
+  }
+  var CAP_DEAL_NOTE = { announced: 'announced, sale not confirmed', talks: 'only talked about so far', stopped: 'stopped', authorized: 'approved, not shares bought yet' };
+  function capDealNote(x){
+    if (!x) return '';
+    return [CAP_DEAL_NOTE[x.state] || '', x.stories > 1 ? 'one deal, ' + x.stories + ' headlines' : ''].filter(Boolean).join(' · ');
+  }
   function capTlEvents(){
     var cr = capitalRaisesState.data, ic = ipoCreditState.data;
-    var crEv = cr && Array.isArray(cr.events) ? cr.events : [];
-    var uni = ic && ic.raises && ic.raises.universe && Array.isArray(ic.raises.universe.events) ? ic.raises.universe.events : [];
-    var out = [], seen = {}, deals = {};
+    var deals = capDeals();
+    var crEv = !deals && cr && Array.isArray(cr.events) ? cr.events : [];
+    var uni = !deals && ic && ic.raises && ic.raises.universe && Array.isArray(ic.raises.universe.events) ? ic.raises.universe.events : [];
+    var out = [], seen = {}, told = {};
     function norm(h){ return String(h || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
     function addRaise(e, fromFlags){
       var day = String(e.day || e.publishedAt || '').slice(0, 10);
@@ -24388,13 +24439,18 @@ ${renderExportBindings()}
       amt = isFinite(amt) && amt > 0 ? amt : null;
       // One deal flagged under several tickers (same headline, amount, day) counts once.
       var dealKey = e.kind + '|' + day + '|' + head + '|' + (amt || '');
-      var dupe = !!deals[dealKey];
-      if (verified) deals[dealKey] = 1;
+      var dupe = !!told[dealKey];
+      if (verified) told[dealKey] = 1;
       out.push({ day: day, kind: e.kind, ticker: e.ticker || '', name: name, headline: headline, link: match && match.link || '',
         amount: amt, verified: verified, dupe: dupe, at: Date.parse(e.publishedAt) || Date.parse(day + 'T12:00:00Z') });
     }
     crEv.forEach(function(e){ if (e) addRaise(e, true); });
     uni.forEach(function(e){ if (e) addRaise(e, false); });
+    (deals || []).forEach(function(x){
+      if (!x || !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(x.day)) || !CAP_TL_LABEL[x.kind]) return;
+      out.push({ day: x.day, kind: x.kind, ticker: x.ticker || '', name: x.name || '', headline: x.headline || '', link: x.link || '',
+        amount: x.amountUsd > 0 ? Number(x.amountUsd) : null, verified: true, dupe: false, deal: x, at: Date.parse(x.day + 'T12:00:00Z') });
+    });
     var quarters = ic && ic.ipos && Array.isArray(ic.ipos.byQuarter) ? ic.ipos.byQuarter : [];
     var seenIpo = {};
     quarters.forEach(function(q){
@@ -24488,7 +24544,8 @@ ${renderExportBindings()}
     var counts = { all: inWindow.length };
     inWindow.forEach(function(e){ counts[e.kind] = (counts[e.kind] || 0) + 1; });
     var shown = inWindow.filter(function(e){ return type === 'all' || e.kind === type; });
-    var raised = 0, returned = 0, ipoN = 0, spacN = 0, checkN = 0;
+    var raised = 0, returned = 0, waiting = 0, ipoN = 0, spacN = 0, checkN = 0;
+    var byDeal = !!capDeals();
     shown.forEach(function(e){
       if (e.kind === 'ipo') ipoN++;
       if (e.kind === 'spac') spacN++;
@@ -24497,6 +24554,9 @@ ${renderExportBindings()}
       if (!w) return;
       w.count++;
       if (e.dupe || e.amount == null) return;
+      // Announced is not sold: its own line, never in the bars.
+      if (e.deal && e.deal.state === 'announced'){ waiting += e.amount; return; }
+      if (e.deal && (e.deal.state === 'talks' || e.deal.state === 'stopped')) return;
       if (e.kind === 'buyback'){ w.down += e.amount; returned += e.amount; }
       else { w.up += e.amount; w.byKind[e.kind] = (w.byKind[e.kind] || 0) + e.amount; raised += e.amount; }
     });
@@ -24508,8 +24568,8 @@ ${renderExportBindings()}
         (t[0] === 'all' ? '' : '<i class="cap-tl-dot cap-tl-' + t[0] + '" aria-hidden="true"></i>') + escapeHtml(t[1]) + ' <small>' + n + '</small></button>';
     }).join('') + '</div>';
     var kpis = '<div class="cap-tl-kpis">' +
-      (type === 'buyback' ? '' : '<span><small>Raised (stated)</small><b>' + escapeHtml(cxDollars(raised)) + '</b></span>') +
-      (type === 'all' || type === 'buyback' ? '<span><small>Buybacks (stated)</small><b>' + escapeHtml(cxDollars(returned)) + '</b></span>' : '') +
+      (type === 'buyback' ? '' : '<span><small>' + (byDeal ? 'Raised' : 'Raised (stated)') + '</small><b>' + escapeHtml(cxDollars(raised)) + '</b>' + (waiting > 0 ? '<em>plus ' + escapeHtml(cxDollars(waiting)) + ' announced, not confirmed sold</em>' : '') + '</span>') +
+      (type === 'all' || type === 'buyback' ? '<span><small>' + (byDeal ? 'Buybacks approved' : 'Buybacks (stated)') + '</small><b>' + escapeHtml(cxDollars(returned)) + '</b>' + (byDeal ? '<em>limits set by boards, not shares bought</em>' : '') + '</span>' : '') +
       (type === 'all' || type === 'ipo' || type === 'spac' ? '<span><small>New listings</small><b>' + (ipoN + spacN) + '</b><em>' + ipoN + ' IPO' + (ipoN === 1 ? '' : 's') + ' · ' + spacN + ' SPAC' + (spacN === 1 ? '' : 's') + '</em></span>' : '') +
       (checkN ? '<span><small>Need a source check</small><b>' + checkN + '</b><em>left out of the chart</em></span>' : '') +
     '</div>';
@@ -24528,9 +24588,10 @@ ${renderExportBindings()}
         return '<span class="cap-tl-type cap-tl-' + e.kind + '">' + escapeHtml(CAP_TL_LABEL[e.kind]) + '</span>' +
           (e.verified ? '' : '<span class="cap-tl-check" title="The headline does not clearly name the issuer and a company-level deal.">check</span>') + ' ' +
           (e.link ? '<a href="' + escapeHtml(e.link) + '" target="_blank" rel="noopener noreferrer">' + h + '</a>' : h) +
-          (e.dupe ? ' <small class="cap-tl-dupe">same deal as another row, counted once</small>' : '');
+          (e.dupe ? ' <small class="cap-tl-dupe">same deal as another row, counted once</small>' : '') +
+          (capDealNote(e.deal) ? ' <small class="cap-tl-dupe">' + escapeHtml(capDealNote(e.deal)) + '</small>' : '');
       }, sort: function(e){ return e.kind; } },
-      { label: 'Stated amount', num: true, cell: function(e){ return e.amount == null ? '<span class="muted">—</span>' : escapeHtml(cxDollars(e.amount)); }, sort: function(e){ return e.amount; } }
+      { label: byDeal ? 'Amount' : 'Stated amount', num: true, cell: function(e){ return e.amount == null ? '<span class="muted">—</span>' : escapeHtml(cxDollars(e.amount)); }, sort: function(e){ return e.amount; } }
     ];
     var phone = false;
     try { phone = window.matchMedia('(max-width: 640px)').matches; } catch (_) {}
@@ -24545,7 +24606,9 @@ ${renderExportBindings()}
       : VIEWS.tableHtml(cols, shown.slice(0, limit), { key: 'capital-timeline', cls: 'cap-tl-table', empty: 'No events.' });
     var more = shown.length > limit ? '<button type="button" class="cap-tl-more" data-cap-tl-more>Show all ' + shown.length + ' events</button>' : '';
     root.innerHTML = chips + kpis + capTlChartHtml(weeks, type) + legend + table + more +
-      '<p class="cap-tl-note">Raises and buybacks cover the tracked stocks only, from news headlines with a stated amount; IPOs and SPACs cover every US listing. Weeks start on Monday. Amounts are as stated in the headline or deal size, not filed totals.</p>';
+      '<p class="cap-tl-note">' + (byDeal
+        ? 'Each deal counts once, at the size it was sold for when a headline or filing gives one. Order books, plans, weekly buyback notices, insider sales and other companies\\' deals are left out. The list comes from news headlines about the tracked stocks, so a deal no headline named can be missing; IPOs and SPACs cover every US listing. Weeks start on Monday.'
+        : 'Raises and buybacks cover the tracked stocks only, from news headlines with a stated amount; IPOs and SPACs cover every US listing. Weeks start on Monday. Amounts are as stated in the headline or deal size, not filed totals.') + '</p>';
   }
 
   // --- Pending buyouts (Events tab) -----------------------------------------
@@ -24986,6 +25049,8 @@ ${renderExportBindings()}
     var root = $('ipo-credit-root'); var empty = $('ipo-credit-empty'); var eye = $('ipo-credit-eyebrow');
     if (!root) return;
     renderCapTimeline();
+    // The desk reads its deals from this file too: draw it again once it is in.
+    if (ipoCreditState.data && capitalRaisesState.data && !capitalRaisesState.loading) renderCapitalRaises();
     var d = ipoCreditState.data;
     if (!d){ stateInto(root, 'loading', { name: 'IPOs & credit' }); return; }
     if (d.loadError || (!d.ipos && !d.raises && !d.credit)){
@@ -32276,6 +32341,12 @@ ${renderExportBindings()}
     if (e.type === 'market') return 'market';
     return 'macro';
   }
+  // "12 events and 3 news headlines": the day's headlines sit in the list, but
+  // nobody scheduled them, so they are counted apart.
+  function calCountText(list){
+    var news = list.filter(function(e){ return e.observed; }).length, n = list.length - news;
+    return n + ' event' + (n === 1 ? '' : 's') + (news ? ' and ' + news + ' news headline' + (news === 1 ? '' : 's') : '');
+  }
   // Translate the date list into an entry-risk posture. This deliberately uses
   // only scheduled facts: it warns about gaps without pretending to forecast
   // the event's direction.
@@ -32289,7 +32360,9 @@ ${renderExportBindings()}
     // that survive ingestion filters. Keep them visible in month/day detail, but do
     // not let a low-importance row manufacture a binary-risk warning or crowd
     // a genuinely market-moving release out of "First scheduled risk".
-    var riskFuture = future.filter(function(x){ return x.event.importance !== 'low' && x.event.type !== 'holiday'; });
+    // A news headline of the day (observed) was never scheduled, so it is no
+    // event risk either; it stays readable in the day list.
+    var riskFuture = future.filter(function(x){ return x.event.importance !== 'low' && x.event.type !== 'holiday' && !x.event.observed; });
     var today = riskFuture.filter(function(x){ return x.days === 0; }).map(function(x){ return x.event; });
     var tomorrow = riskFuture.filter(function(x){ return x.days === 1; }).map(function(x){ return x.event; });
     var first = riskFuture.length ? riskFuture[0].event : null;
@@ -33465,7 +33538,7 @@ ${renderExportBindings()}
     // the VIEWED MONTH) so the badges match the list or grid.
     var counts = { all: 0, earnings: 0, catalysts: 0, reports: 0, fomc: 0, macro: 0, market: 0 };
     data.events.forEach(function(e){
-      if (!inScope(e)) return;
+      if (e.observed || !inScope(e)) return;
       counts.all++;
       if (e.type === 'earnings') counts.earnings++;
       else if (e.type === 'catalyst') counts.catalysts++;
@@ -33487,8 +33560,7 @@ ${renderExportBindings()}
     // Eyebrow keeps the whole-window horizon context; the month bar (below)
     // owns the current-month label + count.
     if (eyebrow){
-      var totalAll = data.events.length;
-      eyebrow.textContent = totalAll + ' event' + (totalAll === 1 ? '' : 's') +
+      eyebrow.textContent = calCountText(data.events) +
         (data.windowEnd ? ' · through ' + fmtCalendarDateShort(data.windowEnd) : '');
     }
     // Filter by type, then group the VIEWED MONTH's events by every covered
@@ -33509,7 +33581,7 @@ ${renderExportBindings()}
     });
     Object.keys(groups).forEach(function(date){ groups[date].sort(calEventPriorityCompare); });
     dateOrder.sort();
-    var monthCount = filtered.length;
+    var monthCount = calCountText(filtered);
     // Last four earnings-day moves as tiny bars, scaled together with the
     // implied move so "usually moves more than priced" is visible.
     function calLastMovesHtml(list, implied){
@@ -33571,7 +33643,7 @@ ${renderExportBindings()}
             confPill +
             ' <span class="cal-chip-text">' + escapeHtml(e.title || 'Catalyst') + '</span>';
         } else {
-          label = '<span class="cal-chip-tag">' + escapeHtml(calendarTypeLabel(e.type)) + '</span> ' +
+          label = '<span class="cal-chip-tag">' + escapeHtml(e.observed ? 'News' : calendarTypeLabel(e.type)) + '</span> ' +
             (e.time ? '<span class="cal-chip-time">' + escapeHtml(e.time) + '</span> ' : '') +
             '<span class="cal-chip-text">' + escapeHtml(e.title) + '</span>' +
             // Market dates (lib/market-dates.mjs) carry a one-line why.
@@ -33618,7 +33690,7 @@ ${renderExportBindings()}
     if (layout === 'agenda'){
       var agenda = {};
       var agendaDates = [];
-      var agendaCount = 0;
+      var agendaList = [];
       data.events.forEach(function(e){
         if (!calendarTypeMatches(e.type, calendarState.type)) return;
         var hit = false;
@@ -33628,12 +33700,12 @@ ${renderExportBindings()}
           if (!agenda[date]){ agenda[date] = []; agendaDates.push(date); }
           agenda[date].push(e);
         });
-        if (hit) agendaCount++;
+        if (hit) agendaList.push(e);
       });
       agendaDates.sort();
       Object.keys(agenda).forEach(function(date){ agenda[date].sort(calEventPriorityCompare); });
       var agendaBar = '<div class="cal-monthbar cal-agendabar">' + layoutToggle +
-          '<span class="cal-monthbar-count">' + agendaCount + ' event' + (agendaCount === 1 ? '' : 's') + ' in the next 14 days</span>' +
+          '<span class="cal-monthbar-count">' + calCountText(agendaList) + ' in the next 14 days</span>' +
         '</div>';
       var agendaBody;
       if (agendaDates.length){
@@ -33689,7 +33761,7 @@ ${renderExportBindings()}
         '<span class="cal-monthbar-label">' + escapeHtml(fmtCalendarMonth(viewYm)) + '</span>' +
         '<button type="button" class="cal-nav-btn" data-cal-nav="next"' + (viewYm >= maxYm ? ' disabled' : '') + ' aria-label="Next month">›</button>' +
         (viewYm !== todayYm ? '<button type="button" class="cal-today-btn" data-cal-nav="today">Today</button>' : '') +
-        '<span class="cal-monthbar-count">' + monthCount + ' event' + (monthCount === 1 ? '' : 's') + '</span>' +
+        '<span class="cal-monthbar-count">' + monthCount + '</span>' +
       '</div>';
     var grid = '<div class="cal-grid" role="grid" aria-label="' + escapeHtml(fmtCalendarMonth(viewYm)) + ' calendar">' +
         WD.map(function(w){ return '<span class="cal-grid-wd" role="columnheader">' + w + '</span>'; }).join('') +
@@ -33699,7 +33771,7 @@ ${renderExportBindings()}
     var detail;
     if (sel && groups[sel] && groups[sel].length){
       detail = '<div class="cal-detail">' + renderDayRow(sel) + '</div>';
-    } else if (monthCount === 0){
+    } else if (!filtered.length){
       var what = calendarState.type === 'all' ? '' : '“' + escapeHtml(calendarPillLabel(calendarState.type)) + '” ';
       detail = '<div class="cal-detail cal-detail-empty">' +
         (data.loadError
@@ -34677,17 +34749,19 @@ ${renderExportBindings()}
       var vc = Number(r.valueChange);
       return isFinite(vc) ? vc : 0;
     }
+    // A holding with no matched ticker goes by its issuer name, not a dash.
+    function nameOf(r){ var t = tickerOrFallback(r); return t === '—' && r.name ? decodeIssuerName(r.name) : t; }
     var firms = [];
     Object.keys(perFirm).forEach(function(name){
       var f = perFirm[name] || {};
       var bought = 0, sold = 0, nb = 0, ns = 0, topB = null, topS = null;
       (Array.isArray(f.topBought) ? f.topBought : []).forEach(function(r){
         var v = flow(r); if (!(v > 0)) return;
-        bought += v; nb++; if (!topB || v > topB.v) topB = { t: tickerOrFallback(r), v: v };
+        bought += v; nb++; if (!topB || v > topB.v) topB = { t: nameOf(r), v: v };
       });
       (Array.isArray(f.topSold) ? f.topSold : []).forEach(function(r){
         var v = flow(r); if (!(v < 0)) return;
-        sold += v; ns++; if (!topS || v < topS.v) topS = { t: tickerOrFallback(r), v: v };
+        sold += v; ns++; if (!topS || v < topS.v) topS = { t: nameOf(r), v: v };
       });
       if (!nb && !ns) return;
       firms.push({ name: f.firm || name, bought: bought, sold: sold, net: bought + sold, nb: nb, ns: ns, topB: topB, topS: topS });
@@ -34699,22 +34773,24 @@ ${renderExportBindings()}
     if (!(maxSide > 0)) return '';
     var netBuyers = firms.filter(function(f){ return f.net > 0; }).length;
     var rows = firms.map(function(f){
-      var tip = f.name + ' · bought about ' + fmtMoney(f.bought) + ' across ' + f.nb + ' names' + (f.topB ? ' (largest ' + f.topB.t + ' ' + fmtSigned(f.topB.v) + ')' : '') +
-        ' · sold about ' + fmtMoney(-f.sold) + ' across ' + f.ns + ' names' + (f.topS ? ' (largest ' + f.topS.t + ' ' + fmtSigned(f.topS.v) + ')' : '') +
+      var tip = 'Bought about ' + fmtMoney(f.bought) + ' across ' + f.nb + (f.nb === 1 ? ' name' : ' names') + (f.topB ? ' (largest ' + f.topB.t + ' ' + fmtSigned(f.topB.v) + ')' : '') +
+        ' · sold about ' + fmtMoney(-f.sold) + ' across ' + f.ns + (f.ns === 1 ? ' name' : ' names') + (f.topS ? ' (largest ' + f.topS.t + ' ' + fmtSigned(f.topS.v) + ')' : '') +
         ' · net ' + fmtSigned(f.net);
-      return '<div class="f13mv-row" title="' + escapeHtml(tip) + '">' +
+      // A row opens on a click, a tap or the keyboard: a hover tooltip never
+      // showed on a touch screen.
+      return '<details class="f13mv-item"><summary class="f13mv-row">' +
         '<span class="f13mv-name">' + escapeHtml(f.name) + '</span>' +
         '<span class="f13mv-track">' +
           '<span class="f13mv-half f13mv-sell"><i style="width:' + (-f.sold / maxSide * 100).toFixed(1) + '%"></i></span>' +
           '<span class="f13mv-half f13mv-buy"><i style="width:' + (f.bought / maxSide * 100).toFixed(1) + '%"></i></span>' +
         '</span>' +
         '<span class="f13mv-net ' + (f.net > 0 ? 'is-pos' : f.net < 0 ? 'is-neg' : '') + '">' + escapeHtml(fmtSigned(f.net)) + '</span>' +
-      '</div>';
+      '</summary><p class="f13mv-more">' + escapeHtml(tip) + '</p></details>';
     }).join('');
     return '<section class="f13mv" aria-label="Buying and selling by manager">' +
       '<div class="chart-head"><h3>Who bought and who sold</h3>' +
         '<span class="f13mv-key"><i class="is-neg"></i>Sold <i class="is-pos"></i>Bought</span></div>' +
-      '<p class="f13mv-sub">' + netBuyers + ' of ' + firms.length + ' managers added more than they cut last quarter. Hover a row for the biggest single move.</p>' +
+      '<p class="f13mv-sub">' + netBuyers + ' of ' + firms.length + ' managers added more than they cut last quarter. Open a row for its biggest single moves.</p>' +
       '<div class="f13mv-rows">' + rows + '</div>' +
       '<p class="chart-foot">Each manager\\u2019s 20 biggest adds and 20 biggest cuts, valued as shares changed × the quarter-end price, so a holding that only rose in price does not count as buying. Smaller moves are left out.</p>' +
     '</section>';
