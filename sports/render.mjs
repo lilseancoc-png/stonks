@@ -13,6 +13,7 @@ import { nbaRankings } from './nba-rankings.mjs';
 import { nbaPlays } from './nba-plays.mjs';
 import { nbaWorkspace } from './nba.mjs';
 import { sportsCardViewFactory } from './player-view.mjs';
+import { sportsAllPicks } from './all-picks.mjs';
 
 import { I18N_LANGS, i18nPickerHtml, renderI18nJs, renderI18nCss } from '../scripts/render/i18n-client.mjs';
 
@@ -20,20 +21,24 @@ import { I18N_LANGS, i18nPickerHtml, renderI18nJs, renderI18nCss } from '../scri
 const SPORTS_STAT_CATALOG = Object.fromEntries(Object.entries(SPORTS_STATS).map(([lg, list]) => [lg, list.map((s) => ({ id: s.id, label: s.label, short: s.short, group: s.group, model: !!s.model }))]));
 
 const icons = {
+  'sports-all-picks': '<path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/>',
   'sports-nba': '<circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5v19"/><path d="M5.3 5.3c2.6 2.4 2.6 11 0 13.4M18.7 5.3c-2.6 2.4-2.6 11 0 13.4"/>',
   'sports-nfl': '<path d="M20.5 3.5c-6-1-12.6.9-15.7 4S2.5 17.5 3.5 20.5c3 1 10-.2 13.2-3.3s4.8-9.7 3.8-13.7z"/><path d="m9 15 6-6M10.5 10.5l3 3M12.5 8.5l3 3M8.5 12.5l3 3"/>',
   'sports-mlb': '<circle cx="12" cy="12" r="9.5"/><path d="M6.2 4.6c2.3 2.2 2.3 12.6 0 14.8M17.8 4.6c-2.3 2.2-2.3 12.6 0 14.8"/><path d="m7.6 8 1.6-.4M7.9 12h1.6M7.6 16l1.6.4M16.4 8l-1.6-.4M16.1 12h-1.6M16.4 16l-1.6.4"/>',
   'sports-soccer': '<circle cx="12" cy="12" r="9.5"/><path d="m12 7.5 4.3 3.1-1.6 5h-5.4l-1.6-5z"/><path d="M12 2.5v5M16.3 10.6l4.6-1.4M14.7 15.6l2.8 4M9.3 15.6l-2.8 4M7.7 10.6 3.1 9.2"/>',
   'sports-pick-builder': '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/><path d="m15 16 1.5 1.5L19 15"/>',
 };
+// The first label is the page the site opens on; the tab order is SPORTS_PAGE_IDS.
 const labels = {
   "sports-nba": "NBA",
   "sports-nfl": "NFL",
   "sports-mlb": "MLB",
   "sports-soccer": "Soccer",
-  "sports-pick-builder": "Pick Builder"
+  "sports-pick-builder": "Pick Builder",
+  "sports-all-picks": "All picks"
 };
 const introductions = {
+  "sports-all-picks": "Every recommended player line and moneyline, with the sportsbook to use.",
   "sports-nba": "Find a player to compare game logs, previous lines and opponent defense. Private research and paper picks only.",
   "sports-nfl": "One PrizePicks prop from each team per game, player analysis and a win/bust track record. Private research and paper picks only.",
   "sports-mlb": "The best PrizePicks props per game, hitter and pitcher analysis, team bets and a win/bust track record. Private research and paper picks only.",
@@ -41,7 +46,7 @@ const introductions = {
   "sports-pick-builder": "Put 1 to 6 picks together with the payout your app shows, see the chance it hits and what it is worth, and save it as a paper pick. Nothing is ever placed with a sportsbook."
 };
 const aliases = {
-    sports: 'sports-nba', nba: 'sports-nba', basketball: 'sports-nba', nfl: 'sports-nfl', football: 'sports-nfl', mlb: 'sports-mlb', baseball: 'sports-mlb', soccer: 'sports-soccer', 'football-soccer': 'sports-soccer', epl: 'sports-soccer', 'premier-league': 'sports-soccer', 'pick-builder': 'sports-pick-builder', 'sports-picks': 'sports-pick-builder', 'paper-picks': 'sports-pick-builder',
+    sports: 'sports-nba', nba: 'sports-nba', basketball: 'sports-nba', nfl: 'sports-nfl', football: 'sports-nfl', mlb: 'sports-mlb', baseball: 'sports-mlb', soccer: 'sports-soccer', 'football-soccer': 'sports-soccer', epl: 'sports-soccer', 'premier-league': 'sports-soccer', 'pick-builder': 'sports-pick-builder', 'sports-picks': 'sports-pick-builder', 'paper-picks': 'sports-pick-builder', 'all-picks': 'sports-all-picks', picks: 'sports-all-picks',
 };
 
 export function renderSports() {
@@ -49,7 +54,8 @@ export function renderSports() {
     [code, siteLocale('sports', readFileSync(new URL(`../i18n/${code}.json`, import.meta.url), 'utf8'))]));
   const styles = readFileSync(new URL('./shell.css', import.meta.url), 'utf8') + renderI18nCss() + chartHoverCss + renderSportsCss()
     + readFileSync(new URL('./player-view.css', import.meta.url), 'utf8')
-    + readFileSync(new URL('./nba.css', import.meta.url), 'utf8');
+    + readFileSync(new URL('./nba.css', import.meta.url), 'utf8')
+    + readFileSync(new URL('./all-picks.css', import.meta.url), 'utf8');
   const app = `(() => {
   "use strict";
   const escapeHtml = s => String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -60,6 +66,7 @@ export function renderSports() {
     nbaPlays: ${nbaPlays.toString()},
     nbaRankings: ${nbaRankings.toString()},
     cardView: ${sportsCardViewFactory.toString()},
+    allPicks: ${sportsAllPicks.toString()},
     oddsCalc: (${oddsCalcFactory.toString()})(),
     decodePrefill: ${sportsDecodePrefill.toString()},
     statCatalog: ${JSON.stringify(SPORTS_STAT_CATALOG)},

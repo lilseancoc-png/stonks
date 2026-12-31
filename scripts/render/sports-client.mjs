@@ -5461,6 +5461,8 @@ export function sportsFactory(host, doc, options) {
 
   function load(page, force) {
     state.page = page;
+    // Every sport's picks in one list: its own page (sports/all-picks.mjs).
+    if (picks && page === picks.PAGE) { picks.load(force); return; }
     bind(page);
     if (leagueOf(page) && options.owner()) syncPlayerFromUrl(page, leagueOf(page));
     if (page === BUILDER && options.owner()) { applyPrefill(); pb.evaluation = null; pb.evalErr = null; }
@@ -5523,11 +5525,12 @@ export function sportsFactory(host, doc, options) {
     leaders(lg, data, set) { const Q = league(lg).leaders; Q.data = data; Object.assign(Q, set || {}); return leadersBody(lg); },
     leadMatch,
   };
+  const picks = options.allPicks?.(host, doc, { escape, team, api, fmtTime, zone, seg, emptyBox, owner: options.owner });
   // The optional card view of a player page (sports/player-view.mjs).
   cards = options.cardView ? options.cardView(host, doc, { state, league, leagueOf, api, part, escape, team, label, unitWord, isNum, gv, f1, fv, avgOf, gamesN, pct0, ord, STAT_SETS, statGroup, UNIT_MANY,
     keyStats, latestSeason, seasonLabel, opportunityStat, groupName, scoreWord, fmtDay, fmtWhen, shortDate, etDate: etDateOf, zone, bookName, lhOdds, frame, axisTicks, yAxis, svgOpen, refLines, hoverAttr, tipAttr,
     seg, selectHtml, emptyBox, errorBox, photo: (lg, p, size) => (ownPage(lg) ? nbaView.photo(p, size) : ''), forecastBlockHtml, advancedHtml, recentGamesHtml, loadLines, openPlayer, focusIn, repaintPlayer: (page, lg) => paint(page, 'player', playerPanelHtml(lg)) }) : null;
   return { load, priceOf, neverBoth, evCheckHtml, availHtml, fcInputsHtml, legAvailHtml, linesTest, calcHtml, calcSet, calcOutHtml, calc,
     // For the smoke test only (2026-12-23).
-    pageTest: { dataChip, bestBetsHtml, teamsBody, league, cards, cardsFor, forecastBlock: forecastBlockHtml, playerTabHtml, linesBody, legChartHtml, hitText, tiesText, listedHtml, tokens } };
+    pageTest: { picks, dataChip, bestBetsHtml, teamsBody, league, cards, cardsFor, forecastBlock: forecastBlockHtml, playerTabHtml, linesBody, legChartHtml, hitText, tiesText, listedHtml, tokens } };
 }
