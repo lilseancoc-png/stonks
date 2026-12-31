@@ -290,7 +290,7 @@
   }
 
 
-  var SITE_MAP = [["today","Today","Today","What is happening in the market right now",0,[["home","Home","","A one-screen overview of the market and every part of the site.",0,""],["brief","Market brief","Brief","A short digest of what moved, why, and what is coming up next.",0,"daily-brief"],["whats-changed","What changed","Since yesterday diff changes new walls crosses streaks insiders","What is new since the previous trading day: option walls and trades, average crosses, streaks, filings and insider trades.",0,"daily-brief"],["overnight","Overnight markets","","How Asian and European markets traded before the US open, and which US stocks they tend to lead.",0,"daily-brief"],["past-day","Past days","Time machine history date picker archive replay","Pick an earlier trading day and see the heatmap and index moves as they were.",0,"daily-brief"],["news","News","News desk","Market-moving stock and economic headlines, most important first.",0,""],["heatmap","Heatmap","","Every tracked stock as a tile: size is company value, color is how much it moved.",0,""],["calendar","Calendar","","Upcoming earnings reports, economic releases and Fed meetings.",0,""]]],["stocks","Stocks","Stocks","Look up, screen, compare and follow companies",0,[["stock","Look up a stock","Stock page quote ticker company chart","One company: its price chart, key numbers, news, earnings, options and who owns it.",0,""],["grade","Grade a stock","Grade a ticker stock report Look up","One stock in depth: its grade, setup signals, fundamentals and the option contract to trade.",1,""],["tickers","All stocks","Tickers","Every stock the site follows, with its price, returns and sector.",0,"screener"],["market-map","Market map","Fear map scatter chart wall sparklines correlation crowding breadth short interest crowded shorts","Every tracked stock on one screen: options fear, any two numbers, every chart, what moves together, breadth and short interest.",0,"screener"],["ma-tracker","Moving averages","MA tracker crossover","Stocks sitting close to their 20, 50, 100 or 200-day average price.",0,"price-signals"],["streaks","Up/down streaks","Streaks green red","Stocks on a run of up days or down days in a row.",0,"price-signals"],["volume","Trading volume","Volume shares","Days when a stock traded many more or fewer shares than usual.",0,"price-signals"],["compare","Compare stocks","Compare companies","Line up a few companies side by side on price, growth and valuation.",0,""],["f13","Who owns what","SEC ownership 13F Form 4 insider","What big investment funds bought and sold last quarter, plus recent insider trades.",0,"ownership"],["pending-buyouts","Pending buyouts","M&A mergers","Announced and rumored takeovers, and how far along each deal is.",0,"ownership"]]],["earnings","Earnings","Earnings","Results, what management said, and how peers react",0,[["earnings-week","Earnings week ahead","Earnings board implied move expected move straddle this week","Every covered report in the next 10 days: the move options expect next to the stock’s own past moves.",0,"earnings-hub"],["earnings","Earnings results","Earnings tracker","Which companies beat or missed expectations this season, and how their stocks reacted.",0,"earnings-hub"],["calls","Earnings calls","","What management said on each company’s latest earnings call, and what changed.",0,"earnings-hub"],["spillover","Earnings ripple effects","Event spillover","How one company’s earnings tend to move the other stocks in its industry.",0,"earnings-hub"]]],["options","Options activity","Options","Where traders are placing bets",0,[["flow","Unusual options trades","Unusual flow","Option trades far bigger than normal for that stock, a sign someone expects a move.",0,""],["oi","Options walls","Gamma exposure GEX","Price levels where large option positions can slow a stock down or speed it up.",0,""],["iv-trend","Rising volatility","Trending IV implied volatility","Stocks whose options are pricing in a bigger move than usual.",0,""]]],["market","Markets & economy","Market","The big picture: rates, commodities, mood, money and history",0,[["bonds-usd","Rates & the dollar","Bonds & USD Fed","Treasury yields, the US dollar and what the Fed is expected to do next.",0,""],["commodities","Commodities","","Oil, gold, copper and other raw materials, and the stocks that move with them.",0,"commodities-hub"],["central-bank-gold","Central-bank gold","","How much gold the world’s central banks are buying or selling.",0,"commodities-hub"],["fear-greed","Market mood","Fear & Greed","CNN’s Fear & Greed index: whether investors are acting scared or greedy, from 0 to 100.",0,"sentiment"],["crowd","Crowd & positioning","Positioning put call ratio COT commitments of traders margin debt short volume borrow fee Reddit mentions Wikipedia Stocktwits Kalshi odds perps Hyperliquid leveraged ETF flows","How traders are positioned and where the crowd is looking: put/call ratios, futures, margin debt, short selling, attention, odds.",0,"sentiment"],["prediction-markets","Prediction markets","Kalshi Polymarket odds betting markets election odds Fed cut odds tariffs ceasefire war recession odds event contracts what traders are betting on","What traders on Kalshi and Polymarket bet on: the Fed, policy, elections, wars, crypto and companies, and the stocks each bet could move.",0,"sentiment"],["search-interest","Search trends","Search interest Google","Which market themes people are searching for more or less this week.",0,"sentiment"],["capital-raises","Capital markets","Capital raises share sales buybacks IPOs credit issuance debt","Companies selling stock or debt or buying shares back, upcoming IPOs, and how easily companies and households can borrow.",0,""],["history-rhymes","Booms & busts","History rhymes historical case studies railroad railway mania panic of 1873 telecom fiber dot-com bubble 2008 financial crisis housing subprime AI data center buildout GPU debt depreciation credit default swaps CDS credit spreads default risk Merton","Railroads, telecom fiber and the 2008 housing crash beside today’s AI data center buildout, and how many of their warning signs show now.",0,"history-hub"],["pattern-lab","Pattern lab","Seasonality","Repeating patterns such as seasonality and how stocks behave after big moves.",0,"history-hub"],["index-cal","Daily index moves","Index calendar","A month grid of the major index funds’ daily moves, showing which days the whole market joined in.",0,"history-hub"]]],["industry","Industry trends","Industry","Real-world data behind the AI and chip trade",0,[["ai-capex","AI spending","AI CapEx","How much the biggest tech companies are spending on AI data centers.",0,"ai-hub"],["ai-disruption","AI disruption","AI launches labs OpenAI Anthropic Google Gemini Microsoft Copilot Meta xAI Grok release notes software disruption SaaS capture score","What the AI labs ship, how ready each launch is to take customers from traditional software, and which companies it targets.",0,"ai-hub"],["ram-prices","Memory chip prices","RAM prices DRAM","Weekly prices for computer memory, a read on the chip cycle.",0,"chip-prices"],["accelerator-prices","GPU cloud prices","Accelerator","What it costs to rent AI chips by the hour, a read on AI demand.",0,"chip-prices"]]],["learn","Learn & help","Learn","Guides and when the data updates",0,[["cheatsheet","Options guide","Buyer's manual","A plain-English guide to buying options: calls, puts, risk and timing.",0,"guides"],["chart-patterns","Chart patterns","","What common chart shapes look like and how traders read them.",0,"guides"],["glossary","Glossary","Words terms definitions meaning C/P OI IV percentile gamma","Plain-English meanings for the options and market words used on this site.",0,"guides"],["timeline","When data updates","Refresh schedule timeline","When each part of the site refreshes during the trading day.",0,"guides"],["contact","Send us a message","Contact us feedback message email support help question bug report","Send the site owners a question, idea or bug report, with an email or social link if you want a reply.",0,""],["privacy","Privacy Policy","","What this site collects and how it is used.",1,""],["terms","Terms of Use","","The terms for using this site. Nothing here is investment advice.",1,""]]],["owner","Owner · Desk","Owner","The private daily read",1,[["mission-control","Mission Control","All windows several pages at once multi view dashboard wall watch","Several pages live on one screen. Tap one to jump into it, or leave them all up and watch.",0,""],["owner-market-brief","Owner Market Brief","Private digest outlook predictions scenarios research","The full site read, with private research, conditional paths, counterevidence and a curated review shortlist.",0,"owner-brief"],["narratives","Market themes","Narratives","The big stories driving money right now, such as AI spending, and which stocks ride them.",0,"owner-brief"],["nightly-analyst","Nightly analyst","AI analyst evening review night note engine trades Top Picks Webull fills data health AI spend charts findings","Each trading evening an AI reads the day's trades, fills, data checks and AI spend, and writes a short note with charts.",0,"owner-brief"],["market","Market analysis","","The cross-asset tape, risk barometer and regime history.",0,"market-risk"],["risk","Risk analysis","","Seven risk desks read together, with the reason when they disagree.",0,"market-risk"],["bottom-tracker","Bottom tracker","","Signs the market is washing out and turning.",0,"market-risk"],["unified-signal-engine","Unified Signal Engine","","Existing decisions with separate investment and trading perspectives.",0,""]]],["owner-ideas","Owner · Trades","Trades","Trade ideas and how they worked out",1,[["picks","Top picks","","The model’s highest-conviction option contracts for today.",0,""],["open-picks","Open picks","Check a position you hold Personal tools","Every open Webull paper trade, Top Picks and the strategy engines, with copy-ready trade lines and a checker for a contract you hold.",0,""],["track","Top Picks track record","","How every closed pick worked out.",0,""],["my-trades","My trades","Discretionary hand trades personal record owner trades Webull app quantamental","The trades you place by hand in Webull, with your own record, kept apart from the engines and Top Picks.",0,""],["engines","Strategy engines","Paper engines earnings macro technicals fundamentals flow reversion downside puts trend momentum rotation multi-asset allocator ERN MAC TEC FUN FLO REV DWN TRD MOM ROT","Ten rules-only paper engines beside Top Picks, each with its own trades and record, and the Allocator’s read of every setup.",0,""],["strategies","Strategy builder","Strategies","Pick a stock and build a defined-risk options trade, with its profit and loss at expiry.",0,""],["leaps","LEAPS","","Names scored for a one- to two-year options hold.",0,"idea-desks"],["stocks","Stock picks","Daily DCA dial VOO QQQ","Quality companies on a dip, as shares rather than options, and your daily VOO and QQQ amount.",0,"idea-desks"],["levetf","Leveraged ETFs","","Leveraged ETF setups from the same engine, with sizing for your account.",0,"idea-desks"],["rotation","Sector rotation","","Strong names sold with their sector that are now turning back up, with sizing for your account.",0,"idea-desks"]]],["owner-research","Owner · Research","Research","Private studies and data",1,[["quant-labs","Quant labs","Market odds drawdown chance calibration factors volatility forecast annual report risk factors registry","Chance of a market fall, how honest the site's stated chances have been, factor and volatility reads, changes in company reports.",0,"research-labs"],["quant","Owner Lab","","Research screens, stored records, tests and gates, Regime Lab and the loop.",0,"research-labs"],["earnings-forecast","Earnings Forecast","Quarterly full-year valuation company history revenue EPS industry model","Quarterly forecasts for the top 20 covered companies, company history, full-year valuation and linked industry evidence.",0,"company-models"],["valuation-lab","Valuation lab","Valuation DCF discounted cash flow fair value intrinsic value price discovery multiples peers PEG book value residual income rate sensitivity reverse DCF what is priced in scenarios tariffs taxes election analysts","Value a stock eight ways in 28 environments, then see what the price assumes and what analysts may be missing.",0,"company-models"],["stock-drivers","What drives each stock","Main driver market sector fundamentals narrative deal re-priced handoff timeline 200-day average why did it move","Which force put each stock where it is against its 200-day average, since when, and which drivers just changed.",0,"company-models"],["historical-data","Historical Data","","The stored history behind the private research.",0,"owner-history"],["party-tracker","Party tracker","Party-Tracker Democrats Republicans president house senate","How the market and each sector did when Democrats or Republicans held the presidency, the House, or the Senate.",0,"owner-history"],["forced-liquidation","Forced Liquidation Tracker","Pledged shares collateral leverage margin","SEC stock pledges, loan terms and estimated price thresholds, with missing terms kept visible.",0,""]]],["owner-admin","Owner · Admin","Admin","Settings and build health",1,[["owner-settings","Settings","Owner settings switches kill switch toggles config controls","Change Top Picks, research and live site switches on the site, with history and undo.",0,"admin"],["running-costs","Running costs","Costs budget spend API bill Claude Gemini Anthropic credit who pays Vercel R2 domain subscriptions","What the site costs to run each day against your budget, and who pays for each service.",0,"admin"],["data-archive","Data archive","Archive storage backup history saved data Mac drive copy R2 dated files missing days","Every day of collected data kept in the private store, what is missing, and how to copy it to your Mac and a drive.",0,"admin"],["update-checker","Update Checker","Build status failures feature health stale missing updates","Build failures and checks of published feature outputs.",0,"admin"]]]];
+  var SITE_MAP = [["today","Today","Today","What is happening in the market right now",0,[["home","Home","","A one-screen overview of the market and every part of the site.",0,""],["brief","Market brief","Brief","A short digest of what moved, why, and what is coming up next.",0,"daily-brief"],["whats-changed","What changed","Since yesterday diff changes new walls crosses streaks insiders","What is new since the previous trading day: option walls and trades, average crosses, streaks, filings and insider trades.",0,"daily-brief"],["overnight","Overnight markets","","How Asian and European markets traded before the US open, and which US stocks they tend to lead.",0,"daily-brief"],["past-day","Past days","Time machine history date picker archive replay","Pick an earlier trading day and see the heatmap and index moves as they were.",0,"daily-brief"],["news","News","News desk","Market-moving stock and economic headlines, most important first.",0,""],["heatmap","Heatmap","","Every tracked stock as a tile: size is company value, color is how much it moved.",0,""],["calendar","Calendar","","Upcoming earnings reports, economic releases and Fed meetings.",0,""]]],["stocks","Stocks","Stocks","Look up, screen, compare and follow companies",0,[["stock","Look up a stock","Stock page quote ticker company chart","One company: its price chart, key numbers, news, earnings, options and who owns it.",0,""],["grade","Grade a stock","Grade a ticker stock report Look up","One stock in depth: its grade, setup signals, fundamentals and the option contract to trade.",1,""],["tickers","All stocks","Tickers","Every stock the site follows, with its price, returns and sector.",0,"screener"],["market-map","Market map","Fear map scatter chart wall sparklines correlation crowding breadth short interest crowded shorts","Every tracked stock on one screen: options fear, any two numbers, every chart, what moves together, breadth and short interest.",0,"screener"],["ma-tracker","Moving averages","MA tracker crossover","Stocks sitting close to their 20, 50, 100 or 200-day average price.",0,"price-signals"],["streaks","Up/down streaks","Streaks green red","Stocks on a run of up days or down days in a row.",0,"price-signals"],["volume","Trading volume","Volume shares","Days when a stock traded many more or fewer shares than usual.",0,"price-signals"],["compare","Compare stocks","Compare companies","Line up a few companies side by side on price, growth and valuation.",0,""],["f13","Who owns what","SEC ownership 13F Form 4 insider","What big investment funds bought and sold last quarter, plus recent insider trades.",0,"ownership"],["pending-buyouts","Pending buyouts","M&A mergers","Announced and rumored takeovers, and how far along each deal is.",0,"ownership"]]],["earnings","Earnings","Earnings","Results, what management said, and how peers react",0,[["earnings-week","Earnings week ahead","Earnings board implied move expected move straddle this week","Every covered report in the next 10 days: the move options expect next to the stock’s own past moves.",0,"earnings-hub"],["earnings","Earnings results","Earnings tracker","Which companies beat or missed expectations this season, and how their stocks reacted.",0,"earnings-hub"],["calls","Earnings calls","","What management said on each company’s latest earnings call, and what changed.",0,"earnings-hub"],["spillover","Earnings ripple effects","Event spillover","How one company’s earnings tend to move the other stocks in its industry.",0,"earnings-hub"]]],["options","Options activity","Options","Where traders are placing bets",0,[["flow","Unusual options trades","Unusual flow","Option trades far bigger than normal for that stock, a sign someone expects a move.",0,""],["oi","Options walls","Gamma exposure GEX","Price levels where large option positions can slow a stock down or speed it up.",0,""],["iv-trend","Rising volatility","Trending IV implied volatility","Stocks whose options are pricing in a bigger move than usual.",0,""]]],["market","Markets & economy","Market","The big picture: rates, commodities, mood, money and history",0,[["bonds-usd","Rates & the dollar","Bonds & USD Fed","Treasury yields, the US dollar and what the Fed is expected to do next.",0,""],["commodities","Commodities","","Oil, gold, copper and other raw materials, and the stocks that move with them.",0,"commodities-hub"],["central-bank-gold","Central-bank gold","","How much gold the world’s central banks are buying or selling.",0,"commodities-hub"],["fear-greed","Market mood","Fear & Greed","CNN’s Fear & Greed index: whether investors are acting scared or greedy, from 0 to 100.",0,"sentiment"],["crowd","Crowd & positioning","Positioning put call ratio COT commitments of traders margin debt short volume borrow fee Reddit mentions Wikipedia Stocktwits Kalshi odds perps Hyperliquid leveraged ETF flows","How traders are positioned and where the crowd is looking: put/call ratios, futures, margin debt, short selling, attention, odds.",0,"sentiment"],["prediction-markets","Prediction markets","Kalshi Polymarket odds betting markets election odds Fed cut odds tariffs ceasefire war recession odds event contracts what traders are betting on","What traders on Kalshi and Polymarket bet on: the Fed, policy, elections, wars, crypto and companies, and the stocks each bet could move.",0,"sentiment"],["search-interest","Search trends","Search interest Google","Which market themes people are searching for more or less this week.",0,"sentiment"],["capital-raises","Capital markets","Capital raises share sales buybacks IPOs credit issuance debt","Companies selling stock or debt or buying shares back, upcoming IPOs, and how easily companies and households can borrow.",0,""],["history-rhymes","Booms & busts","History rhymes historical case studies railroad railway mania panic of 1873 telecom fiber dot-com bubble 2008 financial crisis housing subprime AI data center buildout GPU debt depreciation credit default swaps CDS credit spreads default risk Merton","Railroads, telecom fiber and the 2008 housing crash beside today’s AI data center buildout, and how many of their warning signs show now.",0,"history-hub"],["pattern-lab","Pattern lab","Seasonality","Repeating patterns such as seasonality and how stocks behave after big moves.",0,"history-hub"],["index-cal","Daily index moves","Index calendar","A month grid of the major index funds’ daily moves, showing which days the whole market joined in.",0,"history-hub"]]],["industry","Industry trends","Industry","Real-world data behind the AI and chip trade",0,[["ai-capex","AI spending","AI CapEx","Capital spending at the companies building most of the AI data centers: all of it, not only AI.",0,"ai-hub"],["ai-disruption","AI disruption","AI launches labs OpenAI Anthropic Google Gemini Microsoft Copilot Meta xAI Grok release notes software disruption SaaS capture score","What the AI labs ship, how ready each launch is to take customers from traditional software, and which companies it targets.",0,"ai-hub"],["ram-prices","Memory chip prices","RAM prices DRAM","Weekly prices for computer memory, a read on the chip cycle.",0,"chip-prices"],["accelerator-prices","GPU cloud prices","Accelerator","What it costs to rent AI chips by the hour, a read on AI demand.",0,"chip-prices"]]],["learn","Learn & help","Learn","Guides and when the data updates",0,[["cheatsheet","Options guide","Buyer's manual","A plain-English guide to buying options: calls, puts, risk and timing.",0,"guides"],["chart-patterns","Chart patterns","","What common chart shapes look like and how traders read them.",0,"guides"],["glossary","Glossary","Words terms definitions meaning C/P OI IV percentile gamma","Plain-English meanings for the options and market words used on this site.",0,"guides"],["timeline","When data updates","Refresh schedule timeline","When each part of the site refreshes during the trading day.",0,"guides"],["contact","Send us a message","Contact us feedback message email support help question bug report","Send the site owners a question, idea or bug report, with an email or social link if you want a reply.",0,""],["privacy","Privacy Policy","","What this site collects and how it is used.",1,""],["terms","Terms of Use","","The terms for using this site. Nothing here is investment advice.",1,""]]],["owner","Owner · Desk","Owner","The private daily read",1,[["mission-control","Mission Control","All windows several pages at once multi view dashboard wall watch","Several pages live on one screen. Tap one to jump into it, or leave them all up and watch.",0,""],["owner-market-brief","Owner Market Brief","Private digest outlook predictions scenarios research","The full site read, with private research, conditional paths, counterevidence and a curated review shortlist.",0,"owner-brief"],["narratives","Market themes","Narratives","The big stories driving money right now, such as AI spending, and which stocks ride them.",0,"owner-brief"],["nightly-analyst","Nightly analyst","AI analyst evening review night note engine trades Top Picks Webull fills data health AI spend charts findings","Each trading evening an AI reads the day's trades, fills, data checks and AI spend, and writes a short note with charts.",0,"owner-brief"],["market","Market analysis","","The cross-asset tape, risk barometer and regime history.",0,"market-risk"],["risk","Risk analysis","","Seven risk desks read together, with the reason when they disagree.",0,"market-risk"],["bottom-tracker","Bottom tracker","","Signs the market is washing out and turning.",0,"market-risk"],["unified-signal-engine","Unified Signal Engine","","Existing decisions with separate investment and trading perspectives.",0,""]]],["owner-ideas","Owner · Trades","Trades","Trade ideas and how they worked out",1,[["picks","Top picks","","The model’s highest-conviction option contracts for today.",0,""],["open-picks","Open picks","Check a position you hold Personal tools","Every open Webull paper trade, Top Picks and the strategy engines, with copy-ready trade lines and a checker for a contract you hold.",0,""],["track","Top Picks track record","","How every closed pick worked out.",0,""],["my-trades","My trades","Discretionary hand trades personal record owner trades Webull app quantamental","The trades you place by hand in Webull, with your own record, kept apart from the engines and Top Picks.",0,""],["engines","Strategy engines","Paper engines earnings macro technicals fundamentals flow reversion downside puts trend momentum rotation multi-asset allocator ERN MAC TEC FUN FLO REV DWN TRD MOM ROT","Ten rules-only paper engines beside Top Picks, each with its own trades and record, and the Allocator’s read of every setup.",0,""],["strategies","Strategy builder","Strategies","Pick a stock and build a defined-risk options trade, with its profit and loss at expiry.",0,""],["leaps","LEAPS","","Names scored for a one- to two-year options hold.",0,"idea-desks"],["stocks","Stock picks","Daily DCA dial VOO QQQ","Quality companies on a dip, as shares rather than options, and your daily VOO and QQQ amount.",0,"idea-desks"],["levetf","Leveraged ETFs","","Leveraged ETF setups from the same engine, with sizing for your account.",0,"idea-desks"],["rotation","Sector rotation","","Strong names sold with their sector that are now turning back up, with sizing for your account.",0,"idea-desks"]]],["owner-research","Owner · Research","Research","Private studies and data",1,[["quant-labs","Quant labs","Market odds drawdown chance calibration factors volatility forecast annual report risk factors registry","Chance of a market fall, how honest the site's stated chances have been, factor and volatility reads, changes in company reports.",0,"research-labs"],["quant","Owner Lab","","Research screens, stored records, tests and gates, Regime Lab and the loop.",0,"research-labs"],["earnings-forecast","Earnings Forecast","Quarterly full-year valuation company history revenue EPS industry model","Quarterly forecasts for the top 20 covered companies, company history, full-year valuation and linked industry evidence.",0,"company-models"],["valuation-lab","Valuation lab","Valuation DCF discounted cash flow fair value intrinsic value price discovery multiples peers PEG book value residual income rate sensitivity reverse DCF what is priced in scenarios tariffs taxes election analysts","Value a stock eight ways in 28 environments, then see what the price assumes and what analysts may be missing.",0,"company-models"],["stock-drivers","What drives each stock","Main driver market sector fundamentals narrative deal re-priced handoff timeline 200-day average why did it move","Which force put each stock where it is against its 200-day average, since when, and which drivers just changed.",0,"company-models"],["historical-data","Historical Data","","The stored history behind the private research.",0,"owner-history"],["party-tracker","Party tracker","Party-Tracker Democrats Republicans president house senate","How the market and each sector did when Democrats or Republicans held the presidency, the House, or the Senate.",0,"owner-history"],["forced-liquidation","Forced Liquidation Tracker","Pledged shares collateral leverage margin","SEC stock pledges, loan terms and estimated price thresholds, with missing terms kept visible.",0,""]]],["owner-admin","Owner · Admin","Admin","Settings and build health",1,[["owner-settings","Settings","Owner settings switches kill switch toggles config controls","Change Top Picks, research and live site switches on the site, with history and undo.",0,"admin"],["running-costs","Running costs","Costs budget spend API bill Claude Gemini Anthropic credit who pays Vercel R2 domain subscriptions","What the site costs to run each day against your budget, and who pays for each service.",0,"admin"],["data-archive","Data archive","Archive storage backup history saved data Mac drive copy R2 dated files missing days","Every day of collected data kept in the private store, what is missing, and how to copy it to your Mac and a drive.",0,"admin"],["update-checker","Update Checker","Build status failures feature health stale missing updates","Build failures and checks of published feature outputs.",0,"admin"]]]];
   // Merged pages: hub id -> [label, blurb]. A page's hub is item[5].
   var SITE_HUBS = {"daily-brief":["Daily brief","The day in one place: the digest, what changed since the last session, the overnight markets and earlier days."],"screener":["Screener","Every tracked stock in one list or on one map, sorted and filtered on any number."],"price-signals":["Price signals","Moving averages, up/down streaks and unusual trading volume across every tracked stock."],"ownership":["Ownership & deals","What big funds and insiders bought and sold, and the takeovers still pending."],"earnings-hub":["Earnings","This season in one place: the week ahead, results, what management said and how peers react."],"commodities-hub":["Commodities","Raw material prices and the stocks they move, plus central-bank gold buying."],"sentiment":["Sentiment & odds","How investors feel, how traders are positioned, what prediction markets price and what people search for."],"history-hub":["History","Booms and busts, seasonal patterns and the daily index moves of past months."],"ai-hub":["AI tracker","What big tech spends on AI and what the AI labs ship."],"chip-prices":["Chip & AI prices","Memory chip prices and GPU rental prices, two weekly reads on the chip cycle."],"guides":["Guides","Plain-English guides to options, chart patterns, market words and when the data updates."],"owner-brief":["Owner brief","The private daily read, the market themes behind it and the nightly AI note."],"market-risk":["Market risk","Every market risk read in one place, with one line on where they agree and why they can differ."],"idea-desks":["Idea desks","LEAPS, stock picks, leveraged ETFs and sector rotation, each with its own sizing."],"research-labs":["Research labs","Quant labs and the Owner Lab research screens, records, tests, Regime Lab and loop."],"company-models":["Company models","Earnings forecasts and the valuation lab for single companies."],"owner-history":["Owner history","The stored history behind the private research, and how markets did under each party."],"admin":["Admin","Site switches with history and undo, running costs, and build health."]};
   var RECENT_KEY = 'stonks-recent-v1';
@@ -1862,6 +1862,9 @@ function recoveryEvidence(row, data, now = Date.now()) {
       if (p.independent === false) return 'No';
       return p.newSinceProxy ? 'Not stated yet' : '—';
     }
+    // The proxy's own voting figure where it prints one, else shares times
+    // votes per share: the same number on every tab (votesOf, assemble.mjs).
+    function votesOf(p){ return p.proxy && fin(p.proxy.votingPercent) ? p.proxy.votingPercent : p.pctVoting; }
     function personLink(p){ return '<button type="button" class="ld-plink" data-ld-person="' + esc(p.id) + '">' + esc(p.name) + '</button>'; }
     // --- 1. people cards -------------------------------------------------------
     function cardHtml(p){
@@ -1871,7 +1874,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
           '<span class="ld-badges">' + badges(p) + '</span>' +
           '<span class="ld-card-stats">' +
             '<span' + (p.noShares && !p.holdings ? ' title="Their SEC filings so far report no shares"' : '') + '><small>Stake</small>' + stakeText(p, true) + '</span>' +
-            '<span><small>Votes</small>' + pct(p.proxy && fin(p.proxy.votingPercent) ? p.proxy.votingPercent : p.pctVoting) + '</span>' +
+            '<span><small>Votes</small>' + pct(votesOf(p)) + '</span>' +
             (st.noYears ? '' : '<span title="' + esc(yearsTip(p)) + '"><small>' + esc(yearsLabel(p)) + '</small>' + yearsText(p) + (yearsText(p) === '—' ? '' : ' <i class="ld-yrs">' + yrsUnit(p) + '</i>') + '</span>') +
           '</span>' +
           (otherChips(p, 3, true) ? '<span class="ld-chips">' + otherChips(p, 3, true) + '</span>' : '') +
@@ -1908,7 +1911,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
     function nodeHtml(p, cls){
       return '<button type="button" class="ld-node k-' + kind(p) + (cls ? ' ' + cls : '') + (st.sel === p.id ? ' is-sel' : '') + '" data-ld-person="' + esc(p.id) + '">' +
         '<b>' + esc(p.name) + '</b><span>' + esc(shortRole(roleText(p))) + '</span>' +
-        '<small>' + [fin(p.pctVoting) && p.pctVoting >= 0.01 ? pct(p.pctVoting) + ' votes' : '', startInfo(p) && yearsText(p) !== '—' ? yearsText(p) + ' ' + yrsUnit(p) : ''].filter(Boolean).join(' · ') + '</small></button>';
+        '<small>' + [fin(votesOf(p)) && votesOf(p) >= 0.01 ? pct(votesOf(p)) + ' votes' : '', startInfo(p) && yearsText(p) !== '—' ? yearsText(p) + ' ' + yrsUnit(p) : ''].filter(Boolean).join(' · ') + '</small></button>';
     }
     function orgHtml(d){
       var dirs = d.people.filter(function(p){ return p.director; });
@@ -1997,7 +2000,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
     // --- 4. votes and stakes -----------------------------------------------------
     function votesHtml(d){
       var rows = [];
-      d.people.forEach(function(p){ var v = p.proxy && fin(p.proxy.votingPercent) ? p.proxy.votingPercent : p.pctVoting; if (fin(v) || fin(p.pctEconomic) || fin(p.value)) rows.push({ id: p.id, name: p.name, sub: roleText(p), votes: v, econ: p.pctEconomic, value: p.value, k: kind(p) }); });
+      d.people.forEach(function(p){ var v = votesOf(p); if (fin(v) || fin(p.pctEconomic) || fin(p.value)) rows.push({ id: p.id, name: p.name, sub: roleText(p), votes: v, econ: p.pctEconomic, value: p.value, k: kind(p) }); });
       (d.holders || []).forEach(function(h){ rows.push({ name: h.name, sub: 'Outside holder', votes: h.pctVoting, econ: fin(h.pctEconomic) ? h.pctEconomic : h.pctOfClass, value: h.value, k: 'holder' }); });
       rows.sort(function(a, b){ return (b.votes || 0) - (a.votes || 0) || (b.econ || 0) - (a.econ || 0) || (b.value || 0) - (a.value || 0); });
       var top = rows.slice(0, 14);
@@ -2060,7 +2063,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
         { label: 'Shares', num: true, cell: function(p){ return p.holdings ? sh(p.holdings.total) : p.noShares ? 'None' : ''; }, sort: function(p){ return p.holdings ? p.holdings.total : p.noShares ? 0 : null; } },
         { label: 'Value', num: true, cell: function(p){ return fin(p.value) ? usd(p.value) : ''; }, sort: function(p){ return p.value; } },
         { label: '% of shares', num: true, cell: function(p){ return fin(p.pctEconomic) ? pct(p.pctEconomic) : ''; }, sort: function(p){ return p.pctEconomic; } },
-        { label: '% of votes', num: true, cell: function(p){ var v = p.proxy && fin(p.proxy.votingPercent) ? p.proxy.votingPercent : p.pctVoting; return fin(v) ? pct(v) : ''; }, sort: function(p){ return p.proxy && fin(p.proxy.votingPercent) ? p.proxy.votingPercent : p.pctVoting; } },
+        { label: '% of votes', num: true, cell: function(p){ var v = votesOf(p); return fin(v) ? pct(v) : ''; }, sort: votesOf },
         { label: 'Other companies', cell: function(p){ return otherChips(p, 4); }, sort: function(p){ return otherNow(p).length; } },
         { label: 'Committees', cell: function(p){ return esc((p.committees || []).map(function(c){ return c.replace(/ Committee$/i, ''); }).join(', ')); }, sort: function(p){ return (p.committees || []).length; } }
       ];
@@ -2106,7 +2109,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
         (p.occupation ? '<p><b>Main job:</b> ' + esc(p.occupation) + '</p>' : '') +
         (tenureLine(p) ? '<p><b>Tenure:</b> ' + esc(tenureLine(p)) + '</p>' : '') +
         ((p.committees || []).length ? '<p><b>Committees:</b> ' + esc(p.committees.join(', ')) + ((p.chairOf || []).length ? ' · chairs ' + esc(p.chairOf.join(', ')) : '') + '</p>' : '') +
-        '<div class="ld-detail-kpis"><div><small>Shares</small><b>' + (hold ? n0(hold.total) : p.noShares ? 'None' : '—') + '</b></div><div><small>Value</small><b>' + usd(p.value) + '</b></div><div><small>Of all shares</small><b>' + pct(p.pctEconomic) + '</b></div><div><small>Of all votes</small><b>' + pct(p.proxy && fin(p.proxy.votingPercent) ? p.proxy.votingPercent : p.pctVoting) + '</b></div></div>' +
+        '<div class="ld-detail-kpis"><div><small>Shares</small><b>' + (hold ? n0(hold.total) : p.noShares ? 'None' : '—') + '</b></div><div><small>Value</small><b>' + usd(p.value) + '</b></div><div><small>Of all shares</small><b>' + pct(p.pctEconomic) + '</b></div><div><small>Of all votes</small><b>' + pct(votesOf(p)) + '</b></div></div>' +
         (p.wasCeo ? '<p class="ld-note">Named CEO in an older filing (' + esc(p.wasCeo) + '); a newer filing names someone else.</p>' : '') +
         (p.replacedBy ? '<p class="ld-note">Was ' + esc(p.replacedBy.role) + '; a filing of ' + day(p.replacedBy.at) + ' names ' + esc(p.replacedBy.name) + '.</p>' : '') +
         (p.wasChair ? '<p class="ld-note">Listed as chair in an older filing (' + esc(p.wasChair) + '); a newer filing names someone else.</p>' : '') +
@@ -2661,10 +2664,17 @@ function recoveryEvidence(row, data, now = Date.now()) {
       if (ps && ps.c && ps.c.length) return { close: ps.c[ps.c.length - 1], prev: ps.c.length > 1 ? ps.c[ps.c.length - 2] : null, date: ps.t[ps.t.length - 1] };
       return { close: d && d.spot, prev: null, date: null };
     }
+    // Saved while the market was open: the last daily point is that day's
+    // price so far, not a close.
+    function savedMidSession(d, lc){
+      if (!lc.date || String(d.marketState || '').toUpperCase() !== 'REGULAR' || !d.quoteAsOf) return false;
+      return etDay(d.quoteAsOf) === String(lc.date).slice(0, 10);
+    }
     function priceBlock(){
       var d = state.data || {};
       var lc = lastClose(d);
       var q = state.quote;
+      var midDay = savedMidSession(d, lc);
       var price = q && q.spot != null ? q.spot : (d.spot != null ? d.spot : lc.close);
       var changePct = q && q.changePct != null ? q.changePct : (lc.prev ? (lc.close / lc.prev - 1) * 100 : null);
       var change = q && q.change != null ? q.change : (lc.prev ? lc.close - lc.prev : null);
@@ -2672,8 +2682,8 @@ function recoveryEvidence(row, data, now = Date.now()) {
       // Overnight Yahoo reads PREPRE / POSTPOST with no extended-hours price, so
       // the quote is the regular close: say so instead of "Pre-market".
       var regularPrice = q && q.quoteProvenance && q.quoteProvenance.field === 'regularMarketPrice';
-      var session = ms === 'REGULAR' ? 'Live' : (regularPrice && /^(PRE|POST)/.test(ms) ? 'Last close' : (ms.indexOf('POST') === 0 ? 'After hours' : (ms.indexOf('PRE') === 0 ? 'Pre-market' : (q ? 'Market closed' : 'Last close'))));
-      var asOf = q && q.quoteAsOf ? ago(q.quoteAsOf) : (lc.date ? dateLabel(lc.date) : '');
+      var session = ms === 'REGULAR' ? 'Live' : (regularPrice && /^(PRE|POST)/.test(ms) ? 'Last close' : (ms.indexOf('POST') === 0 ? 'After hours' : (ms.indexOf('PRE') === 0 ? 'Pre-market' : (q ? 'Market closed' : (midDay ? 'Price at the last update' : 'Last close')))));
+      var asOf = q && q.quoteAsOf ? ago(q.quoteAsOf) : (!q && midDay ? ago(d.quoteAsOf) : lc.date ? dateLabel(lc.date) : '');
       return '<div class="stp-price-row">' +
         '<span class="stp-price">' + money(price) + '</span>' +
         '<span class="stp-change">' + (change != null && isFinite(change) ? '<span class="stp-chg-abs ' + (change >= 0 ? 'is-up' : 'is-down') + '">' + (change >= 0 ? '+' : '−') + num(Math.abs(change)) + '</span> ' : '') + chg(changePct) + '</span>' +
@@ -3416,7 +3426,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
         });
         moves.sort(function(a, b){ return Math.abs(b.r.valueChange || 0) - Math.abs(a.r.valueChange || 0); });
         if (moves.length){
-          html += '<section class="stp-sec"><h3 class="stp-h3">Big funds that moved ' + escapeHtml(sym) + ' in ' + escapeHtml(j.period || 'the last quarter') + '</h3><div class="stp-table-wrap"><table class="stp-table"><thead><tr><th scope="col">Fund</th><th scope="col">Move</th><th scope="col" class="num">Change in value</th><th scope="col" class="num">Held now</th></tr></thead><tbody>' +
+          html += '<section class="stp-sec"><h3 class="stp-h3">Big funds that moved ' + escapeHtml(sym) + ' in ' + escapeHtml(j.period || 'the last quarter') + '</h3><div class="stp-table-wrap"><table class="stp-table"><thead><tr><th scope="col">Fund</th><th scope="col">Move</th><th scope="col" class="num">Change in value</th><th scope="col" class="num">Held at quarter end</th></tr></thead><tbody>' +
             moves.slice(0, 12).map(function(m){
               var r = m.r;
               var kind = r.isNew ? 'New position' : r.isExit ? 'Sold out' : (r.valueChange >= 0 ? 'Added' : 'Trimmed');
@@ -11457,9 +11467,12 @@ function engEvidenceNote(t){
   }
   function engNowHtml(e, d){
     var s = e.stats || {};
+    // The same count as the All engines table (engSlotCell): what holds a
+    // slot, then what rides outside the slots.
+    var use = e.slotUse, beside = use ? engBesideSlots(use) : [], openUsd = use ? use.openUsd : s.openUsd;
     var kpis = slpKpis([
-      ['Open trades', (e.open || []).length + ' of ' + e.slots],
-      ['Open result', '<span class="' + slpSign(s.openUsd) + '">' + engUsd(s.openUsd) + '</span>', 'Unrealized, at each open trade’s size, on the latest marks'],
+      ['Slots used', use ? use.used + ' of ' + e.slots + (beside.length ? '<small class="eng-kpi-sub">' + beside.join(' · ') + '</small>' : '') : (e.open || []).length + ' of ' + e.slots, 'Open trades that hold one of the engine’s slots. A share twin rides on its option trade, and a paper trial keeps its own slots, so both are listed beside the count'],
+      ['Open result', '<span class="' + slpSign(openUsd) + '">' + engUsd(openUsd) + '</span>', 'Unrealized, every open trade of this engine (options, shares and paper trials), at each trade’s size, on the latest marks'],
       ['Closed trades', String(e.closedTotal || s.n || 0)],
       ['Win rate', engRate(s.winRate) + (engRange(s.winRange) ? '<small class="eng-kpi-sub">' + engRange(s.winRange) + '</small>' : '')],
       ['Average trade', engPnl(s.avg)],
@@ -12274,13 +12287,17 @@ function engEvidenceNote(t){
   // paper trials, a setup's own pool) and the open result of every open
   // trade. Before, the count took in twins and trials ("11 of 10") and the
   // dollars only the option trades.
-  function engSlotCell(c){
-    var u = c.slotUse;
-    if (!u) return c.open + ' of ' + c.slots + (c.open ? '<div class="crd-dim ' + slpSign(c.openUsd) + '">' + engUsd(c.openUsd) + '</div>' : '');
+  function engBesideSlots(u){
     var extra = [];
     if (u.twins) extra.push('+' + u.twins + (u.twins === 1 ? ' twin' : ' twins'));
     if (u.trials) extra.push('+' + u.trials + (u.trials === 1 ? ' trial' : ' trials'));
     if (u.pooled) extra.push('+' + u.pooled + ' in its own pool');
+    return extra;
+  }
+  function engSlotCell(c){
+    var u = c.slotUse;
+    if (!u) return c.open + ' of ' + c.slots + (c.open ? '<div class="crd-dim ' + slpSign(c.openUsd) + '">' + engUsd(c.openUsd) + '</div>' : '');
+    var extra = engBesideSlots(u);
     var any = u.used + u.twins + u.trials + u.pooled;
     return u.used + ' of ' + c.slots + (extra.length ? '<div class="crd-dim">' + extra.join(' · ') + '</div>' : '') + (any ? '<div class="crd-dim ' + slpSign(u.openUsd) + '">' + engUsd(u.openUsd) + '</div>' : '');
   }
@@ -28716,6 +28733,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var real = collectRealNarratives(grouped);
     if (!real.length){ box.hidden = true; box.innerHTML = ''; return; }
     var bullCount = 0, bearCount = 0, bullW = 0, bearW = 0;
+    // The page header leaves fading stories out of its live count; the counts
+    // here take them in, so the sentence names both.
+    var fadingCount = real.filter(function(x){ return x.n.status === 'fading'; }).length;
     var postureCounts = { ready:0, early:0, risk:0, late:0 };
     var sectorsSeen = {};
     for (var i=0; i<real.length; i++){
@@ -28776,7 +28796,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var decision = '<section class="narr-decision ' + (freshness.current ? 'is-current' : 'is-reference') + '">' +
       '<div class="narr-decision-head"><div><span class="narr-decision-kicker">Narrative decision</span><h3>' + escapeHtml(postureTitle) + '</h3></div>' +
         '<span class="narr-decision-status">' + escapeHtml(freshness.label) + ' · ' + escapeHtml(freshness.ageLabel) + '</span></div>' +
-      '<p class="narr-decision-read">' + real.length + ' live stor' + (real.length === 1 ? 'y' : 'ies') + ' across ' + Object.keys(sectorsSeen).length + ' sector' + (Object.keys(sectorsSeen).length === 1 ? '' : 's') + '. A narrative chooses where to research; Grade decides whether an individual ticker is enterable.</p>' +
+      '<p class="narr-decision-read">' + (real.length - fadingCount) + ' live stor' + (real.length - fadingCount === 1 ? 'y' : 'ies') + (fadingCount ? ' and ' + fadingCount + ' fading' : '') + ' across ' + Object.keys(sectorsSeen).length + ' sector' + (Object.keys(sectorsSeen).length === 1 ? '' : 's') + '. A narrative chooses where to research; Grade decides whether an individual ticker is enterable.</p>' +
       '<div class="narr-decision-rules">' +
         '<div><span>Entry rule</span><b>Validated = research priority, not permission to chase. Open a ticker and confirm timing.</b></div>' +
         '<div><span>Risk rule</span><b>' + escapeHtml(riskRuleCopy) + '</b></div>' +
@@ -30388,6 +30408,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var sym = String(symbol || volCalState.symbol || (SYMBOLS.indexOf('AAPL') >= 0 ? 'AAPL' : SYMBOLS[0] || '')).toUpperCase();
     if (!sym) { renderVolumeCalendar(); return; }
     if (volCalState.data && volCalState.symbol === sym && !volCalState.error){ renderVolumeCalendar(); return; }
+    // Another stock: drop the old numbers now, so they never sit under the new
+    // name while its file loads.
+    if (volCalState.symbol !== sym) volCalState.data = null;
     volCalState.symbol = sym;
     volCalState.loading = true;
     volCalState.error = false;
@@ -30417,15 +30440,18 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (!root) return;
     var eyebrow = $('vol-cal-eyebrow');
     if (volCalState.loading && !volCalState.data){
+      if (eyebrow) eyebrow.textContent = (volCalState.symbol || 'Stock') + ' · loading';
       root.innerHTML = '<div class="vol-cal-empty">Loading ' + escapeHtml(volCalState.symbol || 'stock') + ' daily volume…</div>';
       return;
     }
     if (volCalState.error || !volCalState.data){
+      if (eyebrow) eyebrow.textContent = volCalState.symbol || '';
       root.innerHTML = '<div class="vol-cal-empty">' + (volCalState.error ? 'Couldn’t load this stock’s daily history. Choose another ticker or retry.' : 'Choose a stock to load its volume calendar.') + '</div>';
       return;
     }
     var rows = volCalRows();
     if (!rows.length){
+      if (eyebrow) eyebrow.textContent = volCalState.symbol || '';
       root.innerHTML = '<div class="vol-cal-empty">No daily volume history is available for ' + escapeHtml(volCalState.symbol) + '.</div>';
       return;
     }
@@ -38480,7 +38506,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       { key:'winRv', group:windowGroup, label:'Realized volatility', hint:'Annualized realized volatility from the daily closes inside this chart window.', get:function(j){ return cmpWin(j, 'rv'); }, fmt:'pct', better:'low', dual:true },
       { key:'winAvgVol', group:windowGroup, label:'Average daily volume', hint:'Average daily share volume across the sessions in this chart window.', get:function(j){ return cmpWin(j, 'avgVol'); }, fmt:'vol', better:null, dual:true },
       { key:'winTurn', group:windowGroup, label:'Window volume / shares out', hint:'That window\'s average daily volume divided by current shares outstanding.', get:function(j){ return cmpWin(j, 'turnover'); }, fmt:'pct2', better:null, dual:true },
-      { key:'winRange', group:windowGroup, label:'Position in window range', hint:'Where the last close sits between this window\'s low and high. 100% is the high.', get:function(j){ return cmpWin(j, 'rangePos'); }, fmt:'pct0', better:null, dual:true },
+      { key:'winRange', group:windowGroup, label:'Position in window range', hint:'Where the last price sits between this window\'s low and high. 100% is the high.', get:function(j){ return cmpWin(j, 'rangePos'); }, fmt:'pct0', better:null, dual:true },
       { key:'winIv', group:windowGroup, label:'Implied vol change', hint:'Change in stored at-the-money IV, in percentage points, from the saved sample at the start of this window to the latest sample inside it. Hidden until that history covers the window.', get:function(j){ return cmpSeriesChange(j, compareState.ivHist, 'iv', true); }, fmt:'pp', better:null, dual:true },
       { key:'winPe', group:windowGroup, label:'Trailing P/E change', hint:'Change in trailing P/E, in points, from the saved snapshot at the start of this window to the latest saved snapshot. Hidden until that history covers the window.', get:function(j){ return cmpSeriesChange(j, compareState.fundHist, 'pe', false); }, fmt:'num1', better:null, dual:true },
       { key:'winFpe', group:windowGroup, label:'Forward P/E change', hint:'Change in forward P/E, in points, across the saved snapshots inside this window.', get:function(j){ return cmpSeriesChange(j, compareState.fundHist, 'fpe', false); }, fmt:'num1', better:null, dual:true },
@@ -39545,6 +39571,14 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var key = s.slice(0, 10);
     return isFinite(Date.parse(key + 'T00:00:00Z')) ? key : null;
   }
+  // A site update made while the market is open saves that day's price so far
+  // as the last daily point. It is not a close, so the page must not call it one.
+  function cmpUnfinishedDay(j){
+    var ps = j && j.priceSeries, t = ps && ps.t;
+    if (!t || !t.length || String(j.marketState || '').toUpperCase() !== 'REGULAR') return null;
+    var last = cmpDateKey(t[t.length - 1]);
+    return last && last === etDateKeyOfIso(j.quoteAsOf) ? last : null;
+  }
   function cmpHistoryMap(j){
     var ps = j && j.priceSeries;
     if (!ps || !Array.isArray(ps.t) || !Array.isArray(ps.c)) return null;
@@ -39757,8 +39791,10 @@ function scenarioEventPhase(ev, now = Date.now()) {
     // Snap the range out to round steps so the axis reads 0%, 10%, 20%...
     var nt = niceTicks(lo, hi, 5), ystep = nt.values.length > 1 ? nt.values[1] - nt.values[0] : 0;
     if (ystep > 0){ lo = Math.floor(lo / ystep + 1e-9) * ystep; hi = Math.ceil(hi / ystep - 1e-9) * ystep; }
+    var lastDay = dates[dates.length - 1];
     return {
       W: 1000, H: 320, dates: dates, series: series, mode: mode, yStep: ystep,
+      dayOpen: ready.some(function(x){ return cmpUnfinishedDay(x.j) === lastDay; }),
       yMin: lo, yMax: hi, requested: requested, rangeLabel: rangeLabel,
       shortened: available < requested, available: available,
     };
@@ -39888,8 +39924,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
           : 'The saved once-a-day grade total; days without a saved grade carry the last one.') +
         (compareState.bench && !modeDef.bench ? ' The benchmark line only shows in price and volatility modes.' : '');
     } else sub.textContent = model.shortened
-      ? 'Only ' + model.dates.length + ' shared daily closes are available for the requested ' + model.rangeLabel + ' view (' + from + ' to ' + to + '); the range is shortened so every line keeps the same baseline.'
-      : model.rangeLabel.charAt(0).toUpperCase() + model.rangeLabel.slice(1) + ' view - ' + model.dates.length + ' shared daily closes, ' + from + ' to ' + to + ', all rebased to 0% on the first session.';
+      ? 'Only ' + model.dates.length + ' shared ' + (model.dayOpen ? 'days' : 'daily closes') + ' are available for the requested ' + model.rangeLabel + ' view (' + from + ' to ' + to + '); the range is shortened so every line keeps the same baseline.'
+      : model.rangeLabel.charAt(0).toUpperCase() + model.rangeLabel.slice(1) + ' view - ' + model.dates.length + ' shared ' + (model.dayOpen ? 'days' : 'daily closes') + ', ' + from + ' to ' + to + ', all rebased to 0% on the first session.';
+    if (model.dayOpen && model.mode !== 'iv' && model.mode !== 'grade') sub.textContent += ' The point for ' + to + ' is the price at the last site update that day, not a close.';
 
     var lineStyles = { 0:'solid', 1:'long-dash', 2:'dot', 3:'dash-dot', 4:'short-dash', 5:'long-dot', bench:'thin dashed' };
     var legendHtml = '';
@@ -39899,7 +39936,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         '<span class="cmp-legend-swatch" aria-hidden="true"></span>' +
         '<span class="cmp-legend-sym">' + escapeHtml(ser.sym) + '</span>' +
         '<span class="cmp-legend-last"><span class="cmp-legend-return ' + (model.mode === 'vol' || model.mode === 'iv' ? '' : cmpRetClass(ser.lastVal)) + '">' + escapeHtml(cmpFmtMode(model.mode, ser.lastVal)) + '</span>' +
-        (ser.bench ? '<span class="cmp-legend-price">benchmark</span>' : '<span class="cmp-legend-price">' + escapeHtml(fmtMoney(ser.lastPrice)) + ' close</span>') + '</span></div>';
+        (ser.bench ? '<span class="cmp-legend-price">benchmark</span>' : '<span class="cmp-legend-price">' + escapeHtml(fmtMoney(ser.lastPrice)) + (model.dayOpen ? ' so far' : ' close') + '</span>') + '</span></div>';
     }
     legend.innerHTML = legendHtml;
 
@@ -39939,7 +39976,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var leader = ranked[0], laggard = ranked[ranked.length - 1];
     var spread = leader.lastRet - laggard.lastRet;
     var aria = modeDef.title + ' for ' + model.series.map(function(s2){ return s2.sym + ' ' + cmpFmtMode(model.mode, s2.lastVal); }).join(', ') +
-      '. ' + leader.sym + ' leads and ' + laggard.sym + ' trails. Use left and right arrow keys to inspect each shared daily close.';
+      '. ' + leader.sym + ' leads and ' + laggard.sym + ' trails. Use left and right arrow keys to inspect each shared day.';
     chart.innerHTML = '<div class="cmp-chart-stage">' +
       '<div class="cmp-y-axis" aria-hidden="true">' + yLabels + '</div>' +
       '<div class="cmp-plot"' + chRangeAttr(model.dates.map(function(d){ return priceChartFmtDate(d, false); }), model.series.map(function(s3){ return { name:s3.sym, values:s3.prices }; })) + ' tabindex="0" role="group" aria-label="' + escapeHtml(aria) + '" aria-describedby="cmp-chart-read">' + svg +
@@ -42523,8 +42560,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
       var cxYears = Object.keys(cxByYear).filter(function(y){ return cxYearCount[y] === cxCohort; }).sort().map(function(y){ return [y, cxByYear[y]]; });
       var cxShare = t.revenue && t.revenue.capexToRevenueTtmPct != null ? t.revenue.capexToRevenueTtmPct : (t.revenue && t.revenue.capexToRevenueFyPct);
       cxStrip = trendStripHtml({
-        kicker: 'AI spending · ' + cos.length + ' companies', value: cxDollars(t.ttmSum != null ? t.ttmSum : t.fyLatestSum),
-        note: (t.ttmSum != null ? 'Last 12 months of capital spending' : 'Latest fiscal year of capital spending') + (t.yoyPct != null ? '; latest fiscal years ' + (t.yoyPct >= 0 ? 'up ' : 'down ') + Math.abs(t.yoyPct).toFixed(1) + '% on the year before' : ''),
+        kicker: 'Capital spending of the AI builders · ' + cos.length + ' companies', value: cxDollars(t.ttmSum != null ? t.ttmSum : t.fyLatestSum),
+        note: (t.ttmSum != null ? 'Last 12 months of capital spending' : 'Latest fiscal year of capital spending') + (t.yoyPct != null ? '; latest fiscal years ' + (t.yoyPct >= 0 ? 'up ' : 'down ') + Math.abs(t.yoyPct).toFixed(1) + '% on the year before' : '') + '. This is everything they spend on buildings and equipment, not only AI data centers.',
         kpis: [
           { label: 'Latest fiscal year', value: cxDollars(t.fyLatestSum), sub: t.yoyPct != null ? deskStripSignedPct(t.yoyPct, 1) + ' vs prior year' : '', tone: t.yoyPct == null ? '' : t.yoyPct >= 0 ? 'pos' : 'neg' },
           cxShare != null ? { label: 'Share of revenue', value: Number(cxShare).toFixed(1) + '%', sub: t.revenue && t.revenue.capexToRevenueTtmPct != null ? 'CapEx ÷ revenue, last 12 months' : 'CapEx ÷ revenue, latest fiscal years' } : null,
@@ -44512,7 +44549,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     renderCapTimeline();
     var d = capitalRaisesState.data;
     if (!d){ stateInto(root, 'loading', { name: 'Capital raises' }); return; }
-    var ev = Array.isArray(d.events) ? d.events : [];
+    var dealRows = crDealRows(d);
+    var ev = dealRows || (Array.isArray(d.events) ? d.events : []);
     var freshness = crFreshness(d, ev);
     if (!ev.length){
       if (empty) empty.hidden = true;
@@ -44530,8 +44568,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
     }
     if (empty) empty.hidden = true;
     var verifiedEv = [], reviewEv = [];
-    ev.forEach(function(e){ (crEventConfidence(e).verified ? verifiedEv : reviewEv).push(e); });
-    if (eye) eye.textContent = (freshness.current ? '' : 'reference · ') + verifiedEv.length + ' verified · ' + reviewEv.length + ' review';
+    ev.forEach(function(e){ (e.deal || crEventConfidence(e).verified ? verifiedEv : reviewEv).push(e); });
+    var countText = dealRows ? verifiedEv.length + ' deal' + (verifiedEv.length === 1 ? '' : 's') + ' in 3 weeks' : verifiedEv.length + ' verified · ' + reviewEv.length + ' review';
+    if (eye) eye.textContent = (freshness.current ? '' : 'reference · ') + countText;
     var byKind = { equity:[], convertible:[], debt:[], buyback:[], review:reviewEv };
     verifiedEv.forEach(function(e){ (byKind[e.kind] || byKind.review).push(e); });
     var dilution = byKind.equity.length + byKind.convertible.length;
@@ -44554,7 +44593,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
           : 'The automated scan found possible matches, but the issuer or transaction wording is not explicit. Verify the source before changing a position.';
     if (!freshness.current) deskCopy = 'This event set is reference-only, so confirm fresh filings before acting. ' + deskCopy;
     var lead = crLeadEvent(verifiedEv, reviewEv);
-    var leadConfidence = crEventConfidence(lead);
+    var leadConfidence = lead && lead.deal ? { verified: true, reason: '' } : crEventConfidence(lead);
     var leadRead = leadConfidence.verified ? crEventRead(lead && lead.kind) : { tone:'review', label:'Issuer or action needs verification', check:leadConfidence.reason };
     var leadTkr = lead && lead.ticker ? (SYMBOLS.indexOf(lead.ticker) !== -1
       ? '<a class="cr-tkr" data-sym="' + escapeHtml(lead.ticker) + '" href="' + symGradeHref(lead.ticker) + '">' + escapeHtml(lead.ticker) + '<span class="stk-sym-go" aria-hidden="true">↗</span></a>'
@@ -44611,7 +44650,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       var known = crKnownAmount(list);
       var rows = list.map(function(e){
         var kc = CR_KIND_CLS[e.kind] || 'cr-debt';
-        var confidence = crEventConfidence(e);
+        var confidence = e.deal ? { verified: true, reason: '' } : crEventConfidence(e);
         var read = confidence.verified ? crEventRead(e.kind) : { tone:'review', label:'Association not explicit', check:confidence.reason };
         var amt = (e.headlineAmount != null) ? cxDollars(e.headlineAmount) : '';
         var filed = e.filed ? ('Latest filed: ' + cxDollars(e.filed.val) + (e.filed.asOf ? ' (period to ' + String(e.filed.asOf).slice(0,10) + ')' : '')) : '';
@@ -44633,12 +44672,13 @@ function scenarioEventPhase(ev, now = Date.now()) {
           '<div class="cr-meta">' +
             (e.publisher ? escapeHtml(e.publisher) : '') +
             (e.publishedAt ? ' · ' + escapeHtml(crDateShort(e.publishedAt)) : '') +
+            (capDealNote(e.deal) ? ' · ' + escapeHtml(capDealNote(e.deal)) : '') +
             (filed ? ' · <span class="cr-filed">' + escapeHtml(filed) + '</span>' : '') +
           '</div>' +
         '</article>';
       }).join('');
       return '<details class="cr-kind-group"' + (crLedgerOpen ? ' open' : '') + '>' +
-        '<summary><span><b>' + escapeHtml(def.label) + '</b><small>' + list.length + ' flag' + (list.length === 1 ? '' : 's') + '</small></span>' +
+        '<summary><span><b>' + escapeHtml(def.label) + '</b><small>' + list.length + (dealRows ? ' deal' : ' flag') + (list.length === 1 ? '' : 's') + '</small></span>' +
           '<em>' + (def.review ? 'excluded from risk totals' : known == null ? 'amounts not fully stated' : escapeHtml(cxDollars(known)) + ' stated') + '</em><i class="cr-chevron" aria-hidden="true"></i></summary>' +
         '<div class="cr-kind-body"><div class="cr-rows">' + rows + '</div></div>' +
       '</details>';
@@ -44648,8 +44688,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
         '<div class="cr-desk-head"><span class="cr-desk-kicker">Financing-risk desk</span><h3>' + escapeHtml(deskTitle) + '</h3><p>' + escapeHtml(deskCopy) + '</p></div>' +
         '<div class="cr-desk-source"><span><b>' + escapeHtml(freshness.label) + '</b> · ' + escapeHtml(freshness.detail) + '</span><small>Headline scan + latest SEC context</small></div>' +
         '<div class="cr-mix" aria-label="Recent capital-event mix">' +
-          '<span class="cr-mix-risk"><small>Dilution flags</small><b>' + dilution + '</b><em>' + (!dilution ? 'none verified' : dilutionKnown == null ? 'amounts unstated' : escapeHtml(cxDollars(dilutionKnown)) + ' stated') + '</em></span>' +
-          '<span class="cr-mix-warn"><small>Debt flags</small><b>' + debt + '</b><em>' + (!debt ? 'none verified' : debtKnown == null ? 'amounts unstated' : escapeHtml(cxDollars(debtKnown)) + ' stated') + '</em></span>' +
+          '<span class="cr-mix-risk"><small>' + (dealRows ? 'Dilutive deals' : 'Dilution flags') + '</small><b>' + dilution + '</b><em>' + (!dilution ? 'none verified' : dilutionKnown == null ? 'amounts unstated' : escapeHtml(cxDollars(dilutionKnown)) + ' stated') + '</em></span>' +
+          '<span class="cr-mix-warn"><small>' + (dealRows ? 'Debt deals' : 'Debt flags') + '</small><b>' + debt + '</b><em>' + (!debt ? 'none verified' : debtKnown == null ? 'amounts unstated' : escapeHtml(cxDollars(debtKnown)) + ' stated') + '</em></span>' +
           '<span class="cr-mix-positive"><small>Buybacks</small><b>' + buybacks + '</b><em>' + (!buybacks ? 'none verified' : buybackKnown == null ? 'authorization only' : escapeHtml(cxDollars(buybackKnown)) + ' stated') + '</em></span>' +
         '</div>' +
         (lead ? '<div class="cr-lead cr-tone-' + leadRead.tone + '"><span class="cr-lead-label">' + (leadConfidence.verified ? 'Priority terms review' : 'Priority verification') + '</span><div>' + leadTkr + '<b>' + escapeHtml(leadRead.label) + '</b>' + (leadAmount ? '<strong>' + escapeHtml(leadAmount) + '</strong>' : '') + '</div><p>' + escapeHtml(lead.headline || '') + '</p>' +
@@ -44659,8 +44699,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
         actionsHtml +
       '</section>' +
       '<details class="cr-ledger"' + (crLedgerOpen ? ' open' : '') + '>' +
-        '<summary><span><b>Event ledger</b><small>News flags with SEC context</small></span><em>' + verifiedEv.length + ' verified · ' + reviewEv.length + ' review</em><i class="cr-chevron" aria-hidden="true"></i></summary>' +
-        '<div class="cr-ledger-body"><div class="view-bar">' + VIEWS.sortMenuHtml('data-cr-sort', CR_SORTS, crSort, 'capital-raises', 'Sort capital-raise events') + '</div>' + groupHtml + '<p class="cr-scope">Only headlines that explicitly name the issuer and describe company-level financing enter the risk totals. Ambiguous ticker associations and possible insider-sale wording stay in review. Amounts are included only when stated in the headline; the latest SEC figure is context, not necessarily the same transaction.</p></div>' +
+        '<summary><span><b>Event ledger</b><small>' + (dealRows ? 'One entry per deal, with SEC context' : 'News flags with SEC context') + '</small></span><em>' + countText + '</em><i class="cr-chevron" aria-hidden="true"></i></summary>' +
+        '<div class="cr-ledger-body"><div class="view-bar">' + VIEWS.sortMenuHtml('data-cr-sort', CR_SORTS, crSort, 'capital-raises', 'Sort capital-raise events') + '</div>' + groupHtml + '<p class="cr-scope">' + (dealRows ? 'Each deal counts once, however many headlines it made. Insider sales, order books, weekly buyback notices and other companies\' deals are left out.' : 'Only headlines that explicitly name the issuer and describe company-level financing enter the risk totals. Ambiguous ticker associations and possible insider-sale wording stay in review. Amounts are included only when stated in the headline.') + ' The latest SEC figure is context, not necessarily the same transaction.</p></div>' +
       '</details>';
     bindBriefChips(root);
     bindCapitalRaiseActions(root);
@@ -44690,11 +44730,39 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var ms = Date.parse(String(day || '').slice(0, 10) + 'T12:00:00Z');
     return isFinite(ms) ? new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '';
   }
+  // The build folds every headline about a company's own deal into one entry
+  // (lib/raise-deals.mjs). Null when the stored file is from before that list.
+  function capDeals(){
+    var ic = ipoCreditState.data, u = ic && ic.raises && ic.raises.universe;
+    return u && Array.isArray(u.deals) ? u.deals : null;
+  }
+  // The same list for the desk below the timeline: the last 21 days, with the
+  // filed figure of the matching flag.
+  function crDealRows(d){
+    var deals = capDeals(); if (!deals) return null;
+    var ev = Array.isArray(d.events) ? d.events : [];
+    var built = Date.parse(d.builtAtIso) || Date.now();
+    return deals.filter(function(x){
+      var last = (x.reports || []).reduce(function(m, r){ return r.day > m ? r.day : m; }, x.day);
+      return x.state !== 'stopped' && (built - Date.parse(last + 'T12:00:00Z')) / 86400000 <= 21;
+    }).map(function(x){
+      var flag = ev.filter(function(e){ return e && e.ticker === x.ticker && e.kind === x.kind; })[0] || null;
+      return { deal: x, ticker: x.ticker, name: x.name || (flag && flag.name) || x.ticker, kind: x.kind, kindLabel: { debt: 'Debt / notes', convertible: 'Convertible', equity: 'Share issuance', buyback: 'Buyback' }[x.kind] || x.kind,
+        headline: x.headline, publisher: x.publisher || null, link: x.link || null, publishedAt: x.publishedAt,
+        headlineAmount: x.state === 'talks' ? null : x.amountUsd, filed: flag && flag.filed || null };
+    });
+  }
+  var CAP_DEAL_NOTE = { announced: 'announced, sale not confirmed', talks: 'only talked about so far', stopped: 'stopped', authorized: 'approved, not shares bought yet' };
+  function capDealNote(x){
+    if (!x) return '';
+    return [CAP_DEAL_NOTE[x.state] || '', x.stories > 1 ? 'one deal, ' + x.stories + ' headlines' : ''].filter(Boolean).join(' · ');
+  }
   function capTlEvents(){
     var cr = capitalRaisesState.data, ic = ipoCreditState.data;
-    var crEv = cr && Array.isArray(cr.events) ? cr.events : [];
-    var uni = ic && ic.raises && ic.raises.universe && Array.isArray(ic.raises.universe.events) ? ic.raises.universe.events : [];
-    var out = [], seen = {}, deals = {};
+    var deals = capDeals();
+    var crEv = !deals && cr && Array.isArray(cr.events) ? cr.events : [];
+    var uni = !deals && ic && ic.raises && ic.raises.universe && Array.isArray(ic.raises.universe.events) ? ic.raises.universe.events : [];
+    var out = [], seen = {}, told = {};
     function norm(h){ return String(h || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
     function addRaise(e, fromFlags){
       var day = String(e.day || e.publishedAt || '').slice(0, 10);
@@ -44715,13 +44783,18 @@ function scenarioEventPhase(ev, now = Date.now()) {
       amt = isFinite(amt) && amt > 0 ? amt : null;
       // One deal flagged under several tickers (same headline, amount, day) counts once.
       var dealKey = e.kind + '|' + day + '|' + head + '|' + (amt || '');
-      var dupe = !!deals[dealKey];
-      if (verified) deals[dealKey] = 1;
+      var dupe = !!told[dealKey];
+      if (verified) told[dealKey] = 1;
       out.push({ day: day, kind: e.kind, ticker: e.ticker || '', name: name, headline: headline, link: match && match.link || '',
         amount: amt, verified: verified, dupe: dupe, at: Date.parse(e.publishedAt) || Date.parse(day + 'T12:00:00Z') });
     }
     crEv.forEach(function(e){ if (e) addRaise(e, true); });
     uni.forEach(function(e){ if (e) addRaise(e, false); });
+    (deals || []).forEach(function(x){
+      if (!x || !/^\d{4}-\d{2}-\d{2}$/.test(String(x.day)) || !CAP_TL_LABEL[x.kind]) return;
+      out.push({ day: x.day, kind: x.kind, ticker: x.ticker || '', name: x.name || '', headline: x.headline || '', link: x.link || '',
+        amount: x.amountUsd > 0 ? Number(x.amountUsd) : null, verified: true, dupe: false, deal: x, at: Date.parse(x.day + 'T12:00:00Z') });
+    });
     var quarters = ic && ic.ipos && Array.isArray(ic.ipos.byQuarter) ? ic.ipos.byQuarter : [];
     var seenIpo = {};
     quarters.forEach(function(q){
@@ -44815,7 +44888,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var counts = { all: inWindow.length };
     inWindow.forEach(function(e){ counts[e.kind] = (counts[e.kind] || 0) + 1; });
     var shown = inWindow.filter(function(e){ return type === 'all' || e.kind === type; });
-    var raised = 0, returned = 0, ipoN = 0, spacN = 0, checkN = 0;
+    var raised = 0, returned = 0, waiting = 0, ipoN = 0, spacN = 0, checkN = 0;
+    var byDeal = !!capDeals();
     shown.forEach(function(e){
       if (e.kind === 'ipo') ipoN++;
       if (e.kind === 'spac') spacN++;
@@ -44824,6 +44898,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
       if (!w) return;
       w.count++;
       if (e.dupe || e.amount == null) return;
+      // Announced is not sold: its own line, never in the bars.
+      if (e.deal && e.deal.state === 'announced'){ waiting += e.amount; return; }
+      if (e.deal && (e.deal.state === 'talks' || e.deal.state === 'stopped')) return;
       if (e.kind === 'buyback'){ w.down += e.amount; returned += e.amount; }
       else { w.up += e.amount; w.byKind[e.kind] = (w.byKind[e.kind] || 0) + e.amount; raised += e.amount; }
     });
@@ -44835,8 +44912,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
         (t[0] === 'all' ? '' : '<i class="cap-tl-dot cap-tl-' + t[0] + '" aria-hidden="true"></i>') + escapeHtml(t[1]) + ' <small>' + n + '</small></button>';
     }).join('') + '</div>';
     var kpis = '<div class="cap-tl-kpis">' +
-      (type === 'buyback' ? '' : '<span><small>Raised (stated)</small><b>' + escapeHtml(cxDollars(raised)) + '</b></span>') +
-      (type === 'all' || type === 'buyback' ? '<span><small>Buybacks (stated)</small><b>' + escapeHtml(cxDollars(returned)) + '</b></span>' : '') +
+      (type === 'buyback' ? '' : '<span><small>' + (byDeal ? 'Raised' : 'Raised (stated)') + '</small><b>' + escapeHtml(cxDollars(raised)) + '</b>' + (waiting > 0 ? '<em>plus ' + escapeHtml(cxDollars(waiting)) + ' announced, not confirmed sold</em>' : '') + '</span>') +
+      (type === 'all' || type === 'buyback' ? '<span><small>' + (byDeal ? 'Buybacks approved' : 'Buybacks (stated)') + '</small><b>' + escapeHtml(cxDollars(returned)) + '</b>' + (byDeal ? '<em>limits set by boards, not shares bought</em>' : '') + '</span>' : '') +
       (type === 'all' || type === 'ipo' || type === 'spac' ? '<span><small>New listings</small><b>' + (ipoN + spacN) + '</b><em>' + ipoN + ' IPO' + (ipoN === 1 ? '' : 's') + ' · ' + spacN + ' SPAC' + (spacN === 1 ? '' : 's') + '</em></span>' : '') +
       (checkN ? '<span><small>Need a source check</small><b>' + checkN + '</b><em>left out of the chart</em></span>' : '') +
     '</div>';
@@ -44855,9 +44932,10 @@ function scenarioEventPhase(ev, now = Date.now()) {
         return '<span class="cap-tl-type cap-tl-' + e.kind + '">' + escapeHtml(CAP_TL_LABEL[e.kind]) + '</span>' +
           (e.verified ? '' : '<span class="cap-tl-check" title="The headline does not clearly name the issuer and a company-level deal.">check</span>') + ' ' +
           (e.link ? '<a href="' + escapeHtml(e.link) + '" target="_blank" rel="noopener noreferrer">' + h + '</a>' : h) +
-          (e.dupe ? ' <small class="cap-tl-dupe">same deal as another row, counted once</small>' : '');
+          (e.dupe ? ' <small class="cap-tl-dupe">same deal as another row, counted once</small>' : '') +
+          (capDealNote(e.deal) ? ' <small class="cap-tl-dupe">' + escapeHtml(capDealNote(e.deal)) + '</small>' : '');
       }, sort: function(e){ return e.kind; } },
-      { label: 'Stated amount', num: true, cell: function(e){ return e.amount == null ? '<span class="muted">—</span>' : escapeHtml(cxDollars(e.amount)); }, sort: function(e){ return e.amount; } }
+      { label: byDeal ? 'Amount' : 'Stated amount', num: true, cell: function(e){ return e.amount == null ? '<span class="muted">—</span>' : escapeHtml(cxDollars(e.amount)); }, sort: function(e){ return e.amount; } }
     ];
     var phone = false;
     try { phone = window.matchMedia('(max-width: 640px)').matches; } catch (_) {}
@@ -44872,7 +44950,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
       : VIEWS.tableHtml(cols, shown.slice(0, limit), { key: 'capital-timeline', cls: 'cap-tl-table', empty: 'No events.' });
     var more = shown.length > limit ? '<button type="button" class="cap-tl-more" data-cap-tl-more>Show all ' + shown.length + ' events</button>' : '';
     root.innerHTML = chips + kpis + capTlChartHtml(weeks, type) + legend + table + more +
-      '<p class="cap-tl-note">Raises and buybacks cover the tracked stocks only, from news headlines with a stated amount; IPOs and SPACs cover every US listing. Weeks start on Monday. Amounts are as stated in the headline or deal size, not filed totals.</p>';
+      '<p class="cap-tl-note">' + (byDeal
+        ? 'Each deal counts once, at the size it was sold for when a headline or filing gives one. Order books, plans, weekly buyback notices, insider sales and other companies\' deals are left out. The list comes from news headlines about the tracked stocks, so a deal no headline named can be missing; IPOs and SPACs cover every US listing. Weeks start on Monday.'
+        : 'Raises and buybacks cover the tracked stocks only, from news headlines with a stated amount; IPOs and SPACs cover every US listing. Weeks start on Monday. Amounts are as stated in the headline or deal size, not filed totals.') + '</p>';
   }
 
   // --- Pending buyouts (Events tab) -----------------------------------------
@@ -45313,6 +45393,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var root = $('ipo-credit-root'); var empty = $('ipo-credit-empty'); var eye = $('ipo-credit-eyebrow');
     if (!root) return;
     renderCapTimeline();
+    // The desk reads its deals from this file too: draw it again once it is in.
+    if (ipoCreditState.data && capitalRaisesState.data && !capitalRaisesState.loading) renderCapitalRaises();
     var d = ipoCreditState.data;
     if (!d){ stateInto(root, 'loading', { name: 'IPOs & credit' }); return; }
     if (d.loadError || (!d.ipos && !d.raises && !d.credit)){
@@ -56407,6 +56489,12 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (e.type === 'market') return 'market';
     return 'macro';
   }
+  // "12 events and 3 news headlines": the day's headlines sit in the list, but
+  // nobody scheduled them, so they are counted apart.
+  function calCountText(list){
+    var news = list.filter(function(e){ return e.observed; }).length, n = list.length - news;
+    return n + ' event' + (n === 1 ? '' : 's') + (news ? ' and ' + news + ' news headline' + (news === 1 ? '' : 's') : '');
+  }
   // Translate the date list into an entry-risk posture. This deliberately uses
   // only scheduled facts: it warns about gaps without pretending to forecast
   // the event's direction.
@@ -56420,7 +56508,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
     // that survive ingestion filters. Keep them visible in month/day detail, but do
     // not let a low-importance row manufacture a binary-risk warning or crowd
     // a genuinely market-moving release out of "First scheduled risk".
-    var riskFuture = future.filter(function(x){ return x.event.importance !== 'low' && x.event.type !== 'holiday'; });
+    // A news headline of the day (observed) was never scheduled, so it is no
+    // event risk either; it stays readable in the day list.
+    var riskFuture = future.filter(function(x){ return x.event.importance !== 'low' && x.event.type !== 'holiday' && !x.event.observed; });
     var today = riskFuture.filter(function(x){ return x.days === 0; }).map(function(x){ return x.event; });
     var tomorrow = riskFuture.filter(function(x){ return x.days === 1; }).map(function(x){ return x.event; });
     var first = riskFuture.length ? riskFuture[0].event : null;
@@ -57596,7 +57686,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     // the VIEWED MONTH) so the badges match the list or grid.
     var counts = { all: 0, earnings: 0, catalysts: 0, reports: 0, fomc: 0, macro: 0, market: 0 };
     data.events.forEach(function(e){
-      if (!inScope(e)) return;
+      if (e.observed || !inScope(e)) return;
       counts.all++;
       if (e.type === 'earnings') counts.earnings++;
       else if (e.type === 'catalyst') counts.catalysts++;
@@ -57618,8 +57708,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     // Eyebrow keeps the whole-window horizon context; the month bar (below)
     // owns the current-month label + count.
     if (eyebrow){
-      var totalAll = data.events.length;
-      eyebrow.textContent = totalAll + ' event' + (totalAll === 1 ? '' : 's') +
+      eyebrow.textContent = calCountText(data.events) +
         (data.windowEnd ? ' · through ' + fmtCalendarDateShort(data.windowEnd) : '');
     }
     // Filter by type, then group the VIEWED MONTH's events by every covered
@@ -57640,7 +57729,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     });
     Object.keys(groups).forEach(function(date){ groups[date].sort(calEventPriorityCompare); });
     dateOrder.sort();
-    var monthCount = filtered.length;
+    var monthCount = calCountText(filtered);
     // Last four earnings-day moves as tiny bars, scaled together with the
     // implied move so "usually moves more than priced" is visible.
     function calLastMovesHtml(list, implied){
@@ -57702,7 +57791,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
             confPill +
             ' <span class="cal-chip-text">' + escapeHtml(e.title || 'Catalyst') + '</span>';
         } else {
-          label = '<span class="cal-chip-tag">' + escapeHtml(calendarTypeLabel(e.type)) + '</span> ' +
+          label = '<span class="cal-chip-tag">' + escapeHtml(e.observed ? 'News' : calendarTypeLabel(e.type)) + '</span> ' +
             (e.time ? '<span class="cal-chip-time">' + escapeHtml(e.time) + '</span> ' : '') +
             '<span class="cal-chip-text">' + escapeHtml(e.title) + '</span>' +
             // Market dates (lib/market-dates.mjs) carry a one-line why.
@@ -57749,7 +57838,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (layout === 'agenda'){
       var agenda = {};
       var agendaDates = [];
-      var agendaCount = 0;
+      var agendaList = [];
       data.events.forEach(function(e){
         if (!calendarTypeMatches(e.type, calendarState.type)) return;
         var hit = false;
@@ -57759,12 +57848,12 @@ function scenarioEventPhase(ev, now = Date.now()) {
           if (!agenda[date]){ agenda[date] = []; agendaDates.push(date); }
           agenda[date].push(e);
         });
-        if (hit) agendaCount++;
+        if (hit) agendaList.push(e);
       });
       agendaDates.sort();
       Object.keys(agenda).forEach(function(date){ agenda[date].sort(calEventPriorityCompare); });
       var agendaBar = '<div class="cal-monthbar cal-agendabar">' + layoutToggle +
-          '<span class="cal-monthbar-count">' + agendaCount + ' event' + (agendaCount === 1 ? '' : 's') + ' in the next 14 days</span>' +
+          '<span class="cal-monthbar-count">' + calCountText(agendaList) + ' in the next 14 days</span>' +
         '</div>';
       var agendaBody;
       if (agendaDates.length){
@@ -57820,7 +57909,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         '<span class="cal-monthbar-label">' + escapeHtml(fmtCalendarMonth(viewYm)) + '</span>' +
         '<button type="button" class="cal-nav-btn" data-cal-nav="next"' + (viewYm >= maxYm ? ' disabled' : '') + ' aria-label="Next month">›</button>' +
         (viewYm !== todayYm ? '<button type="button" class="cal-today-btn" data-cal-nav="today">Today</button>' : '') +
-        '<span class="cal-monthbar-count">' + monthCount + ' event' + (monthCount === 1 ? '' : 's') + '</span>' +
+        '<span class="cal-monthbar-count">' + monthCount + '</span>' +
       '</div>';
     var grid = '<div class="cal-grid" role="grid" aria-label="' + escapeHtml(fmtCalendarMonth(viewYm)) + ' calendar">' +
         WD.map(function(w){ return '<span class="cal-grid-wd" role="columnheader">' + w + '</span>'; }).join('') +
@@ -57830,7 +57919,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var detail;
     if (sel && groups[sel] && groups[sel].length){
       detail = '<div class="cal-detail">' + renderDayRow(sel) + '</div>';
-    } else if (monthCount === 0){
+    } else if (!filtered.length){
       var what = calendarState.type === 'all' ? '' : '“' + escapeHtml(calendarPillLabel(calendarState.type)) + '” ';
       detail = '<div class="cal-detail cal-detail-empty">' +
         (data.loadError
@@ -58716,6 +58805,12 @@ function scenarioEventPhase(ev, now = Date.now()) {
       return (direction === 'asc' ? delta : -delta) || String(a.firm || a.name || a.cusip).localeCompare(String(b.firm || b.name || b.cusip));
     });
   }
+  // A 13F's own cover file is raw XML. The filing's index page is the readable
+  // one, with links to the cover and the holdings table, so links go there.
+  function filingPage(url) {
+    const m = /^(https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/\d+\/)(\d{10})(\d{2})(\d{6})\/[^\/]*\.xml$/i.exec(String(url || ''));
+    return m ? m[1] + m[2] + m[3] + m[4] + '/' + m[2] + '-' + m[3] + '-' + m[4] + '-index.html' : url || null;
+  }
   function funds(data) {
     const directory = new Map((data.topFirms || []).map(f => [f.firm, f]));
     for (const [key, f] of Object.entries(data.perFirm || {})) if (!directory.has(key)) directory.set(key, { firm: f?.firm || key });
@@ -58768,7 +58863,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   function valid(data) {
     return !!data && Array.isArray(data.topFirms) && !!data.perFirm && typeof data.perFirm === 'object' && !Array.isArray(data.perFirm) && !!(data.periodEndIso || data.periodEnd);
   }
-  return { funds, queryFunds, positions, sorted, matches, finite, insiders, valid };
+  return { filingPage, funds, queryFunds, positions, sorted, matches, finite, insiders, valid };
 })();
   function mountOwnershipExplorer(root, data, model, state, books) {
   if (!root) return;
@@ -58812,7 +58907,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   let currentRows = [], disclosureRows = [], downloadBusy = false;
   function sourceStatus(f) {
     let html = '';
-    if (f.reportingScope === 'parent-book') html += '<small class="own-source-status">Parent portfolio reported by ' + esc(f.reportingName || f.reportingCik) + ' · CIK ' + esc(f.reportingCik) + '. Includes the tracked manager; holdings are not attributed exclusively to it. ' + (f.sourceChain?.[0]?.noticeUrl ? link(f.sourceChain[0].noticeUrl, 'SEC reporting-manager notice') : '') + '</small>';
+    if (f.reportingScope === 'parent-book') html += '<small class="own-source-status">Parent portfolio reported by ' + esc(f.reportingName || f.reportingCik) + ' · CIK ' + esc(f.reportingCik) + '. Includes the tracked manager; holdings are not attributed exclusively to it. ' + (f.sourceChain?.[0]?.noticeUrl ? link(model.filingPage(f.sourceChain[0].noticeUrl), 'SEC reporting-manager notice') : '') + '</small>';
     if (f.collectionStatus === 'retained') html += '<small class="own-source-status">Retained book · last collected ' + esc(f.collectedAtIso || 'date unavailable') + '. Latest collection failed.</small>';
     return html;
   }
@@ -58841,7 +58936,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       rows.map(r => '<tr><td><button type="button" class="own-link" data-own-stock="' + esc(r.ticker || r.cusip) + '">' + esc(r.ticker || r.cusip) + '</button><small>' + esc(r.name) + '</small><small>' + esc(r.titleOfClass) + ' · ' + esc(types[r.type] || r.type) + (r.isExit ? ' · Exited' : r.isNew ? ' · New' : '') + '</small>' + disclosures(r) + '</td>' +
       '<td><button type="button" class="own-link" data-own-fund="' + esc(r.firm) + '">' + esc(r.firm) + '</button>' + sourceStatus(r) + '<small>AUM est. ' + esc(money(r.aum)) + '</small>' + (model.finite(r.performancePct) ? '<small>Quarter price proxy ' + esc(pct(r.performancePct)) + '</small>' : '') + '</td>' +
       '<td class="f13-num">' + esc(numeric(r.sharesNow)) + '<small>Prior ' + esc(numeric(r.sharesPrior)) + '</small></td><td class="f13-num">' + esc(money(r.valueNow)) + '<small>' + (r.type === 'call' || r.type === 'put' ? 'Underlying notional, not premium' : 'Quarter-end USD') + '</small><small>Prior ' + esc(money(r.valuePrior)) + '</small></td>' +
-      '<td class="f13-num">' + esc(pct(r.weightPct)) + '</td><td class="f13-num">' + esc(numeric(r.shareChange)) + '<small>Value ' + esc(money(r.valueChange)) + '</small></td><td>' + esc(r.reportDate || '') + '<small>Filed ' + esc(r.filingDate || 'unavailable') + '</small>' + link(r.filingUrl, 'SEC filing') + '</td></tr>').join('') + '</tbody></table></div>';
+      '<td class="f13-num">' + esc(pct(r.weightPct)) + '</td><td class="f13-num">' + esc(numeric(r.shareChange)) + '<small>Value ' + esc(money(r.valueChange)) + '</small></td><td>' + esc(r.reportDate || '') + '<small>Filed ' + esc(r.filingDate || 'unavailable') + '</small>' + link(model.filingPage(r.filingUrl), 'SEC filing') + '</td></tr>').join('') + '</tbody></table></div>';
   }
   function fundTable(rows) {
     return '<div class="f13-table-scroll" tabindex="0" role="region" aria-label="Tracked funds"><table class="f13-table own-table" data-nosort><thead><tr><th>Fund</th><th>AUM estimate</th><th>Reported 13F value</th><th>Quarter price proxy</th><th>Positions</th><th>Top 10 stock weight</th><th>Filing</th></tr></thead><tbody>' +
@@ -59101,17 +59196,19 @@ function scenarioEventPhase(ev, now = Date.now()) {
       var vc = Number(r.valueChange);
       return isFinite(vc) ? vc : 0;
     }
+    // A holding with no matched ticker goes by its issuer name, not a dash.
+    function nameOf(r){ var t = tickerOrFallback(r); return t === '—' && r.name ? decodeIssuerName(r.name) : t; }
     var firms = [];
     Object.keys(perFirm).forEach(function(name){
       var f = perFirm[name] || {};
       var bought = 0, sold = 0, nb = 0, ns = 0, topB = null, topS = null;
       (Array.isArray(f.topBought) ? f.topBought : []).forEach(function(r){
         var v = flow(r); if (!(v > 0)) return;
-        bought += v; nb++; if (!topB || v > topB.v) topB = { t: tickerOrFallback(r), v: v };
+        bought += v; nb++; if (!topB || v > topB.v) topB = { t: nameOf(r), v: v };
       });
       (Array.isArray(f.topSold) ? f.topSold : []).forEach(function(r){
         var v = flow(r); if (!(v < 0)) return;
-        sold += v; ns++; if (!topS || v < topS.v) topS = { t: tickerOrFallback(r), v: v };
+        sold += v; ns++; if (!topS || v < topS.v) topS = { t: nameOf(r), v: v };
       });
       if (!nb && !ns) return;
       firms.push({ name: f.firm || name, bought: bought, sold: sold, net: bought + sold, nb: nb, ns: ns, topB: topB, topS: topS });
@@ -59123,22 +59220,24 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (!(maxSide > 0)) return '';
     var netBuyers = firms.filter(function(f){ return f.net > 0; }).length;
     var rows = firms.map(function(f){
-      var tip = f.name + ' · bought about ' + fmtMoney(f.bought) + ' across ' + f.nb + ' names' + (f.topB ? ' (largest ' + f.topB.t + ' ' + fmtSigned(f.topB.v) + ')' : '') +
-        ' · sold about ' + fmtMoney(-f.sold) + ' across ' + f.ns + ' names' + (f.topS ? ' (largest ' + f.topS.t + ' ' + fmtSigned(f.topS.v) + ')' : '') +
+      var tip = 'Bought about ' + fmtMoney(f.bought) + ' across ' + f.nb + (f.nb === 1 ? ' name' : ' names') + (f.topB ? ' (largest ' + f.topB.t + ' ' + fmtSigned(f.topB.v) + ')' : '') +
+        ' · sold about ' + fmtMoney(-f.sold) + ' across ' + f.ns + (f.ns === 1 ? ' name' : ' names') + (f.topS ? ' (largest ' + f.topS.t + ' ' + fmtSigned(f.topS.v) + ')' : '') +
         ' · net ' + fmtSigned(f.net);
-      return '<div class="f13mv-row" title="' + escapeHtml(tip) + '">' +
+      // A row opens on a click, a tap or the keyboard: a hover tooltip never
+      // showed on a touch screen.
+      return '<details class="f13mv-item"><summary class="f13mv-row">' +
         '<span class="f13mv-name">' + escapeHtml(f.name) + '</span>' +
         '<span class="f13mv-track">' +
           '<span class="f13mv-half f13mv-sell"><i style="width:' + (-f.sold / maxSide * 100).toFixed(1) + '%"></i></span>' +
           '<span class="f13mv-half f13mv-buy"><i style="width:' + (f.bought / maxSide * 100).toFixed(1) + '%"></i></span>' +
         '</span>' +
         '<span class="f13mv-net ' + (f.net > 0 ? 'is-pos' : f.net < 0 ? 'is-neg' : '') + '">' + escapeHtml(fmtSigned(f.net)) + '</span>' +
-      '</div>';
+      '</summary><p class="f13mv-more">' + escapeHtml(tip) + '</p></details>';
     }).join('');
     return '<section class="f13mv" aria-label="Buying and selling by manager">' +
       '<div class="chart-head"><h3>Who bought and who sold</h3>' +
         '<span class="f13mv-key"><i class="is-neg"></i>Sold <i class="is-pos"></i>Bought</span></div>' +
-      '<p class="f13mv-sub">' + netBuyers + ' of ' + firms.length + ' managers added more than they cut last quarter. Hover a row for the biggest single move.</p>' +
+      '<p class="f13mv-sub">' + netBuyers + ' of ' + firms.length + ' managers added more than they cut last quarter. Open a row for its biggest single moves.</p>' +
       '<div class="f13mv-rows">' + rows + '</div>' +
       '<p class="chart-foot">Each manager\u2019s 20 biggest adds and 20 biggest cuts, valued as shares changed × the quarter-end price, so a holding that only rose in price does not count as buying. Smaller moves are left out.</p>' +
     '</section>';
