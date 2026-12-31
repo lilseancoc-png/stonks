@@ -55,6 +55,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - Leadership tab: holdings that differ only by number ("LLC 1" to "LLC 6") are kept apart, so an insider's stake no longer loses all but one of them, and each person has one voting figure on every view. About 420 filings are read once more over the next builds.
 - Calendar: a news headline of the day is counted apart from the scheduled events, is tagged News, and no longer raises "Event risk today". It said a binary risk was active on a holiday with three news stories.
 - Compare and the stock page no longer call a price saved during the session a close, and the volume calendar drops the old stock's numbers while a new one loads.
+- Capital markets no longer lists shares already bought back, or what is left of an old program, as a new buyback (Intuit $1.5B and Sandisk $10.5B on December 31). Display only, $0 AI: grades, picks and trades read the same rows as before.
 
 ## 2026-12-31
 
