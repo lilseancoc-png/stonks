@@ -11,6 +11,7 @@ const SITE_SWITCH_KEYS = [
   "SPORTS_SAVED_BOARD",
   "SPORTS_REFRESH_ONLY",
   "SPORTS_MCP_SLATE",
+  "SPORTS_ALL_PICKS",
   "SPORTS_LINE_HISTORY",
   "SPORTS_CLOSING_PRICES",
   "SPORTS_LOW_LINE_SPREAD",
@@ -33,12 +34,15 @@ const SITE_SWITCH_KEYS = [
   "SPORTS_OUTLIER_BOOK",
   "SPORTS_DISTRIBUTIONS",
   "SPORTS_PLAYER_WIDTH",
+  "SPORTS_NFL_QB_STARTS",
+  "SPORTS_NFL_FILL_IN",
+  "SPORTS_ROSTERS",
   "SPORTS_AI_NOTES",
   "SPORTS_PAYOUT_COMPARE",
   "SPORTS_BOOK_STUDY",
 ];
 const settings = siteSettings("sports", SITE_SWITCH_KEYS);
-const METER_SPORTS = new Set(["status", "board", "game", "players", "player", "leaders", "teams", "journal", "props", "props-record", "nba-research", "line-history", "book-grid", "book-accuracy", "book-study", "futures", "best-bets", "distribution", "weather", "lines", "evaluate", "save-entry", "revise-entry", "nba-pair", "nba-slate-payout", "compare-payouts"]);
+const METER_SPORTS = new Set(["status", "board", "game", "players", "player", "leaders", "teams", "journal", "props", "props-record", "nba-research", "line-history", "book-grid", "book-accuracy", "book-study", "futures", "best-bets", "picks", "distribution", "weather", "lines", "evaluate", "save-entry", "revise-entry", "nba-pair", "nba-slate-payout", "compare-payouts"]);
 
 export function meterPart(req) {
   const op = req.query?.sports;

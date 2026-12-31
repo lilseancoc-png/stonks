@@ -13,6 +13,7 @@ import { lineHistoryOn, recordLineHistory, readLineHistory, priceStepFor, FINE_M
 import { movedAt } from '../lib/sports/line-steps.mjs';
 import { closingRead, closingSummary, clvRead, gradeBestBets, updateBestBetsRecord, rankBookProp, CLV } from '../lib/sports/best-bets.mjs';
 import { spreadFor, landingSpot, overAtLine, lowLineSpreadOn, LOW_LINE_SPREAD } from '../lib/sports/book-grid.mjs';
+import { overChanceAt } from '../lib/sports/models.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
 import { runtimeEnvOverrides } from '../lib/owner-settings.mjs';
 import { boardRules } from '../lib/sports/saved-board.mjs';
@@ -227,6 +228,11 @@ ok(offSd < 10 && offLanding === 0 && !lowLineSpreadOn({ SPORTS_LOW_LINE_SPREAD: 
 near(overAtLine(landingSpot(0.5, 0.44, 10), 0.5, 10), 0.44, 0.002, 'a 44% price at a 0.5 line reads 44% there, not 48%');
 eq([landingSpot(2.5, 0.02, 3), landingSpot(5.5, 0.2, 12.4), landingSpot(24.5, 0.6, 5) > 24.5], [0, 0, true], 'every other landing spot is still never under 0');
 eq(onOthers, offOthers, 'other stats and sports read their own rule');
+// Since sports-model-13 our own NFL receiving chance is hidden while its live record trails a coin flip.
+// The books' prices are still moved between lines there, so the floor must not depend on that chance.
+const hiddenModel = { ...nflModel, evaluation: { receiving_yards: { live_record: { n: 40, brier: 0.306 } } } };
+ok(overChanceAt(hiddenModel, 'nfl', 'receiving_yards', 12, 3.5) === null, 'our own chance is hidden');
+eq(spreadFor(hiddenModel, 'nfl', 'receiving_yards', 3.5), low, 'and the books read with the same spread of 10 yards');
 ok(Object.keys(LOW_LINE_SPREAD).join() === 'nfl' && Object.keys(LOW_LINE_SPREAD.nfl).join() === 'receiving_yards', 'only NFL receiving yards');
 
 // ---- Wiring ----------------------------------------------------------------------

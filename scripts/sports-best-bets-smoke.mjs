@@ -253,8 +253,19 @@ ok(summ.edge === 'none' && /^No proven edge/.test(summ.verdict) && summ.first_co
   ok(os.by_rules['total:better_than_fair:best-bets-1'].picks === 2 && os.chance_check.by_list.total.n === 1, 'an old entry reads as best-bets-1; no stated chance, left out of the check');
   ok(compactPick({ list: 'total', tier: 'best_price', game_id: 'x', chance: 0.5, push: 0.02 }).push === 0.02, 'the push is kept on the frozen copy');
 }
-const fake = { entries: Array.from({ length: 40 }, (_, i) => ({ id: 'x' + i, date: DATE, copy: 'last', list: 'player', tier: 'clears', result: i < 34 ? 'win' : 'loss' })) };
-ok(recordSummary(fake).edge === 'proven', 'proven only with 30+ and the whole range above 57.7%');
+// Ahead from 30 graded, proven only from 300, each with the whole range above
+// 57.7% (2026-12-29: a list with no edge passed the old 30-bet rule at some
+// point in about 1 of 8 seasons).
+const clearsRec = (wins, n) => recordSummary({ entries: Array.from({ length: n }, (_, i) => ({ id: 'x' + i, date: DATE, copy: 'last', list: 'player', tier: 'clears', result: i < wins ? 'win' : 'loss' })) });
+const few = clearsRec(25, 29), ahead = clearsRec(34, 40), almost = clearsRec(254, 299), many = clearsRec(255, 300), flat = clearsRec(180, 300);
+ok(few.edge === 'none' && /^No proven edge:/.test(few.verdict), '25 of 29: too few to say anything');
+ok(ahead.edge === 'ahead' && /^Ahead so far, not proven: .* won 85% of 40, .*Luck alone can do this over a short run; a verdict needs 300\+\.$/.test(ahead.verdict), '34 of 40 reads ahead so far, not proven');
+ok(almost.edge === 'ahead' && many.edge === 'proven' && /^Proven: /.test(many.verdict), 'the 300th graded pick makes it a verdict, not the 299th');
+ok(flat.edge === 'none' && /a verdict needs 300\+/.test(flat.verdict), '180 of 300 (60%): the range still reaches 57.7%, no verdict');
+{
+  const text = (record) => bestBetsText({ sport: 'nba', date: DATE, lists: {}, record });
+  ok(/No list has a proven edge yet/.test(text(ahead)) && !/No list has a proven edge yet/.test(text(many)), 'the shared text says no proven edge until there is one');
+}
 
 // ---- end to end: the scan's freeze and the data job's grading on a store
 {
@@ -317,3 +328,4 @@ await import('./sports-outlier-book-smoke.mjs');
 await import('./sports-weather-smoke.mjs');
 await import('./sports-grade-board-smoke.mjs');
 await import('./sports-best-bets-clv-smoke.mjs');
+await import('./sports-all-picks-smoke.mjs');

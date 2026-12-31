@@ -467,8 +467,12 @@ try {
   assert.match(watchlistSource, /session\.tr !== true \|\| session\.tp !== true/);
   assert.doesNotMatch(watchlistSource, /session\.tp === false/);
   const authSource = await readFile(resolve("lib/discord-auth.mjs"), "utf8");
-  assert.match(authSource, /const hasOwnerRole = roles\.some/);
-  assert.match(authSource, /tr: true,[\s\S]*?tp: true,/);
+  // The callback mints both claims only behind the one shared role check.
+  assert.match(authSource, /if \(!result\.check\?\.ok\) return redirect\(res, "\/welcome\.html\?denied="/);
+  assert.match(authSource, /tr: true,[\s\S]*?tp: true\b/);
+  const ownerCheckSource = await readFile(resolve("lib/mcp/oauth.mjs"), "utf8");
+  assert.match(ownerCheckSource, /if \(!roles\.some\(\(role\) => ids\.has\(role\)\)\) return \{ ok: false/);
+  assert.doesNotMatch(ownerCheckSource, /DISCORD_TRACKRECORD_ROLE_ID/);
   assert.doesNotMatch(authSource, /DISCORD_TRACKRECORD_ROLE_ID/);
 
   // The public Brief is a derived payload, so its build inputs and carried AI

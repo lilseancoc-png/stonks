@@ -73,6 +73,7 @@ import { renderSelfLoopJs } from './self-loop-client.mjs';
 import { renderQuantLabsJs } from './quant-labs-client.mjs';
 import { renderMarketRiskJs } from './market-risk-client.mjs';
 import { renderValuationLabJs } from './valuation-lab-client.mjs';
+import { renderStockDriversJs } from './stock-drivers-client.mjs';
 import { renderEnginesJs } from './engines-client.mjs';
 import { renderOwnerControlsJs } from './owner-controls-client.mjs';
 import { renderOwnerInsightJs } from './owner-insight-client.mjs';
@@ -143,6 +144,7 @@ ${renderSelfLoopJs()}
 ${renderQuantLabsJs()}
 ${renderMarketRiskJs()}
 ${renderValuationLabJs()}
+${renderStockDriversJs()}
 ${renderEnginesJs()}
 ${renderOwnerControlsJs()}
 ${renderOwnerInsightJs()}
@@ -4326,7 +4328,7 @@ ${chartHoverJs}
   // resolve the URL's initial tab synchronously at script-evaluation time (the
   // anti-flash pre-select in the boot block) before the /api/auth/me +
   // manifest fetches settle and bind() runs the full selectTab.
-  var PAGE_TAB_IDS = ['home','update-checker','owner-settings','mission-control','owner-market-brief','tickers','stock','narratives','brief','news','market','risk','unified-signal-engine','historical-data','party-tracker','earnings-forecast','forced-liquidation','rotation','picks','leaps','stocks','heatmap','calendar','pending-buyouts','earnings','calls','spillover','quant','quant-labs','valuation-lab','levetf','index-cal','pattern-lab','overnight','ma-tracker','flow','volume','oi','iv-trend','grade','compare','strategies','streaks','fear-greed','f13','bonds-usd','ai-capex','ai-disruption','ram-prices','accelerator-prices','central-bank-gold','search-interest','commodities','capital-raises','bottom-tracker','open-picks','track','my-trades','engines','running-costs','data-archive','nightly-analyst','cheatsheet','chart-patterns','timeline','contact','glossary','earnings-week','market-map','crowd','prediction-markets','history-rhymes','whats-changed','past-day','privacy','terms'];
+  var PAGE_TAB_IDS = ['home','update-checker','owner-settings','mission-control','owner-market-brief','tickers','stock','narratives','brief','news','market','risk','unified-signal-engine','historical-data','party-tracker','earnings-forecast','forced-liquidation','rotation','picks','leaps','stocks','heatmap','calendar','pending-buyouts','earnings','calls','spillover','quant','quant-labs','valuation-lab','stock-drivers','levetf','index-cal','pattern-lab','overnight','ma-tracker','flow','volume','oi','iv-trend','grade','compare','strategies','streaks','fear-greed','f13','bonds-usd','ai-capex','ai-disruption','ram-prices','accelerator-prices','central-bank-gold','search-interest','commodities','capital-raises','bottom-tracker','open-picks','track','my-trades','engines','running-costs','data-archive','nightly-analyst','cheatsheet','chart-patterns','timeline','contact','glossary','earnings-week','market-map','crowd','prediction-markets','history-rhymes','whats-changed','past-day','privacy','terms'];
   // Friendly aliases so deep-links people might guess work too.
   // Visible labels diverge from internal IDs (e.g. "Unusual flow" → flow,
   // "13F filings" → f13). Without this, ?tab=unusual silently fell back to
@@ -4378,6 +4380,7 @@ ${chartHoverJs}
     iv: 'iv-trend', 'trending-iv': 'iv-trend', 'iv-trending': 'iv-trend', ivtrend: 'iv-trend', 'implied-vol': 'iv-trend', 'implied-volatility': 'iv-trend',
     'event-spillover': 'spillover', 'read-through': 'spillover', readthrough: 'spillover', 'spill-over': 'spillover', spill: 'spillover',
     quantlabs: 'quant-labs', 'market-odds': 'quant-labs', 'drawdown-odds': 'quant-labs',
+    drivers: 'stock-drivers', driver: 'stock-drivers', 'main-driver': 'stock-drivers', handoffs: 'stock-drivers',
     valuation: 'valuation-lab', valuationlab: 'valuation-lab', dcf: 'valuation-lab', 'fair-value': 'valuation-lab', 'price-discovery': 'valuation-lab', 'intrinsic-value': 'valuation-lab',
     'quant-lab': 'quant', quantlab: 'quant', pairs: 'quant', 'pair-trading': 'quant', sigma: 'quant', vrp: 'quant', dispersion: 'quant',
     'leveraged-etfs': 'levetf', 'leveraged-etf': 'levetf', leveraged: 'levetf', letf: 'levetf', 'lev-etf': 'levetf', tqqq: 'levetf', soxl: 'levetf',
@@ -4988,6 +4991,7 @@ ${renderExportBindings()}
         if (name === 'quant-labs' && typeof loadIrregularityRadar === 'function') loadIrregularityRadar();
         if (name === 'quant-labs' && typeof loadBrokerVol === 'function') loadBrokerVol();
         if (name === 'valuation-lab' && typeof loadValuationLab === 'function') loadValuationLab();
+        if (name === 'stock-drivers' && typeof loadStockDrivers === 'function') loadStockDrivers();
       if (name === 'levetf' && typeof loadLevEtf === 'function') loadLevEtf();
       // The sidebar scrolls vertically when the tab list outgrows the
       // viewport. Programmatic selection (e.g. a ?tab= deep-link) can leave
@@ -38052,6 +38056,9 @@ ${renderExportBindings()}
     { key:'callrelief', get:function(e){ return (e && typeof e.callReliefVersion === 'string' && e.callReliefVersion) || ''; } },
     // Puts close on confirmed good news (lib/news-positions.mjs), stamped from 2026-12-22.
     { key:'newsput', get:function(e){ return (e && typeof e.newsPutVersion === 'string' && e.newsPutVersion) || ''; } },
+    // No automatic wait before producer prices (lib/ppi-wait.mjs), stamped from
+    // its first trade.
+    { key:'ppiwait', get:function(e){ return (e && typeof e.ppiRuleVersion === 'string' && e.ppiRuleVersion) || ''; } },
     // Free cash flow read after stock pay (lib/stock-pay.mjs), stamped from 2026-12-22.
     { key:'stockpay', get:function(e){ return (e && typeof e.stockPayVersion === 'string' && e.stockPayVersion) || ''; } },
     // Contract window (shorter contracts, about a month), stamped from 2026-11-22.
@@ -38126,6 +38133,8 @@ ${renderExportBindings()}
     callrelief: { '2026-12-02-call-relief': { note:'Call relief: after 5 sessions of a risk-off market that only rates, oil and other non-stock votes keep up (stocks not selling off), calls open from the base bar (7, or the losing-streak bar) without the risk-off score cut' } },
     // No fixed date: the divider dates from the first trade under the rule.
     newsput: { '2026-12-22-news-put': { note:'Puts close on confirmed good news: a new, high-confidence story from a reputable source with the stock up 2% or more after the market (calls and shares already closed on a guidance cut or a major legal blow)' } },
+    ppiwait: { '2026-12-no-ppi-wait': { note:'Producer prices no longer hold new picks: options barely price that report. The waits before inflation (CPI), jobs and Fed decisions stay' } },
+    // No fixed date: the divider dates from the first trade under the rule.
     stockpay: { '2026-12-22-fcf-after-stock-pay': { note:'Stock pay counts as a cost: the free cash flow vote reads cash flow after stock-based pay, so a company whose cash flow is only positive because staff are paid in shares loses the point' } },
     // No fixed dates: each mode's divider dates from its first trade.
     dial: { 'safer': { note:'Risk dial Safer (your controls): one new trade a run until Friday’s close' } },
@@ -42167,6 +42176,8 @@ ${renderExportBindings()}
   // trading through, and the post-event review once it has run.
   function accEventPlayLine(e){
     var ep = e && e.eventPlay;
+    var ppi = e && e.ppiRule;
+    if ((!ep || !ep.kind) && ppi && ppi.old) return '<div class="acc-event-play">' + escapeHtml('Opened before producer prices' + (ppi.date ? ' on ' + ppi.date : '') + (ppi.old === 'wait' ? ' · the old rule would have waited' : ' · the old rule would have traded through it too')) + '</div>';
     if (!ep || !ep.kind) return '';
     var what = ep.kind === 'earnings' ? 'Trading through earnings' + (ep.date ? ' on ' + ep.date : '')
       : ep.kind === 'shock' ? 'Post-shock put, closes after 10 sessions at the latest'
@@ -46552,11 +46563,17 @@ ${renderBookRiskJs()}
       var evLbl = (rm.eventRisk && rm.eventRisk.label) || 'a macro event';
       var evDays = rm.eventRisk && (rm.eventRisk.daysOut === 0 || rm.eventRisk.daysOut) ? rm.eventRisk.daysOut : null;
       noteBits.push('<b>' + rm.eventDeferred.length + '</b> long' + (rm.eventDeferred.length === 1 ? '' : 's') + ' held back — ' + escapeHtml(evLbl) + (evDays != null ? ' in ' + evDays + 'd' : '') + ' (no naked premium into the event)');
-    } else if (rm && rm.eventRisk){
+    } else if (rm && rm.eventRisk && rm.eventRisk.active !== false){
       var evL = escapeHtml(rm.eventRisk.label || 'a macro event');
       var evD = (rm.eventRisk.daysOut === 0 || rm.eventRisk.daysOut) ? rm.eventRisk.daysOut : null;
       var sdPolicy = rm.structurePolicy && rm.structurePolicy.singlesDefault;
       noteBits.push(evL + (evD != null ? ' in ' + evD + 'd' : '') + (sdPolicy ? ' — noted; single options stay the default (earnings trades use a debit spread)' : ' — defined-risk spreads only'));
+    }
+    // Producer prices no longer hold a pick (lib/ppi-wait.mjs); the old rule's
+    // answer is kept so the two can be compared.
+    if (rm && rm.ppiRule && rm.ppiRule.sessionsOut != null && rm.ppiRule.sessionsOut <= 2){
+      var ppiLifted = rm.ppiWaitLifted || [];
+      noteBits.push('Producer prices in ' + rm.ppiRule.daysOut + 'd: no wait since December 2026' + (ppiLifted.length ? ' (the old rule would have held ' + ppiLifted.map(escapeHtml).join(', ') + ')' : ''));
     }
     if (rm && rm.timingGated && rm.timingGated.length) noteBits.push('<b>' + rm.timingGated.length + '</b> deferred for a clean entry (no ‘go’ yet)');
     if (rm && rm.edgeBarDemoted && rm.edgeBarDemoted.length) noteBits.push('<b>' + rm.edgeBarDemoted.length + '</b> strong pick' + (rm.edgeBarDemoted.length === 1 ? '' : 's') + ' held to watch — the record is losing, so opening a pick needs a score of ' + (rm.actionableBar || 8) + '+');
