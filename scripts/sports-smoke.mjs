@@ -14,6 +14,7 @@ import { SITE_SECTIONS } from './render/site-map.mjs';
 import { renderAppJs } from './render/app-js.mjs';
 import { renderSports } from '../sports/render.mjs';
 import { nbaWorkspace } from '../sports/nba.mjs';
+import { nbaRankedPlayers } from '../lib/sports/best-bets.mjs';
 import { nbaRankings } from '../sports/nba-rankings.mjs';
 import { sportsFactory } from './render/sports-client.mjs';
 import { UPDATE_FEATURES } from '../lib/update-checker-catalog.mjs';
@@ -259,6 +260,30 @@ eq(storageWrites, ['localStorage.setItem(TZ_KEY', 'sessionStorage.setItem(DRAFT_
   ranked.best.lists.player = [];
   const missing = nba.bestBetsHtml('nba');
   ok(missing.includes('No standard lines') && !missing.includes('Pass'), 'no rankings and a pass are distinct');
+  // The Games strip uses only the ranked player market, in its original order.
+  const today = '2026-12-31', start_utc = '2099-12-31T23:00Z';
+  const games = ['a', 'b'].map(game_id => ({ game_id, home_team:'ny', away_team:'phx', status:'scheduled', start_utc }));
+  const rows = ['First', 'Second', 'Third', 'Fourth'].map((player_name,i) => ({ ...example, start_utc, player_name, player_id:String(i+1),
+    game_id:i%2 ? 'a':'b', tier:i ? 'best_of_today':'clears', stat:i===2 ? 'rebounds':'points', line:i + 1.5, chance:0.60 + i/100 }));
+  const summary = { sport:'nba', state:'ok', date:today, generated_utc:'2026-12-31T20:00Z', lists:{player:rows, goblin:[{...rows[0],player_name:'Other market'}]} };
+  const l = { props:{rankings:nbaRankedPlayers(summary),games:[{game_id:'a',picks:[{...example,threshold:30}]}]} };
+  const strip = nbaWorkspace({league:()=>l,escape:String,label:String,time:String}).board;
+  const html = strip(games, today);
+  ok(/First.*Second.*Third/.test(html) && !/Fourth|Other market|A & B/.test(html) && html.includes('First pick qualifies'), 'top three follow Rankings rather than schedule, raw chance, or fallback picks');
+  ok(html.includes('NY vs PHX') && html.includes('Under 1.5 Points') && html.includes('data-nb-quote="1.5"'), 'ranked opponent, side and line open the same player history');
+  ok(!strip(games,'2027-01-01') && !strip(games.map(g=>({...g,status:'final'})),today), 'no yesterday or completed games');
+  ok(!strip([games[0]],today).includes('First') && strip([games[0]],today).includes('Fourth'), 'team search filters before the cap');
+  l.nbaStatPicker = 'opportunity';
+  ok(strip(games,today).includes('Third') && !strip(games,today).includes('Second'), 'focused picker limits ranked props to rebounds and assists');
+  l.nbaStatPicker = 'all';
+  l.best = { ...summary, generated_utc:'2026-12-31T20:10Z', lists:{player:[rows[3]]} };
+  ok(strip(games,today).includes('Fourth') && strip(games,today).includes('Pass') && !strip(games,today).includes('First'), 'a newer Rankings visit replaces the preview, including a pass');
+  l.best.lists.player = [];
+  ok(!strip(games,today), 'no filler picks when Rankings is empty');
+  l.best.date = '2027-01-01';
+  ok(strip(games,today) === html, 'a next-day Rankings visit does not replace today');
+  l.props.rankings = { state:'off' };
+  ok(!strip(games,today), 'the Rankings switch also hides the compact cards');
   const L = T.league('nfl');
   L.best = { state: 'ok', games: 0, next_day: '2026-12-25' };
   const empty = T.bestBetsHtml('nfl');

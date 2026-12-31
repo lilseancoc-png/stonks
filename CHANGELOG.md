@@ -24,6 +24,8 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Changed
 
+- **NBA Games.** The three compact cards follow the standard PrizePicks list on Rankings. The header shows how many qualify or says Pass. Each card still opens the player’s history at the displayed line.
+
 - **Vercel free plan.** Run Sports board refreshes and connector cache misses in GitHub Actions. Validate an NBA payout and update its board with one live read. Share simultaneous market requests, reuse sanitized public JSON by published version and load each connector’s own tools. Update Checker combines both projects’ CPU use and cuts routine checks near the limit. Existing data schedules and validity windows stay in place.
 
 - On phones, NBA and player tabs fit in two rows. Rankings and Props have one-tap filters, larger text and more room for players. The Other menu keeps its arrow beside the label.

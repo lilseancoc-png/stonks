@@ -582,6 +582,7 @@ export function sportsFactory(host, doc, options) {
       '<span class="sp-match">' + (g.league ? '<span class="sp-comp" title="' + escape(compName(g.league)) + '">' + escape(compShort(g.league)) + '</span> ' : '') + (lg === 'nba' && nbaView ? nbaView.logo(g.away_team) : '') + team(g.away_team) + ' <i>at</i> ' + (lg === 'nba' && nbaView ? nbaView.logo(g.home_team) : '') + team(g.home_team) + '</span>' +
       '<span class="sp-gstat">' + gameStatus(g, tz) + '</span></button>' + propsForGame(lg, g) + '</li>';
   }
+  const matchesBoardTeam = (g, teams) => !teams || teams.some(t => t === fold(g.away_team) || t === fold(g.home_team));
   function boardHtml(lg) {
     const L = league(lg), tz = zone();
     if (L.boardErr) return errorBox(L.boardErr, 'board');
@@ -592,9 +593,10 @@ export function sportsFactory(host, doc, options) {
       return emptyBox('No ' + leagueName(lg) + ' games today or tomorrow.', next ? 'Next game: ' + team(next.away_team) + ' at ' + team(next.home_team) + ', ' + escape(fmtWhen(next.start_utc, tz)) + '.' : 'No later games are stored yet.');
     }
     const groups = [['today', 'Today'], ['tomorrow', 'Tomorrow']];
-    const tf = boardTeams(lg, L.query), keep = (g) => !tf || tf.some((t) => t === fold(g.away_team) || t === fold(g.home_team));
+    const tf = boardTeams(lg, L.query), keep = g => matchesBoardTeam(g, tf);
     const filterNote = tf ? '<p class="sp-note">Showing games with ' + tf.map((t) => team(t)).join(', ') + '. <button type="button" class="sp-link" data-sp-search-clear>Show every game</button></p>' : '';
-    return (lg === 'nba' && nbaView ? nbaView.board(games.filter(keep),plays) : '') + propsHeader(lg) + filterNote + groups.map(([day, name]) => {
+    const ranked = lg === 'nba' && nbaView ? '<div data-sp-part="ranked-players">' + nbaView.board(games.filter(keep), etDateOf(Date.now())) + '</div>' : '';
+    return ranked + propsHeader(lg) + filterNote + groups.map(([day, name]) => {
       const list = games.filter((g) => g.day === day && keep(g));
       return '<div class="sp-day-group"><h4>' + name + ' <span>' + escape(fmtDay(L.board.window[day])) + '</span></h4>' +
         (lg === 'nba' && list.length ? ((!tf && plays?.flex(day)) || '') + nbaSlateHtml(L.nbaStatPicker === 'opportunity' ? 'opportunity_' + day : day) : '') + (list.length ? '<ul class="sp-games">' + list.map((g) => gameRow(g, tz, g.game_id === L.gameId, lg)).join('') + '</ul>' : '<p class="sp-muted sp-none">No games.</p>') + '</div>';
@@ -3156,7 +3158,18 @@ export function sportsFactory(host, doc, options) {
   }
   function loadBestBets(page, lg) {
     const L = league(lg), seq = ++L.bestSeq; L.bestErr = null;
-    api('best-bets', L.bestDate ? { sport: lg, date: L.bestDate } : { sport: lg }).then((data) => { if (seq === L.bestSeq) L.best = data; }, (err) => { if (seq === L.bestSeq) L.bestErr = err; }).then(() => { if (seq === L.bestSeq && state.page === page && L.view === 'best-bets') paint(page, 'view', viewHtml(lg)); });
+    api('best-bets', L.bestDate ? { sport: lg, date: L.bestDate } : { sport: lg }).then((data) => {
+      if (seq === L.bestSeq) L.best = data;
+    }, (err) => { if (seq === L.bestSeq) L.bestErr = err; }).then(() => {
+      if (seq !== L.bestSeq || state.page !== page) return;
+      if (L.view === 'best-bets') paint(page, 'view', viewHtml(lg));
+      // A slow Rankings request can finish after returning to Games.
+      else if (lg === 'nba' && nbaView && L.view === 'games' && !L.bestErr && L.board?.games && !L.bestDate) {
+        const teams = boardTeams(lg, L.query);
+        const games = L.board.games.filter(g => matchesBoardTeam(g, teams));
+        paint(page, 'ranked-players', nbaView.board(games, etDateOf(Date.now())));
+      }
+    });
   }
   function loadFutures(page, lg) {
     const L = league(lg), seq = ++L.futuresSeq; L.futuresErr = null;
@@ -4844,7 +4857,11 @@ export function sportsFactory(host, doc, options) {
     if (v === 'record') loadPropRecord(page, lg);
     if (v === 'futures' && !L.futures) loadFutures(page, lg);
     if (v === 'lines' && !L.lines.pending && (!L.lines.data || Date.parse(L.lines.data.checked_utc || L.lines.data.generated_utc) < Date.now() - 2 * 60000)) loadLines(page, lg);
-    if (v === 'best-bets' && (!L.best || Date.parse(L.best.generated_utc) < Date.now() - 10 * 60000)) loadBestBets(page, lg);
+    if (v === 'best-bets') {
+      // A manual refresh or scan can supersede the open Rankings tab's cache.
+      const updated = lg === 'nba' && !L.bestDate && Date.parse(L.props?.rankings?.generated_utc) > Date.parse(L.best?.generated_utc);
+      if (!L.best || updated || Date.parse(L.best.generated_utc) < Date.now() - 10 * 60000) loadBestBets(page, lg);
+    }
     if (v === 'games' && ((!L.board && !L.boardErr) || !L.props || Date.parse(L.props.expires_utc) <= Date.now())) loadBoard(page, lg);
   }
   let lineTimer = null;
