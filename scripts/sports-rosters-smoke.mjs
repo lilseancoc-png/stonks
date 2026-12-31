@@ -189,4 +189,11 @@ eq([...absentFrom(players[0], of('1').concat({ ...line(saGames[7], '1', 'sa'), p
   eq([word(null, { on_roster: false }), word({ state: 'ok', status: 'not listed' }, { on_roster: false })], ['Not on a roster now', 'Not on a roster now'], 'on no team');
 }
 
+// --- the public job log --------------------------------------------------------------
+{
+  const { integrityLine } = await import('../lib/sports/ingest.mjs');
+  eq(integrityLine({ rosters: { source: 'ESPN', read: 30, of: 30, unclear: 2, listed: 410, moved: 12, no_team: 80, kept: 1 } }), 'rosters from ESPN: read 30 of 30, 410 listed, 12 moved, 80 on no team, 1 kept from before, 2 unclear', 'the log counts the NBA rosters');
+  eq(integrityLine({ rosters: { source: 'MLB', players_read: 900, of: 1200, listed: 700, moved: 5, no_team: 200, kept: 300 } }), 'rosters from MLB: read 900 of 1200, 700 listed, 5 moved, 200 on no team, 300 kept from before', 'and the MLB clubs');
+}
+
 console.log(`sports-rosters-smoke: ${n} checks passed`);

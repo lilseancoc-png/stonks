@@ -625,8 +625,11 @@ export function renderStockPageJs() {
       var d = state.data || {};
       // The tab row comes right under the name and price, above the chart,
       // so every view is visible without scrolling; it stays pinned.
+      // Owner only, on the Overview: which force put the price here (stp-driver,
+      // stock-drivers-client.mjs).
       parkGrade();
       root.innerHTML = headerHtml() + tabStripHtml() +
+        (HAS_OWNER_ACCESS ? '<section class="stp-sec" id="stp-driver" data-drv-stock="' + escapeHtml(state.sym) + '" hidden></section>' : '') +
         '<div class="stp-chart-card">' +
           '<div class="stp-chart-tools"><div class="stp-kind" role="group" aria-label="Chart style">' +
             '<button type="button" class="ck-range" data-stock-kind="area" aria-pressed="' + (state.kind === 'area') + '">Line</button>' +
@@ -764,6 +767,7 @@ export function renderStockPageJs() {
       var body = document.getElementById('stp-tab-body');
       if (!body) return;
       var t = state.tab;
+      if (HAS_OWNER_ACCESS) drvMountStock('stp-driver', t === 'overview' ? state.sym : null);
       if (t === 'grade' && HAS_OWNER_ACCESS){ mountGrade(body); return; }
       parkGrade();
       var fn = t === 'news' ? tabNews : t === 'earnings' ? tabEarnings : t === 'options' ? tabOptions : t === 'ownership' ? tabOwnership : t === 'leadership' ? tabLeadership : t === 'similar' ? tabSimilar : t === 'owner' ? tabOwner : t === 'story' ? tabStory : tabOverview;
@@ -955,7 +959,9 @@ export function renderStockPageJs() {
       var f = d.fundamentals || {};
       var n = d.news || {};
       var tech = d.technicals || {};
-      var html = '';
+      // Owner only: the year of drivers (stock-drivers-client.mjs), filled in
+      // once its file arrives; its card sits above the chart (render).
+      var html = HAS_OWNER_ACCESS ? '<section class="stp-sec" id="stp-driver-line" data-drv-stock="' + escapeHtml(state.sym) + '" hidden></section>' : '';
       if (n.paragraph){
         html += '<section class="stp-sec"><h3 class="stp-h3">What is moving it</h3><p class="stp-lede">' + escapeHtml(n.paragraph) + '</p>' +
           (n.builtAt ? '<p class="stp-src">Summary of recent headlines · ' + escapeHtml(ago(n.builtAt)) + '</p>' : '') + '</section>';
@@ -1005,7 +1011,7 @@ export function renderStockPageJs() {
       // The valuation band fills in once its public file arrives, after any
       // chart this tab already queued.
       var prevAfter = state.afterTab, vSym = state.sym, vToken = state.token;
-      state.afterTab = function(){ if (typeof prevAfter === 'function') prevAfter(); fillValuation(vSym, vToken); fillOdds(vSym, vToken); fillAid(vSym, vToken); if (typeof ocRenderStock === 'function') ocRenderStock(); };
+      state.afterTab = function(){ if (typeof prevAfter === 'function') prevAfter(); if (HAS_OWNER_ACCESS) drvMountStock('stp-driver-line', vSym); fillValuation(vSym, vToken); fillOdds(vSym, vToken); fillAid(vSym, vToken); if (typeof ocRenderStock === 'function') ocRenderStock(); };
       return html;
     }
     function tabNews(){
@@ -1572,7 +1578,7 @@ export function renderStockPageJs() {
       if (s !== state.sym){ state.sym = s; if (!wantGrade && state.tab === 'grade') state.tab = 'overview'; load(); }
       else if (wantGrade !== (state.tab === 'grade')){ state.tab = wantGrade ? 'grade' : 'overview'; load(); }
     });
-    return { open: open, load: load, showTab: showTab, follow: follow, names: names, nameOf: nameOf, watchlist: readWatch, watchNoteHtml: watchNoteHtml, icsToken: function(){ return HAS_OWNER_ACCESS ? watchSync.icsToken : null; }, href: function(sym){ return '?tab=stock&s=' + encodeURIComponent(String(sym || '').toUpperCase()); } };
+    return { open: open, load: load, tab: function(){ return state.tab; }, showTab: showTab, follow: follow, names: names, nameOf: nameOf, watchlist: readWatch, watchNoteHtml: watchNoteHtml, icsToken: function(){ return HAS_OWNER_ACCESS ? watchSync.icsToken : null; }, href: function(sym){ return '?tab=stock&s=' + encodeURIComponent(String(sym || '').toUpperCase()); } };
   })();
 `;
 }

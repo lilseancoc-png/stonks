@@ -24,6 +24,8 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Changed
 
+- On phones, NBA and player tabs fit in two rows. Rankings and Props have one-tap filters, larger text and more room for players. The Other menu keeps its arrow beside the label.
+
 - NBA Rankings adds player photos and team logos, marks a pass when no standard PrizePicks line qualifies, and puts the full analysis and track record behind expandable controls.
 
 - Give Mingstreet Sports its own Vercel site, Discord session, owner controls and AI connector. Move the five Sports pages and their API off Stocks while preserving saved entries.
@@ -33,6 +35,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - Capital markets shows one entry per deal, at the size it sold for, in place of one per headline ($0 AI, display only: grades, picks and the Valuation lab read what they read before). Plans, talks and buyback limits are labelled as such, and a sale that is only announced stays out of the chart.
 - The Engines page counts slots used, with share twins and paper trials beside the count, and "Open result" takes in all of them, the same as the All engines table.
 - Clearer labels: AI spending says it is all capital spending, Market themes counts fading stories apart, "Held now" reads "Held at quarter end", 13F links open the readable filing page, and a manager's biggest moves open on a tap.
+- Best bets says "ahead so far, not proven" from 30 graded picks and "proven" only from 300, on the PrizePicks list and the other-books list, in the shared text and in the connector. It said "proven so far" from 30, which a list with no edge reached by luck in about 1 of 8 simulated seasons. No pick, chance or ranking changes. The NFL props label follows the same two steps: "Ahead so far, not proven" from 30 decided picks, "Edge shown" from 300.
 
 ### Fixed
 
@@ -45,6 +48,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - NFL stats whose chance has done worse than a coin flip on our graded picks are hidden again. When a stat also failed the test on real lines (receptions, receiving yards, carries), its chance was still shown and still counted in the props ranking.
 - The NFL player page, Pick Builder and connector now give a fill-in the same share of a ruled-out teammate's work as the props board; they gave him none.
 - Card view shows "Out" or "Doubtful" in place of a forecast for a player who is not expected to play, and the MLB and soccer forecast notes say what the model really reads.
+- Player averages headed "All stored" are headed "This and last season", which is what they cover. The search boxes give a team and stat from the open sport (KC on NFL, ARS on soccer) in place of BOS. "Added" notes go away when the pick is removed from Pick Builder, or the entry is saved or cleared.
 - Keep saved settings, history, undo and deployment alerts scoped to each website.
 - Clear retired Sports links and empty Sports workspaces from Stocks. Keep valid saved windows.
 - Restore Sports links after a Discord retry and hide cached boards when owner access expires.
@@ -52,12 +56,48 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - Calendar: a news headline of the day is counted apart from the scheduled events, is tagged News, and no longer raises "Event risk today". It said a binary risk was active on a holiday with three news stories.
 - Compare and the stock page no longer call a price saved during the session a close, and the volume calendar drops the old stock's numbers while a new one loads.
 
+## 2026-12-31
+
+### Added
+
+- **What drives each stock** (Owner only; $0, no AI call and no download; no pick, grade, gate or engine reads it): a new Owner · Research page and a card at the top of each stock's Overview say what holds the price away from its 200-day average now (the market, its peer group, fundamentals, or a re-pricing with no new numbers), since when, and what did so before. The page also has a board of every covered stock and a list of recent changes of driver. One dated row per stock is saved each session so the labels can be judged later. Switch: `STOCK_DRIVERS`. Spec: `docs/stock-drivers.md`.
+- **All picks** (#1212), a new first tab on Mingstreet Sports (Owner-only): every recommended player line and moneyline of the four sports in one list, one line each, with the sportsbook to use and its price. A price that is old, or far better than every other sportsbook, is never named first. Strong picks come first and weaker ones sit under their own heading. Filter by sport, day or the sportsbooks you use. The hourly props scan saves the list, so the page opens from saved data. The connector reads it as `sports_all_picks`. No AI, no new odds request, and no pick changes. Switch `SPORTS_ALL_PICKS`.
+
+### Changed
+
+- The Sports data job's log now counts the team rosters it read (numbers only) (#1212).
+
+### Fixed
+- **The Webull review mark now gets its two looks** (#1210's follow-up, $0, no AI; no rule for clearing it changes): on its first night the repair never read the marked trade's orders, because about ten resting stop orders used up the room under Webull's call limit first, so the mark stayed and new paper buys stayed held. The marked trade is now read first. The public run log also says in fixed words why a mark stays.
+- **One odd answer from Webull no longer stops every new paper buy for good** (#1210, $0, no AI; no pick, engine rule or trade size changes): when an answer about an order did not fit its trade, the trade was marked for review, all new buys waited, and the mark never cleared even when the next answer was right. The mark now clears by itself after two looks at Webull, at least a minute apart, that both show the trade's orders finished exactly as ordered, that same position held and the trade still open on our record. It stays for a person when any count or contract differs, an order's outcome is unknown, Webull refused the order three times, the stock split or the option expired. The public run log now names these kinds of review. Owner Settings, Live site: "Clear a review mark once Webull agrees again" turns it off.
+- **The Top Picks missed-run check no longer repeats a run that published** (#1208): on December 30 GitHub's list of runs came back without that day's builds three times, and each time the check called the 11:00 ET run missed and ran it again. It now joins two lists and reads both again after 20 seconds, reads the build that is asking by its own ID, treats a build's own commit with no run behind it as proof that the list is incomplete, and never sends the same repeat twice in a day. A run that really failed or never started is still repeated once. No pick rule, grade or engine changes; $0 AI.
+
+## 2026-12-30
+
+### Changed
+- **New picks no longer wait for producer prices** (Owner's yes on build 39 of the December build list): Top Picks held every new pick for the two sessions before a producer price report, but one-day S&P 500 options priced only 2 to 7% more for that day from 2022 to 2026, against 20 to 36% for inflation, Fed and jobs days, whose waits stay. In 2026 the gate held 87 of 244 sessions at 11:00 ET; without this report it is 71. Grades, the spread choice and the market tape are unchanged, the AI grader still sees the report on its calendar, and each run, pick and trade keeps what the old rule would have done. New trades carry a dated Track Record divider. Owner Settings `PICKS_PPI_WAIT` brings the wait back. No new AI call. (#1145)
+- **The Macro engine only logs the event desk's reaction trade** (same yes): after an inflation or jobs surprise the desk still writes its SPY idea down at its price and scores it at 11:00 ET the next day, but the engine no longer buys it, because it could only buy at 11:00 ET, after most of the move. Replayed on past reports it won 1 of 10, which is too few to prove it loses, so the log goes on. A dated rules step on Macro with a rule card; protective puts are untouched. Owner Settings `ENGINES_REACTION_LOG_ONLY` (off trades it again). $0 AI. (#1145)
+
+### Fixed
+- **The audit's public log no longer prints two averages of the Owner-only record** ($0; no pick, grade or engine reads them): the model-against-real-fills check printed the average modeled and the average real result per trade, because their names missed the rule of 2026-12-23 that keeps results out of that log. They stay in the Owner's report, and a test now fails on any such number under another name. The count of journal calls marked right leaves the log too, and the log guard also hides a stock written as `$AAA`. (#1180)
+- **The site follows an order you place by hand until it fills or ends** (Owner: "Fix it", $0, no AI, no order is ever changed): it used to stop reading an order a day after it was placed. One that filled later stayed open on My trades with its gain in the engines' account value, an engine's own sale of the same stock could wait without end, and a fill of exactly as many contracts as an engine holds made the site take the engine's for sold. Older orders are now checked at every Webull run, from Webull's open-orders list first so the engines keep their calls, and an engine's contracts are never taken for gone while a hand order on them works. An option held by hand until it expires no longer counts as a missing holding once Webull drops it, which would have paused every engine's new buys. When an order of the Owner's sold an engine's part too, the trade now always says it has to be fixed by hand. Same switch: "Check my open orders before an engine sells". (#1184)
+- **Earnings run-in trades are sold before the report even when the company moves it earlier** ($0, no extra request; entries, sizes and stops do not change): the sale day was set once, at the buy. Every engine run now reads the report date again and moves the sale day up with it, and sells at once if the report is already out. No run-in trade was open. Owner Settings `ENGINES_RUNIN_REREAD` (on).
+- **The earnings run-in buys shares again when a stock's options are very rich** ($0; Owner's yes): its rule says so, but since the engines began buying a call plus shares on December 2 it bought nothing then. It now buys the shares alone, on one risk budget and the usual share limits. A repair, not a proven gain. No other pick changes: checked on 13,860 stored readings since 2018. A dated rules step on Earnings with a rule card. The page also says now that the run-in reads the eight reports before the newest one, as it always has. Owner Settings `ENGINES_RUNIN_DEAR_SHARES` (on).
+- **Kalshi's guess for CPI, core CPI and unemployment is no longer half a step too low** (Owner's yes on build 38 of the Dec 22 build list): these reports come out in tenths, so "above 0.3%" pays only from 0.4%, and its price is now read as the chance of more than 0.35%. Over 52 CPI releases the average miss falls from +0.038 to -0.012 and the 80% range holds 87% of the time instead of 72%. Guesses already stored are corrected where they are read, a settled ladder without a number from Kalshi gives the published number (2.4, not 2.35), and the Owner file and MCP `get_odds_reactions` keep the old reading beside the new one (`ladder_readings`). Payrolls, claims and the Fed are unchanged; no pick, grade, engine or size reads it; the one idea that does, the event desk's trade after a report, is written down and scored but not traded since today. The same fix reads Kalshi's archive prices as dollars: they were divided by 100, so every past release's guess that came from the archive (markets settled more than about two months ago) landed on the lowest level; those guesses are dropped and read once more, five releases a build. Checked with the site's own code on 107 past CPI, core CPI and unemployment reports: average miss -0.016 (it was +0.034) and the 80% range holds 87% of the time (77%). $0 AI. (#1135)
+
+### Docs
+- Owner Settings states the measured extra cost of the Briefs on Sonnet 5.6, about $0.05 a trading day; it said $0.03. (#1180)
+
 ## 2026-12-29
 
 ### Added
 
 - **NBA player pages offer the Card view too** (#1191, Mingstreet Sports, Owner-only, $0 AI, no new data request). The NBA page stays the default and does not change: the Classic / Card view switch sits above it, NBA's choice is saved apart from the other sports, and "Player cards" on the NBA page opens the first player with a posted line. What it adds there: the opponent's place at allowing the stat over every past game, everyone with a posted line down the side, minutes under each bar, a last-10 hit rate on every stat, last season's hit rate, each book's price and the books' fair chance side by side, and any team and season in the opponent panel.
 - **Sports player pages have an optional Card view** for NFL, MLB and soccer (Mingstreet Sports, Owner-only, $0 AI, no new data request): one screen with the slate's players down the side, one stat against its posted line, the last games as bars with the opponent's place at allowing that stat, hit rates (seasons, vs the next opponent, last 5 / 10 / 20), every stored book price, and what the opponent allows by position. Turn it on with "Player cards" on a sport's page or the Classic / Card view switch on a player; Classic stays the default, the choice is kept on the device, and NBA keeps its own workspace. (#1188)
+
+### Changed
+
+- **The sign-in check for connecting an AI app is tightened** on both sites (mingstreet.app and Mingstreet Sports). Apps that are already connected and website sign-ins stay signed in. No pick, trade or data read changes; $0 AI.
 
 ### Fixed
 

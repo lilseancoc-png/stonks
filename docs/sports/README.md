@@ -154,6 +154,11 @@ read. A player missing from a posted lineup, or listed under another id, still
 blocks. Owner Settings switch "NBA lineup fallback"
 (`SPORTS_NBA_LINEUP_FALLBACK=0`) goes back to `nba-market-4`.
 
+The `nba-market-6` record mixes picks from before and after December 29,
+2026, 4:36 PM ET. That day the current rosters and missed games went live
+(`lib/sports/rosters.mjs`, #1197), which changed who counts as out but not the
+rule set's name. Split at that time before you compare its picks.
+
 **`nba-market-6`: the NBA's official injury report (2026-12-22, Owner: "Read
 PropLine official_status (the NBA official injury report), with the NBA
 injury PDFs as backup").** Teams file the official report with the league,
@@ -253,7 +258,10 @@ proven edge.
 **"No edge" label.** `propEdge` (`lib/sports/prop-record.mjs`) reads the
 record: the current rule set is the newest pick's `rank_version`, and the
 label reads "Edge shown" only when that rule set's whole Wilson 95% range is
-above the 57.7% break-even with 30 or more decided picks (`PROP_EDGE_MIN`).
+above the 57.7% break-even with 300 or more decided picks (`PROP_EDGE_MIN`,
+30 until 2026-12-29). From 30 (`PROP_AHEAD_MIN`) the same range reads "Ahead
+so far, not proven", as for the best bets' record: luck gets a new chance on
+every game day. The MCP keeps its `NO_EDGE` warning until the edge is shown.
 It shows on the NFL board, on every NFL pick, on the prop track record and in
 the MCP (`edge`, warning `NO_EDGE`). The record also splits `by_rules` (never
 reset; each rule set counted apart) and `by_book` (books at or above
@@ -353,6 +361,51 @@ the hourly props scan (N min ago)", and Refresh lines builds live
 builds live). No AI, no new PropLine request; one more store write per sport a
 scan. The copy is a cache, so the data archive skips it. Test: `node
 scripts/sports-mcp-smoke.mjs`.
+
+### All picks page (2026-12-31)
+
+Owner ask: "add a page/new section that just puts all our recommended
+player/moneylines. All in one place", "simple and easy to look at, also tells
+us which sportsbook to use. Something quick and fast". Page `sports-all-picks`
+(first in the tab row; the site still opens on NBA), code `sports/all-picks.mjs`
+and `sports/all-picks.css`, record and rules `lib/sports/all-picks.mjs`.
+
+**What is on it.** One line per player and game: the picks the props board
+issued, the Best bets player list, and sportsbook props that pay better than
+fair (the stronger of two when a player is on more than one list). One
+moneyline per game, on the side Best bets picked. Games run a day ahead for NBA
+and MLB, two for soccer and six for the NFL. A line leaves when its game starts.
+
+**Which sportsbook.** `playerOffers` and `moneylineOffers` list every place
+that takes that exact bet (another number is a different bet) and what it
+returns per $1 at the fair chance: the median no-vig chance of the *other*
+books, so no book grades its own price. The best one is named first.
+PrizePicks has no price, so it counts as a bet that must win 57.7% (a 2-pick
+power play pays 3x). Exchange fees are counted: Novig 0.03 x price x
+(1 - price) a contract, ProphetX 2% of winnings, Kalshi and Polymarket US from
+the venue records. The price shown is the one in the app, before the fee. A
+price that stood still for two hours while other books moved is never named
+first, and neither is one that beats the other books by 8 or more points of
+chance (`far`: a wrong price far more often than a gift). A sportsbook prop
+listed only for its price drops off when that price does not hold up here.
+
+**Tags.** Clears 57.7%: the lowest of three or more books' no-vig chances is at
+or above it. Good price: the place named pays 1% or more over fair. Our model
+likes it: Best bets' `model_lean`. Player picks with neither of the first two
+sit under "Weaker picks". Moneylines with no tag are folded as "best price
+only". The page says no list has a proven edge.
+
+**Cost.** Each full props scan saves `<sport>/all-picks.json` from what it has
+just stored (no PropLine request, no AI). The page (route op `picks`) and the
+MCP tool `sports_all_picks` read the four records and build nothing: about 9 ms
+of CPU on a very busy day. A scan that could not read the lines keeps the older
+copy; the page shows its age, warns past 90 minutes and drops it after 36
+hours. Nothing here changes a pick, a rank or a record. "My sportsbooks" is
+kept on the device (`stonks-sports-my-books-v1`). Owner Settings site switch
+`SPORTS_ALL_PICKS`. The record is a cache, so the data archive skips it. Tests:
+`node scripts/sports-all-picks-smoke.mjs` (run by `sports-best-bets-smoke`) and,
+after `node sports/build.mjs`, `node scripts/sports-all-picks-browser.mjs`.
+Copying picks into a sportsbook app is a later idea, not built.
 
 `lib/sports/prop-sources.mjs` normalizes PropLine's odds-compatible format
 and ESPN's public league injury endpoint. Per-game picks use PrizePicks
@@ -1065,8 +1118,13 @@ request, no AI call. Research only: never a pick, a model input or an order.
   (`updateBestBetsRecord`, `<sport>/best-bets-record.json`, 4,000 entries):
   each list and tier on the last copy, the first copy apart, return per $1 on
   priced picks, each piece of player-line evidence, and the verdict. "Proven"
-  needs 30+ graded "clears" lines with the whole Wilson range above 57.7%;
-  until then every view says there is no proven edge.
+  needs 300+ graded "clears" lines with the whole Wilson range above 57.7%.
+  From 30 the same range reads "ahead so far, not proven" (`edge: 'ahead'`,
+  since 2026-12-29); below that every view says there is no proven edge. The
+  record is read again after each day of games, so luck gets many chances: a
+  list with no edge met the old 30-line rule at some point in 12% of simulated
+  runs to 300 lines (6 a day). From 300 on it is 8% by 600 lines, so a
+  "proven" list still needs watching.
 - **Closing line (`bb-clv-1`, 2026-12-22).** The data job reads each graded
   pick twice from the stored line history (`<sport>/line-history/<date>.json.gz`),
   when its copy was frozen and at the game's start, with the same measure
@@ -1162,9 +1220,10 @@ writes). Research only: never a pick, a model input or an order.
   the win rate (`return_check`, since 2026-12-13): each graded bet's return
   per $1, a book bet at its own price, a pick'em app pick at a 2-pick 3x Power
   play's per-pick payout (1/0.577); a bet whose price was assumed (-110) is
-  left out. Proven only with 30+ decided and the whole 95% range of the return
-  above zero. The earlier rule (win range above the bets' average need) could
-  call a losing record proven when the wins paid less than the losses cost.
+  left out. Ahead from 30 decided and proven from 300, each with the whole 95%
+  range of the return above zero. The earlier rule (win range above the bets'
+  average need) could call a losing record proven when the wins paid less than
+  the losses cost.
 - **Switch.** Owner Settings site switch `SPORTS_OUTLIER_BOOK` (Vercel `0`
   too): off drops the list, the tag and the field; the record stays. Test:
   `node scripts/sports-outlier-book-smoke.mjs` (run by
@@ -1800,7 +1859,7 @@ fields).
 | Soccer | `sports-soccer` | Matches, competitions, teams and players |
 | Pick Builder | `sports-pick-builder` | A 1 to 6 pick entry with its real payout, the odds, and a paper journal |
 
-The [Sports project](../sports-deployment.md) serves all five pages.
+The [Sports project](../sports-deployment.md) serves all six pages.
 `sports/render.mjs` builds the navigation from `SPORTS_PAGE_IDS`. `sports/browser.mjs`
 mounts the boards after `/api/auth/me` verifies an Owner session for Sports.
 
