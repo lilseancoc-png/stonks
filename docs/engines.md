@@ -3004,7 +3004,7 @@ answers a start with a 5xx error or not at all (the 6:30 AM ET price pass of
 December 31, 2026 was lost to one HTTP 500), `lib/workflow-start.mjs` waits 15
 and then 45 seconds, looks whether the run started anyway, and asks again only
 if it did not: three asks at most. An engine build is asked for again only when
-both of GitHub's lists answer and show none, so it never runs twice. The Daily
+both of GitHub's lists answer and show none, so a second one is not started by a guess. The Daily
 build starts the Webull mirror the same way (`scripts/start-workflow.mjs`).
 `.github/workflows/engines-clock.yml` runs in its own concurrency group with
 `cancel-in-progress: true`, so a new run takes over a sleeping one and a
