@@ -36,7 +36,8 @@ import { aiNotesOn, writeNotes, notesLine } from '../lib/sports/ai-notes.mjs';
 import { bestBetItems, pickItems, sleeperItems, studyItems, gameItems, applySleeperNotes, playerNames, teamNamer } from '../lib/sports/ai-notes-collect.mjs';
 import { slateGameDay, slateBoard, slateSafeOvers } from '../lib/mcp/sports-more-tools.mjs';
 import { buildMcpSlate, writeMcpSlate, mcpSlateLine, mcpSlateOn } from '../lib/sports/mcp-slate.mjs';
-import { buildAllPicks, writeAllPicks, allPicksLine, allPicksOn } from '../lib/sports/all-picks.mjs';
+import { buildAllPicks, writeAllPicks, allPicksLine, allPicksOn, isBest } from '../lib/sports/all-picks.mjs';
+import { updateAllPicksRecord, recordLine } from '../lib/sports/all-picks-record.mjs';
 if (!process.env.PROPLINE_API_KEY) throw new Error('PROPLINE_API_KEY is required');
 if (store.backend !== 'r2') throw new Error('The prop record requires R2');
 await (await import('../lib/site-storage.mjs')).requireSportsStorage(store);
@@ -420,13 +421,26 @@ for (const sport of requested ? [requested] : ALL) {
     // The All picks page's record (lib/sports/all-picks.mjs, 2026-12-31): the
     // board's picks and the Best bets just ranked, one line each with every
     // place that takes the bet and the best one first. Only after a current
-    // line read, so a skipped scan keeps the older copy with its own time. No
-    // new request, no AI. Counts only in the log.
-    if (gameLines && sourcesRead?.lines?.state === 'ok' && allPicksOn()) {
+    // line read, so a skipped scan keeps the older copy with its own time.
+    // Then the best picks' own score (all-picks-record.mjs, 2027-01-01): each
+    // is kept at its first listing and graded after its game, on every scan,
+    // also one that read no lines. No new request, no AI. Counts only in the log.
+    if (gameLines && allPicksOn()) {
+      const why = (err) => String(err?.message || err).split('\n')[0].slice(0, 80);
+      let rec = null;
+      if (sourcesRead?.lines?.state === 'ok') {
+        try { rec = await buildAllPicks({ sport, now: Date.now(), store, load: recordLoader(store), view: viewRead, injuries: injuriesRead }); }
+        catch (err) { console.log(`${sport}: all picks not built (${why(err)})`); }
+      }
       try {
-        const rec = await buildAllPicks({ sport, now: Date.now(), store, load: recordLoader(store), view: viewRead, injuries: injuriesRead });
-        console.log(allPicksLine(sport, rec, await writeAllPicks(store, sport, rec)));
-      } catch (err) { console.log(`${sport}: all picks not written (${String(err?.message || err).split('\n')[0].slice(0, 80)})`); }
+        const kept = await updateAllPicksRecord({ store, load: recordLoader(store), sport, rec, best: isBest, now: Date.now() });
+        if (rec) rec.record = kept.summary;
+        console.log(recordLine(sport, kept));
+      } catch (err) { console.log(`${sport}: best picks record not updated (${why(err)})`); }
+      if (rec) {
+        try { console.log(allPicksLine(sport, rec, await writeAllPicks(store, sport, rec))); }
+        catch (err) { console.log(`${sport}: all picks not written (${why(err)})`); }
+      }
     }
     // The heavy Owner MCP answers (board, safe overs, game day, best bets),
     // built once from this scan's feed read with the tools' own code and

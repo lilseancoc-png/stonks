@@ -411,13 +411,52 @@ lowest book (`low`) now only decides "Clears". A second place is named only
 when it pays at least its need too, and a first place that pays less than its
 need is shown without the word "Use".
 
-**Tags.** Clears 57.7% on PrizePicks: PrizePicks takes this exact bet and the
-lowest of three or more books' no-vig chances is at or above 57.7%. Good price:
-the place named pays 1% or more over fair (a player line also needs three
-books). Our model likes it: Best bets' `model_lean`. Player picks with neither
-of the first two sit under "Weaker picks". Within a tag, the line that pays the
-most for its chance comes first. Moneylines with no tag are folded as "best
-price only". The page says no list has a proven edge.
+**Best picks (2027-01-01, `all-picks-2`).** Owner ask: "make sure the all picks
+recommendations are the best of the best". A pick is a best pick only when all
+of this holds (`judge`, at the place named first):
+
+- it pays 2% or more over what it needs after the fee (`bestEdge`);
+- three or more other places price that exact bet, same line (`bestOthers`);
+- every one of them, even the lowest, gives it a better chance than the price
+  needs (`low` of that offer);
+- its chance is 40% or more (`bestChance`);
+- its price, and each price that vouches for it, was in the newest read
+  (`seenIn`, from the closing-prices file), is not old and is not far from the
+  others;
+- a player is not on the injury report.
+
+Every posted line of every player is checked on both sides (`bestPlayerLines`),
+and both sides of every moneyline, not only what other lists named. One best
+pick a player and game, one a game for moneylines. Best picks lead the page, the
+one that pays most for its chance first; only they say "Use". Everything else is
+folded as "other picks we do not recommend", each with what it lacked (`miss`:
+few, old, edge, low, chance, hurt). A list past 90 minutes holds no best pick.
+On a day with none, the page says so.
+
+**What supports the bar, and what does not.** Replayed on the stored closing
+prices of December 3 to 19, 2026, every fee counted, one line a player and game:
+286 best picks in 93 games returned +12.3% a bet (95% range by game +0.8% to
++23.8%), won 55.2% needing 49.4%. Lines that paid as much but where the others
+did not all agree: 643 bets, +1.1% (-6.1% to +8.2%). 278 of the 286 were NBA;
+8 NFL lines and no moneyline are too few to say. The bar was found on those same
+games, so this is promising and not proof, and the page says so. An earlier
+figure of 483 bets left Polymarket US's fee out and is not used.
+
+**Its own score (`lib/sports/all-picks-record.mjs`).** Each best pick is kept in
+`<sport>/all-picks-record.json` at its first listing, at that price and place,
+and graded after the game by the Best bets rules (a player who did not play is
+void, a tie returns the stake). Profit per $1 is 1 / `need` - 1, fees paid. A box
+line may come up to 48 hours late; a file that did not load never voids a bet.
+The page shows the score in one line, good or bad: too few to judge under 30
+bets or 10 games, "ahead so far, not proven" from 30 when the whole 95% range is
+above zero, "ahead over N bets" from 300, "these have lost so far" when the
+whole range is below zero. Graded rows past 4,000 fold into sums by whole dates.
+
+**Tags (`tier`, before best picks).** clears: PrizePicks takes this exact bet and
+the lowest of three or more books' no-vig chances is at or above 57.7%.
+good_price: the place named pays 1% or more over fair (a player line also needs
+three books). model_lean: Best bets' own. They still order the folded picks and
+ride the MCP. The page says no list has a proven edge.
 
 **Why? (2027-01-01).** Owner ask: "expand or click to see an explanation as to
 why it's recommended". A tap on a line (or its Why? button) opens: the price in
@@ -438,7 +477,7 @@ just stored (no PropLine request, no AI). The page (route op `picks`) and the
 MCP tool `sports_all_picks` read the four records and build nothing: about 9 ms
 of CPU on a very busy day. A scan that could not read the lines keeps the older
 copy; the page shows its age, warns past 90 minutes and drops it after 36
-hours. Nothing here changes a pick, a rank or a record. "My sportsbooks" is
+hours. Nothing here changes a pick or a rank on another page, or any other record. "My sportsbooks" is
 kept on the device (`stonks-sports-my-books-v1`). Owner Settings site switch
 `SPORTS_ALL_PICKS`. The record is a cache, so the data archive skips it. Tests:
 `node scripts/sports-all-picks-smoke.mjs` (run by `sports-best-bets-smoke`) and,
