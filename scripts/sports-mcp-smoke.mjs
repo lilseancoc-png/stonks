@@ -851,9 +851,10 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
     await writeAllPicks(raw, 'nba', await buildAllPicks({ sport: 'nba', now: NOW, store: raw, load: recordLoader(raw) }));
     const w1 = writes.length, ap = (await tool('sports_all_picks', {})).structuredContent, first = ap.results.players[0];
     ok(ap.results.state === 'ok' && first?.player_id === bosStar.player_id && first.side === 'over' && first.line === 24.5 && first.use?.name && !first.offers && ap.results.moneylines[0]?.use?.price != null, 'all picks: one list, each with the place to use');
+    ok(first.chance === first.use.fair && first.use.need > 0.4 && first.low <= first.chance + 1e-9 && first.why.length > 0 && first.why.every((w) => /^(For|Against|Note): [A-Z]/.test(w)), 'all picks: the chance, what the price needs and why it is there');
     ok(ap.warnings.some((w) => /^NOT_PROVEN:/.test(w)) && ap.warnings.filter((w) => /^NO_LIST:/.test(w)).length === 3 && writes.length === w1, 'all picks: says what is missing and unproven, writes nothing');
     const apBook = (await tool('sports_all_picks', { sport: 'nba', kind: 'players', book: 'betmgm' })).structuredContent.results;
-    ok(apBook.players[0].use.book === 'betmgm' && apBook.moneylines.length === 0 && Object.keys(apBook.sports).join() === 'nba', 'all picks: one sport, one list, one book');
+    ok(apBook.players[0].use.book === 'betmgm' && apBook.players[0].chance === apBook.players[0].use.fair && apBook.moneylines.length === 0 && Object.keys(apBook.sports).join() === 'nba', 'all picks: one sport, one list, one book');
     const apOff = (await tool('sports_all_picks', {}, { env: { SPORTS_ALL_PICKS: '0' } })).structuredContent;
     ok(apOff.results.state === 'off' && apOff.warnings.some((w) => /^OFF:/.test(w)), 'all picks: the switch turns it off');
   }

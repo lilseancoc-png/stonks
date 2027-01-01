@@ -21,6 +21,8 @@ import { updateSignals, gradeSignals, venueSignalsLine, venueSignalsOn } from '.
 import { readVenueGames, venueGamesLine, mergeVenueRows, venueGamesOn, VENUE_RULES, pmUsFeeRate } from '../lib/sports/venue-games.mjs';
 import { readVenueProps, venuePropsLine, venuePropsOn } from '../lib/sports/venue-props.mjs';
 import { fetchJson } from '../lib/sports/prop-sources.mjs';
+import { KALSHI_BASE } from '../lib/sports/win-by.mjs';
+import { pacedFetch } from '../lib/crowd/util.mjs';
 import { sportsKey, readSportsJson, writeSportsJson } from '../lib/sports/store.mjs';
 import { readSleeper, checkNewsBeforeBooks, sleeperLine, sleeperOn, lagDates, SLEEPER_SPORTS } from '../lib/sports/sleeper.mjs';
 import { loadLineHistory } from '../lib/sports/line-history.mjs';
@@ -150,7 +152,12 @@ async function readVenues(sport) {
   const load = recordLoader(store), nowMs = Date.now();
   const games = await scheduledGamesAhead({ load, sport, nowMs, hours: VENUE_RULES.hoursAhead });
   const teams = sport === 'soccer' && games.length ? (await load('players', { sport }).catch(() => null))?.teams || null : null;
-  const fetchOne = (url) => fetchJson(url, {}, fetch, 24 * 1024 * 1024);
+  // Kalshi refuses a burst of reads (HTTP 429): checked Dec 31, 2026, 7 of a
+  // soccer scan's 38 reads were refused, so 7 of 28 game-line series were
+  // missing. Both readers share one paced queue with a retry, as the crowd
+  // reads do (lib/crowd/util.mjs): all 28 arrive, in about 19 seconds.
+  const fetchAny = (url) => fetchJson(url, {}, fetch, 24 * 1024 * 1024), fetchKalshi = pacedFetch(fetchAny, { gapMs: 400 });
+  const fetchOne = (url) => (String(url).startsWith(KALSHI_BASE) ? fetchKalshi(url) : fetchAny(url));
   const [rec, props] = await Promise.all([
     venueGamesOn() ? readVenueGames({ sport, games, teams, now: nowMs, fetchJson: fetchOne }) : null,
     venuePropsOn() ? readVenueProps({ sport, games, teams, now: nowMs, fetchJson: fetchOne }) : null,
