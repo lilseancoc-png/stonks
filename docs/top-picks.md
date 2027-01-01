@@ -1857,7 +1857,7 @@ off path).
 | Credit | junk bonds vs Treasuries, Chicago Fed conditions, bank lending standards, HY spread change | easy, repair, normal, tightening, stress |
 | Market cycle | SPY vs its 200-day, drawdown, 6-month momentum, VIX and its curve | bull, late bull, correction, recovery, bear |
 | Liquidity, dollar, oil | Fed balance sheet minus Treasury cash minus reverse repo, M2; DXY and USO 3-month moves | expanding, steady, draining |
-| Politics | president, House and Senate party (same dates as the Party tracker) | unified, divided |
+| Politics | president, House and Senate party on the day of the build (same dates as the Party tracker) | unified, divided |
 
 It also builds a **rotation map** over the stocks' own groups (one-week,
 one-month, quarter and half-year moves against the equal-weight universe, a
