@@ -119,7 +119,7 @@ export function sportsFactory(host, doc, options) {
 
   // The one request path. A body makes it a POST (Pick Builder); a refused
   // request carries the server's own short reason as err.detail.
-  function api(op, params, body, binary) {
+  function api(op, params, body, binary, started = Date.now()) {
     let url = '/api/auth/me?sports=' + encodeURIComponent(op);
     Object.keys(params || {}).forEach((k) => { if (params[k] != null && params[k] !== '') url += '&' + k + '=' + encodeURIComponent(params[k]); });
     const init = { credentials: 'same-origin', cache: 'no-store' };
@@ -132,6 +132,11 @@ export function sportsFactory(host, doc, options) {
       if (res.status === 401 || (res.status === 403 && reason === 'Sports is unavailable for this session')) {
         options.onSessionExpired?.();
         throw Object.assign(new Error('signed-out'), { code: 'auth' });
+      }
+      if (res.status === 202 && data?.ticket) {
+        if (Date.now() - started >= 240000) throw new Error('Refresh timed out');
+        return new Promise(resolve => host.setTimeout(resolve, Math.min(8000, Math.max(3000, Number(data.retry_ms) || 5000))))
+          .then(() => api('refresh-result', {ticket:data.ticket}, null, false, started));
       }
       if (res.status === 404 && !body) throw Object.assign(new Error('not found'), { code: 'missing' });
       if (!res.ok) throw Object.assign(new Error(reason || 'HTTP ' + res.status), { status: res.status, detail: reason });
@@ -534,8 +539,19 @@ export function sportsFactory(host, doc, options) {
     }
     D.pending = true; D.error = null;
     paint(page, 'board', boardHtml('nba'));
-    api('nba-slate-payout', null, { sport: 'nba', tz: zone(), offer_ids: ids, payout_multiplier: Number(raw) }).then(() => {
-      D.pending = false; league('nba').propsMsg = 'Payout confirmed for this exact pair.'; if (league('nba').props) league('nba').props.poll_after_utc = null; loadProps(page, 'nba', false);
+    api('nba-slate-payout', null, { sport: 'nba', tz: zone(), offer_ids: ids, payout_multiplier: Number(raw) }).then((reply) => {
+      D.pending = false;
+      const L = league('nba');
+      L.propsMsg = 'Payout confirmed for this exact pair.';
+      if (reply.board) {
+        const seq = ++L.propsSeq;
+        host.clearTimeout(L.propsTimer);
+        L.props = reply.board; L.propsErr = null;
+        finishProps(page, 'nba', L, seq, false);
+      } else { // during a rolling deployment with the previous server
+        if (L.props) L.props.poll_after_utc = null;
+        loadProps(page, 'nba', false);
+      }
     }, (err) => { D.pending = false; D.error = err.detail || err.message || 'Payout could not be checked.'; if (state.page === page) paint(page, 'board', boardHtml('nba')); });
   }
   function propsForGame(lg, g) {
@@ -566,6 +582,7 @@ export function sportsFactory(host, doc, options) {
       '<span class="sp-match">' + (g.league ? '<span class="sp-comp" title="' + escape(compName(g.league)) + '">' + escape(compShort(g.league)) + '</span> ' : '') + (lg === 'nba' && nbaView ? nbaView.logo(g.away_team) : '') + team(g.away_team) + ' <i>at</i> ' + (lg === 'nba' && nbaView ? nbaView.logo(g.home_team) : '') + team(g.home_team) + '</span>' +
       '<span class="sp-gstat">' + gameStatus(g, tz) + '</span></button>' + propsForGame(lg, g) + '</li>';
   }
+  const matchesBoardTeam = (g, teams) => !teams || teams.some(t => t === fold(g.away_team) || t === fold(g.home_team));
   function boardHtml(lg) {
     const L = league(lg), tz = zone();
     if (L.boardErr) return errorBox(L.boardErr, 'board');
@@ -576,9 +593,10 @@ export function sportsFactory(host, doc, options) {
       return emptyBox('No ' + leagueName(lg) + ' games today or tomorrow.', next ? 'Next game: ' + team(next.away_team) + ' at ' + team(next.home_team) + ', ' + escape(fmtWhen(next.start_utc, tz)) + '.' : 'No later games are stored yet.');
     }
     const groups = [['today', 'Today'], ['tomorrow', 'Tomorrow']];
-    const tf = boardTeams(lg, L.query), keep = (g) => !tf || tf.some((t) => t === fold(g.away_team) || t === fold(g.home_team));
+    const tf = boardTeams(lg, L.query), keep = g => matchesBoardTeam(g, tf);
     const filterNote = tf ? '<p class="sp-note">Showing games with ' + tf.map((t) => team(t)).join(', ') + '. <button type="button" class="sp-link" data-sp-search-clear>Show every game</button></p>' : '';
-    return (lg === 'nba' && nbaView ? nbaView.board(games.filter(keep),plays) : '') + propsHeader(lg) + filterNote + groups.map(([day, name]) => {
+    const ranked = lg === 'nba' && nbaView ? '<div data-sp-part="ranked-players">' + nbaView.board(games.filter(keep), etDateOf(Date.now())) + '</div>' : '';
+    return ranked + propsHeader(lg) + filterNote + groups.map(([day, name]) => {
       const list = games.filter((g) => g.day === day && keep(g));
       return '<div class="sp-day-group"><h4>' + name + ' <span>' + escape(fmtDay(L.board.window[day])) + '</span></h4>' +
         (lg === 'nba' && list.length ? ((!tf && plays?.flex(day)) || '') + nbaSlateHtml(L.nbaStatPicker === 'opportunity' ? 'opportunity_' + day : day) : '') + (list.length ? '<ul class="sp-games">' + list.map((g) => gameRow(g, tz, g.game_id === L.gameId, lg)).join('') + '</ul>' : '<p class="sp-muted sp-none">No games.</p>') + '</div>';
@@ -3140,7 +3158,18 @@ export function sportsFactory(host, doc, options) {
   }
   function loadBestBets(page, lg) {
     const L = league(lg), seq = ++L.bestSeq; L.bestErr = null;
-    api('best-bets', L.bestDate ? { sport: lg, date: L.bestDate } : { sport: lg }).then((data) => { if (seq === L.bestSeq) L.best = data; }, (err) => { if (seq === L.bestSeq) L.bestErr = err; }).then(() => { if (seq === L.bestSeq && state.page === page && L.view === 'best-bets') paint(page, 'view', viewHtml(lg)); });
+    api('best-bets', L.bestDate ? { sport: lg, date: L.bestDate } : { sport: lg }).then((data) => {
+      if (seq === L.bestSeq) L.best = data;
+    }, (err) => { if (seq === L.bestSeq) L.bestErr = err; }).then(() => {
+      if (seq !== L.bestSeq || state.page !== page) return;
+      if (L.view === 'best-bets') paint(page, 'view', viewHtml(lg));
+      // A slow Rankings request can finish after returning to Games.
+      else if (lg === 'nba' && nbaView && L.view === 'games' && !L.bestErr && L.board?.games && !L.bestDate) {
+        const teams = boardTeams(lg, L.query);
+        const games = L.board.games.filter(g => matchesBoardTeam(g, teams));
+        paint(page, 'ranked-players', nbaView.board(games, etDateOf(Date.now())));
+      }
+    });
   }
   function loadFutures(page, lg) {
     const L = league(lg), seq = ++L.futuresSeq; L.futuresErr = null;
@@ -4666,6 +4695,10 @@ export function sportsFactory(host, doc, options) {
     api('props', { sport: lg, tz: zone(), refresh: manual || force ? 1 : null }).then((data) => {
       if (seq === L.propsSeq) { L.props = data; L.propsErr = null; }
     }, (err) => { if (seq === L.propsSeq) { L.propsErr = err; if (lg !== 'nba') L.props = null; } }).then(() => {
+      finishProps(page, lg, L, seq, manual);
+    });
+  }
+  function finishProps(page, lg, L, seq, manual) {
       if (seq !== L.propsSeq) return;
       L.propsPending = false;
       if (manual) L.propsNote = L.propsErr ? 'Refresh failed. Try again in a minute.' : 'Refreshed at ' + fmtClock(new Date().toISOString(), zone()) + '.';
@@ -4679,7 +4712,6 @@ export function sportsFactory(host, doc, options) {
         const pane = doc.getElementById('page-pane-' + page);
         if (state.page === page && L.view === 'games' && pane && !pane.hidden && !doc.hidden && options.owner()) { loadBoard(page, lg, false, false); }
       }, delay);
-    });
   }
   function openGame(page, lg, id) {
     const L = league(lg);
@@ -4825,7 +4857,11 @@ export function sportsFactory(host, doc, options) {
     if (v === 'record') loadPropRecord(page, lg);
     if (v === 'futures' && !L.futures) loadFutures(page, lg);
     if (v === 'lines' && !L.lines.pending && (!L.lines.data || Date.parse(L.lines.data.checked_utc || L.lines.data.generated_utc) < Date.now() - 2 * 60000)) loadLines(page, lg);
-    if (v === 'best-bets' && (!L.best || Date.parse(L.best.generated_utc) < Date.now() - 10 * 60000)) loadBestBets(page, lg);
+    if (v === 'best-bets') {
+      // A manual refresh or scan can supersede the open Rankings tab's cache.
+      const updated = lg === 'nba' && !L.bestDate && Date.parse(L.props?.rankings?.generated_utc) > Date.parse(L.best?.generated_utc);
+      if (!L.best || updated || Date.parse(L.best.generated_utc) < Date.now() - 10 * 60000) loadBestBets(page, lg);
+    }
     if (v === 'games' && ((!L.board && !L.boardErr) || !L.props || Date.parse(L.props.expires_utc) <= Date.now())) loadBoard(page, lg);
   }
   let lineTimer = null;

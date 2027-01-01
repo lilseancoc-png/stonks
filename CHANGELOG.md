@@ -22,10 +22,61 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ## [Unreleased]
 
-## 2027-01-01
+### Changed
+
+- **NBA Games.** The three compact cards follow the standard PrizePicks list on Rankings. The header shows how many qualify or says Pass. Each card still opens the player’s history at the displayed line.
+
+- **Vercel free plan.** Run Sports board refreshes and connector cache misses in GitHub Actions. Validate an NBA payout and update its board with one live read. Share simultaneous market requests, reuse sanitized public JSON by published version and load each connector’s own tools. Update Checker combines both projects’ CPU use and cuts routine checks near the limit. Existing data schedules and validity windows stay in place.
+
+- On phones, NBA and player tabs fit in two rows. Rankings and Props have one-tap filters, larger text and more room for players. The Other menu keeps its arrow beside the label.
+
+- NBA Rankings adds player photos and team logos, marks a pass when no standard PrizePicks line qualifies, and puts the full analysis and track record behind expandable controls.
+
+- Give Mingstreet Sports its own Vercel site, Discord session, owner controls and AI connector. Move the five Sports pages and their API off Stocks while preserving saved entries.
+- Every Mingstreet Sports tab and the sign-in card use the NBA page's purple, in dark and light. NFL, MLB, Soccer and Pick Builder were green, so the page changed color on a tab switch. Colors only: no layout, number or pick changes.
+- NFL forecasts: a quarterback listed as the starter is projected only from games where he threw 10 or more passes, once he has two of them, so a backup who takes over is no longer averaged with the games he sat. When a runner or receiver is ruled out, 40% of his carries and targets go to his position group instead of 80%. Both change NFL picks; Owner Settings switches "NFL quarterbacks: starts only" and "NFL fill-ins: 40% of the missing work" bring the old numbers back. No AI cost.
+- MLB "Passed the check" badges are tested on 28,519 real PrizePicks lines from the 2026 season. Nine of the thirteen stats lose the badge at the next data refresh. Forecast numbers do not change.
+- Capital markets shows one entry per deal, at the size it sold for, in place of one per headline ($0 AI, display only: grades, picks and the Valuation lab read what they read before). Plans, talks and buyback limits are labelled as such, and a sale that is only announced stays out of the chart.
+- The Engines page counts slots used, with share twins and paper trials beside the count, and "Open result" takes in all of them, the same as the All engines table.
+- Clearer labels: AI spending says it is all capital spending, Market themes counts fading stories apart, "Held now" reads "Held at quarter end", 13F links open the readable filing page, and a manager's biggest moves open on a tap.
+- Best bets says "ahead so far, not proven" from 30 graded picks and "proven" only from 300, on the PrizePicks list and the other-books list, in the shared text and in the connector. It said "proven so far" from 30, which a list with no edge reached by luck in about 1 of 8 simulated seasons. No pick, chance or ranking changes. The NFL props label follows the same two steps: "Ahead so far, not proven" from 30 decided picks, "Edge shown" from 300.
 
 ### Fixed
 
+- Player tracking, five repairs (Mingstreet Sports, Owner-only; switch `SPORTS_ROSTERS` for the first three):
+  - NFL: a regular on injured reserve counts as out for his teammates even when the injury report leaves him off, and the page says so beside his name. "Active" no longer shows as a warning.
+  - NBA: a game a player missed is worked out from his team's schedule. "Without this teammate" now reads real games, and the page's log and the season table show them. NBA picks can change: games with a rotation player out were nearly always passed on, and many can now be judged. On 21,402 stored PrizePicks lines, the ones this opens did no worse than the rest (forecast side right 52.2% against 50.1%).
+  - NBA and MLB: a player's team is today's roster team, read twice a day by the data job. A trade or a waiver shows before the next game, and a roster that can't be read changes nothing.
+  - Player search finds names with ø, æ, ß and similar letters by their plain spelling, and De'Aaron or C.J. without the marks.
+  - Soccer leaves out the MLS All-Star games of July 2025 and July 2026, which counted as league games.
+- NFL stats whose chance has done worse than a coin flip on our graded picks are hidden again. When a stat also failed the test on real lines (receptions, receiving yards, carries), its chance was still shown and still counted in the props ranking.
+- The NFL player page, Pick Builder and connector now give a fill-in the same share of a ruled-out teammate's work as the props board; they gave him none.
+- Card view shows "Out" or "Doubtful" in place of a forecast for a player who is not expected to play, and the MLB and soccer forecast notes say what the model really reads.
+- Player averages headed "All stored" are headed "This and last season", which is what they cover. The search boxes give a team and stat from the open sport (KC on NFL, ARS on soccer) in place of BOS. "Added" notes go away when the pick is removed from Pick Builder, or the entry is saved or cleared.
+- Keep saved settings, history, undo and deployment alerts scoped to each website.
+- Clear retired Sports links and empty Sports workspaces from Stocks. Keep valid saved windows.
+- Restore Sports links after a Discord retry and hide cached boards when owner access expires.
+- Leadership tab: holdings that differ only by number ("LLC 1" to "LLC 6") are kept apart, so an insider's stake no longer loses all but one of them, and each person has one voting figure on every view. About 420 filings are read once more over the next builds.
+- Calendar: a news headline of the day is counted apart from the scheduled events, is tagged News, and no longer raises "Event risk today". It said a binary risk was active on a holiday with three news stories.
+- Compare and the stock page no longer call a price saved during the session a close, and the volume calendar drops the old stock's numbers while a new one loads.
+- Capital markets no longer lists shares already bought back, or what is left of an old program, as a new buyback (Intuit $1.5B and Sandisk $10.5B on December 31). Display only, $0 AI: grades, picks and trades read the same rows as before.
+
+## 2027-01-01
+
+### Added
+
+- **All picks: tap a line to see why it is there** (#1219, $0, no AI call, no new PropLine request; no pick changes): the price in words (what it needs to win, what the other sportsbooks say, what $1 returns on average), reasons marked For, Against or Note from stored records (his last 10 games against the line, our forecast where it has earned a say, Kalshi's traders, books that moved, the injury report, weather, both teams' form), and every place that takes the bet with what it needs. The Sports MCP's `sports_all_picks` returns the same reasons.
+
+### Changed
+
+- All picks no longer names Unibet (it left the US) or Pinnacle (it takes no US bets) as a place to bet; their prices still count in the chance (#1219).
+- All picks counts ProphetX's new fee (0.025 x price x (1 - price) a contract since December 9) instead of 2% of winnings; a ProphetX price reads 0.1 to 0.3 points worse (#1219).
+
+### Fixed
+
+- **All picks showed a percent that did not match its price** (#1219): the lowest sportsbook's chance stood beside a price judged on the middle of the others, so good lines read as losing bets (63% shown where the price was judged on about 67%). Each line now shows the chance its price is judged on and what that price needs.
+- All picks no longer offers a second sportsbook that pays too little, says so when even the best price does, and gives a player line "Good price" only with three or more books (#1219).
+- The hourly Sports scan reads every Kalshi game line again (#1219): Kalshi refused part of a fast burst (7 of soccer's 28 lists in a check on December 31), so some games had no Kalshi price. Reads are now spaced and a refused one is asked again.
 - **Sports scans no longer depend on GitHub's morning timer at the weekend** (Owner's data gathering review, build 69; $0, no AI call, no pick or grade rule): every morning trigger came more than five hours late on Dec 26 and 27, so on that Sunday no props scan ran between 5:42 AM and 1:37 PM ET and the 1 PM NFL games had no usable closing price. The props scans that start from 10 PM ET on Friday and Saturday, which arrive on time, now start the next day's game-day keeper. It sleeps through the night, and the first props scan runs at 9:37 AM ET (10:37 in summer), then hourly; a second start only waits as a spare, so nothing is scanned twice. Off with the keeper: repo variable `SPORTS_SUNDAY=off`. (#1182)
 
 ## Older changelogs
