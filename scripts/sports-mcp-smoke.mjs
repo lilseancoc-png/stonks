@@ -855,6 +855,9 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
     ok(ap.warnings.some((w) => /^NOT_PROVEN:/.test(w)) && ap.warnings.filter((w) => /^NO_LIST:/.test(w)).length === 3 && writes.length === w1, 'all picks: says what is missing and unproven, writes nothing');
     const apBook = (await tool('sports_all_picks', { sport: 'nba', kind: 'players', book: 'betmgm' })).structuredContent.results;
     ok(apBook.players[0].use.book === 'betmgm' && apBook.players[0].chance === apBook.players[0].use.fair && apBook.moneylines.length === 0 && Object.keys(apBook.sports).join() === 'nba', 'all picks: one sport, one list, one book');
+    const apAll = [...ap.results.players, ...ap.results.moneylines], apBest = (await tool('sports_all_picks', { best: true })).structuredContent.results;
+    ok(apAll.every((r) => r.best === (r.use.best === true) && (r.best || / /.test(r.not_best))) && apAll.filter((r) => r.best).length === ap.results.total_best, 'all picks: every row says if it is a best pick, or why not');
+    ok(apBest.players.length + apBest.moneylines.length === ap.results.total_best && ap.results.record.all.state === 'none' && ap.results.best_rule, 'all picks: best picks only, the rule and the score so far');
     const apOff = (await tool('sports_all_picks', {}, { env: { SPORTS_ALL_PICKS: '0' } })).structuredContent;
     ok(apOff.results.state === 'off' && apOff.warnings.some((w) => /^OFF:/.test(w)), 'all picks: the switch turns it off');
   }

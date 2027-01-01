@@ -65,6 +65,8 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Added
 
+- **All picks recommends only its best picks** (#1220, $0, no AI call, no new PropLine request; no pick on another page changes): a bet is recommended only when its price pays 2% or more over what it needs after fees, three or more other places price that exact bet, every one of them agrees, its chance is 40% or more, the price was in the newest read and the player is not on the injury report. Every posted line is checked, on both sides. The rest is folded away, each with what it lacked. Replayed on closing prices of December 3 to 19 (almost all NBA): 286 bets, 12 cents back per $1, likely between 1 and 24 cents; the bar was found on those same games, so it is promising and not proven, and the page says so.
+- **All picks keeps score of its best picks** (#1220): each is kept at its first price, graded after its game and shown as won, lost and return per $1, good or bad. `sports_all_picks` returns the same flag, reason and score.
 - **All picks: tap a line to see why it is there** (#1219, $0, no AI call, no new PropLine request; no pick changes): the price in words (what it needs to win, what the other sportsbooks say, what $1 returns on average), reasons marked For, Against or Note from stored records (his last 10 games against the line, our forecast where it has earned a say, Kalshi's traders, books that moved, the injury report, weather, both teams' form), and every place that takes the bet with what it needs. The Sports MCP's `sports_all_picks` returns the same reasons.
 
 ### Changed
