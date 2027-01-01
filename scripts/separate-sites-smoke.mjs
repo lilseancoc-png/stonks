@@ -1,7 +1,7 @@
 // Exercise both Vercel entry points offline, even with identical signing secrets.
 import assert from "node:assert/strict";
 import "./nba-overview-smoke.mjs";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { renderSports } from "../sports/render.mjs";
 import { siteLocale } from "../lib/site-locales.mjs";
@@ -24,7 +24,7 @@ store.get = store.rawGet = async k => mem.get(k) ?? null;
 store.put = store.rawPut = async (k, v) => mem.set(k, Buffer.from(v));
 let roles = ["456"];
 globalThis.fetch = async url => {
-  if (url === "https://discord.com/api/oauth2/token") return Response.json({ access_token: "fixture" });
+  if (url === "https://discord.com/api/oauth2/token") return Response.json({ access_token: "fixture", refresh_token: "fixture", expires_in: 604800 });
   if (url === "https://discord.com/api/users/@me/guilds/123/member") return Response.json({ roles, user: { id: "789" } });
   throw Error("Unexpected network request");
 };
@@ -107,6 +107,36 @@ for (const [handler, cookie, own, other] of [
   assert.equal(consent.statusCode, 200);
   assert.equal(consent.body.includes("Schwab"), handler === stocks);
   assert.equal(consent.body.includes("sports journal"), handler === sports);
+  // Connecting an app stays in one browser from the connect page to Discord.
+  const verifier = "v".repeat(43), redirect_uri = "https://client.example/cb", client_id = client.body.client_id;
+  const connectPage = await call(handler, "mcp-oauth", { query: { step: "authorize", response_type: "code", client_id,
+    code_challenge_method: "S256", code_challenge: createHash("sha256").update(verifier).digest("base64url") } });
+  const jar = r => [].concat(r.headers["set-cookie"] || []).map(c => c.split(";")[0]);
+  const next = { step: "authorize", consent: decodeURIComponent(/consent=([^"]+)"/.exec(connectPage.body)[1]) };
+  for (const cookie of [undefined, jar(consent).join("; ")]) {
+    const stopped = await call(handler, "mcp-oauth", { query: next, cookie });
+    assert.equal(stopped.statusCode, 400);
+    assert.equal(stopped.headers.location, undefined);
+  }
+  const toDiscord = await call(handler, "mcp-oauth", { query: next, cookie: jar(connectPage).join("; ") });
+  assert.equal(toDiscord.statusCode, 302);
+  const discord = new URL(toDiscord.headers.location);
+  assert.equal(discord.hostname, "discord.com");
+  const answer = { code: "fixture", state: discord.searchParams.get("state") };
+  assert.match((await call(handler, "discord-callback", { query: answer })).headers.location, /denied=state/);
+  roles = ["456"];
+  const back = await call(handler, "discord-callback", { query: answer, cookie: jar(connectPage).concat(jar(toDiscord)).join("; ") });
+  assert.equal(jar(back).some(c => c.startsWith(SESSION_COOKIE + "=")), false);
+  const connected = new URL(back.headers.location);
+  assert.equal(connected.origin + connected.pathname, redirect_uri);
+  const token = body => call(handler, "mcp-oauth", { query: { step: "token" }, body: { client_id, ...body } });
+  const first = await token({ grant_type: "authorization_code", code: connected.searchParams.get("code"), redirect_uri, code_verifier: verifier });
+  assert.equal(first.statusCode, 200);
+  assert.equal((await token({ grant_type: "refresh_token", refresh_token: first.body.refresh_token })).statusCode, 200);
+  const list = await call(handler, "mcp", { headers: { authorization: "Bearer " + first.body.access_token },
+    body: { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} } });
+  assert.equal(list.body.result.tools.length, names.length);
+  roles = [];
 }
 assert.equal((await call(stocks, "mcp", { query: { scope: "sports" } })).statusCode, 404);
 for (const [handler, cookie, act, expected] of [

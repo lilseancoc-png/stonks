@@ -49,6 +49,7 @@ jobs:
           node scripts/vercel-bundle-check-smoke.mjs
           node scripts/update-checker-endpoints-smoke.mjs
           node scripts/cpu-meter-smoke.mjs
+          node scripts/free-cpu-smoke.mjs
           node scripts/top-picks-real-prices-smoke.mjs
           node scripts/engines-smoke.mjs
           node scripts/engines-mirror-smoke.mjs
@@ -182,6 +183,12 @@ jobs:
         # with made-up answers. Offline, a few seconds.
         run: |
           node scripts/grader-check-smoke.mjs
+      - name: Verify what drives each stock
+        # What drives each stock (2026-12-28): the parts add up, no day reads a
+        # later one, the 10-session rule, the daily record, the switch and a
+        # public log without a stock name, on made-up prices. Offline, seconds.
+        run: |
+          node scripts/stock-drivers-smoke.mjs
       - name: Verify browser behavior
         run: |
           npm install --prefix "$RUNNER_TEMP/checker-browser" --no-audit --no-fund playwright@1.64.1

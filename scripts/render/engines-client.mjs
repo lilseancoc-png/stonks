@@ -73,7 +73,7 @@ export function renderEnginesJs() {
   // Rows of each macro split read in this order (easiest to hardest), not by trade count.
   var ENG_ENV_ORDER = { rates: ['cutting', 'on hold', 'hiking'], inflation: ['low', 'above target', 'high (4%+)'], conditions: ['loose', 'normal', 'tight'], curve: ['inverted', 'flat', 'steep'], vix: ['under 15', '15-20', '20-30', '30+'], recession: ['expansion', 'recession'] };
   var ENG_CELL = { 'up-calm': 'Trending up, calm', 'up-stressed': 'Trending up, stressed', 'down-calm': 'Trending down, calm', 'down-stressed': 'Trending down, stressed', 'chop-calm': 'Choppy, calm', 'chop-stressed': 'Choppy, stressed' };
-  var ENG_STATE = { trading: ['Trading', 'evb-s-pass'], shadow: ['On shadow', 'evb-s-collect'], muted: ['Muted', 'evb-s-fail'], retired: ['Retired', 'evb-s-collect'], off: ['Switched off', 'evb-s-fail'] };
+  var ENG_STATE = { trading: ['Trading', 'evb-s-pass'], shadow: ['On shadow', 'evb-s-collect'], muted: ['Muted', 'evb-s-fail'], retired: ['Retired', 'evb-s-collect'], logged: ['Logged, not traded', 'evb-s-collect'], off: ['Switched off', 'evb-s-fail'] };
   var ENG_MIRROR_STATE = { entering: 'Buying', open: 'Open', exiting: 'Selling', closed: 'Closed', missed: 'Missed', skipped: 'Not bought', settled: 'Settled' };
   // What Webull actually filled for a trade (fillOutcome in lib/webull-mirror.mjs, 2026-11-19).
   var ENG_FILL = { filled: ['Filled', 'evb-s-pass'], partial: ['Partly filled', 'evb-s-collect'], missed: ['Missed', 'evb-s-fail'], pending: ['Buying', 'evb-s-unclear'], shared: ['Held by another', 'evb-s-unclear'], 'not-bought': ['Not bought', 'evb-s-unclear'] };
@@ -619,9 +619,12 @@ function engEvidenceNote(t){
   }
   function engNowHtml(e, d){
     var s = e.stats || {};
+    // The same count as the All engines table (engSlotCell): what holds a
+    // slot, then what rides outside the slots.
+    var use = e.slotUse, beside = use ? engBesideSlots(use) : [], openUsd = use ? use.openUsd : s.openUsd;
     var kpis = slpKpis([
-      ['Open trades', (e.open || []).length + ' of ' + e.slots],
-      ['Open result', '<span class="' + slpSign(s.openUsd) + '">' + engUsd(s.openUsd) + '</span>', 'Unrealized, at each open trade’s size, on the latest marks'],
+      ['Slots used', use ? use.used + ' of ' + e.slots + (beside.length ? '<small class="eng-kpi-sub">' + beside.join(' · ') + '</small>' : '') : (e.open || []).length + ' of ' + e.slots, 'Open trades that hold one of the engine’s slots. A share twin rides on its option trade, and a paper trial keeps its own slots, so both are listed beside the count'],
+      ['Open result', '<span class="' + slpSign(openUsd) + '">' + engUsd(openUsd) + '</span>', 'Unrealized, every open trade of this engine (options, shares and paper trials), at each trade’s size, on the latest marks'],
       ['Closed trades', String(e.closedTotal || s.n || 0)],
       ['Win rate', engRate(s.winRate) + (engRange(s.winRange) ? '<small class="eng-kpi-sub">' + engRange(s.winRange) + '</small>' : '')],
       ['Average trade', engPnl(s.avg)],
@@ -1436,13 +1439,17 @@ function engEvidenceNote(t){
   // paper trials, a setup's own pool) and the open result of every open
   // trade. Before, the count took in twins and trials ("11 of 10") and the
   // dollars only the option trades.
-  function engSlotCell(c){
-    var u = c.slotUse;
-    if (!u) return c.open + ' of ' + c.slots + (c.open ? '<div class="crd-dim ' + slpSign(c.openUsd) + '">' + engUsd(c.openUsd) + '</div>' : '');
+  function engBesideSlots(u){
     var extra = [];
     if (u.twins) extra.push('+' + u.twins + (u.twins === 1 ? ' twin' : ' twins'));
     if (u.trials) extra.push('+' + u.trials + (u.trials === 1 ? ' trial' : ' trials'));
     if (u.pooled) extra.push('+' + u.pooled + ' in its own pool');
+    return extra;
+  }
+  function engSlotCell(c){
+    var u = c.slotUse;
+    if (!u) return c.open + ' of ' + c.slots + (c.open ? '<div class="crd-dim ' + slpSign(c.openUsd) + '">' + engUsd(c.openUsd) + '</div>' : '');
+    var extra = engBesideSlots(u);
     var any = u.used + u.twins + u.trials + u.pooled;
     return u.used + ' of ' + c.slots + (extra.length ? '<div class="crd-dim">' + extra.join(' · ') + '</div>' : '') + (any ? '<div class="crd-dim ' + slpSign(u.openUsd) + '">' + engUsd(u.openUsd) + '</div>' : '');
   }

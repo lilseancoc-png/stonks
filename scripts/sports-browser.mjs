@@ -1,4 +1,4 @@
-// Sports pages in a real browser: an Owner sees the Sports navigation and all five
+// Sports pages in a real browser: an Owner sees the Sports navigation and all six
 // pages at desktop and phone widths in both themes; a signed-out visitor and a
 // non-Owner never see the group, a pane or a Sports request. Screenshots go to
 // QA_OUTPUT (default: a temp folder). Needs Playwright (PLAYWRIGHT_MODULE).
@@ -171,6 +171,22 @@ const browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM
 const output = process.env.QA_OUTPUT || resolve(tmpdir(), 'stonks-sports');
 await mkdir(output, { recursive: true });
 let checks = 0;
+async function checkPhoneTabs(page, buttons, count) {
+  const original = page.viewportSize();
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    const sizes = await buttons.evaluateAll(els => els.map(el => {
+      const { left, right, top, height } = el.getBoundingClientRect();
+      return { name: el.innerText, top, fits: left >= 0 && right <= innerWidth && height >= 44 && el.scrollWidth <= el.clientWidth + 1 };
+    }));
+    assert.equal(sizes.length, count);
+    assert.equal(new Set(sizes.map(item => item.top)).size, 2, 'Two rows at ' + width);
+    assert(sizes.every(item => item.fits), 'Tappable, unclipped tabs at ' + width + ' ' + JSON.stringify(sizes.filter(item => !item.fits)));
+    checks += 3;
+  }
+  await page.setViewportSize(original);
+}
+
 // A stored day of line steps for Kelce, read through the real reader.
 const { buildBookGrid } = await import('../lib/sports/book-grid.mjs');
 const { appView } = await import('../lib/sports/pickem-apps.mjs');
@@ -225,6 +241,9 @@ try {
       }
       const pane = page.locator('#page-pane-' + id);
       await pane.waitFor({ state: 'visible' });
+      // Every sport's picks in one list; nothing is saved in these records
+      // (scripts/sports-all-picks-browser.mjs tests the filled page).
+      if (id === 'sports-all-picks') { await pane.getByText('No picks right now.').waitFor(); checks++; continue; }
       await page.locator('#' + id + '-root .sp-days').waitFor();
       const text = await pane.innerText();
       assert(/Today/.test(text) && /Tomorrow/.test(text), id + ' shows the active days');
@@ -478,7 +497,10 @@ try {
         checks += 26;
       }
       if (id === 'sports-nba') {
-        assert(/Up to date/.test(text) && /2025–26, 2026–27/.test(text) && /Sun, Nov 1/.test(text), 'NBA shows its job status, seasons and latest game');
+        assert(/Up to date/.test(text) && /Sun, Nov 1/.test(text), 'NBA shows its job status and latest game');
+        const chip = page.locator('#sports-nba-root .sp-data-chip');
+        assert.match(await chip.textContent(), /2025–26, 2026–27/);
+        assert.equal(/2025–26, 2026–27/.test(await chip.innerText()), width > 720, 'Seasons stay in Sources on phones');
         await page.locator('#sports-nba-root [data-sp-game="401900003"]').waitFor();
         const board = await page.locator('#sports-nba-root [data-sp-part="board"]').innerText();
         assert(/PHX\s+at\s+GS/.test(board) && /7:00\sPM\sPST/.test(board) && /LAL\s+at\s+PHX/.test(board), 'tonight and tomorrow on the NBA board');
@@ -561,6 +583,17 @@ try {
         const PL = '#sports-nba-root [data-sp-panel="player"] ';
         await page.locator(PL + '.sp-pp-name').filter({ hasText: 'Stephen Curry' }).waitFor();
         const nbaOverview = await page.locator(PL).innerText();
+        if (width === 390) {
+          await checkPhoneTabs(page, page.locator(PL + '[data-sp-ptab]'), 10);
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await page.screenshot({ path: resolve(output, 'nba-player-phone.png'), animations: 'disabled' });
+          await page.locator(PL + '[data-sp-ptab="upcoming"]').focus();
+          await page.keyboard.press('ArrowDown');
+          assert.equal(await page.locator(PL + '[role="tab"][aria-selected=true]').getAttribute('data-sp-ptab'), 'log');
+          await page.keyboard.press('ArrowUp');
+          assert.equal(await page.locator(PL + '[role=tabpanel]').getAttribute('aria-label'), 'Upcoming games');
+          checks += 2;
+        }
         await page.locator(PL + '[data-sp-ptab="log"]').click();
         await page.locator(PL + '.sp-log').waitFor();
         const nbaLog = await page.locator('#sports-nba-root [data-sp-panel="player"]').innerText();
@@ -773,27 +806,127 @@ try {
         checks += 17;
         await page.locator(PP + '[data-sp-close="player"]').click();
         const NR = '#sports-nba-root ';
-        // Best bets (2026-12-10): the day's ranked lists with their reasons.
-        {
-          const BB = { schema_version: 1, version: 'best-bets-1', sport: 'nba', state: 'ok', date: '2026-12-10', generated_utc: '2026-12-10T20:00:00.000Z', games: 2, line_history: 'ok', injuries: 'ok',
-            headline: '1 PrizePicks line where even the lowest of 3+ books clears the 57.7% break-even. No book price beats the other books\u2019 fair chance by 1%+.',
-            lists: { player: [{ list: 'player', label: 'Alpha One Over 20.5 Pts', tier: 'clears', chance: 0.61, matchup: 'NY @ BOS', start_utc: '2026-12-11T00:30:00Z', game_id: 'g1', player_id: 'p1',
-              why: ['3 sportsbooks price over 20.5: the lowest of them gives 61% (median 62%), no-vig.', 'PrizePicks has not moved since the books went to 22.5.'] }],
-              goblin: [], demon: [], book_prop: [], spread: [], total: [],
-              moneyline: [{ list: 'moneyline', label: 'NY to win', tier: 'best_price', book: 'kalshi', book_name: 'Kalshi', price: 203, matchup: 'NY @ BOS', start_utc: '2026-12-11T00:30:00Z', game_id: 'g1', why: ['NY to win at Kalshi at +203, after the fee.'] }] },
-            counts: {}, skipped: { out: 1, no_books: 0 }, venues: { fetched_utc: '2026-12-10T19:30:00.000Z', fresh: true }, record: null, share_text: 'NBA best bets for 2026-12-10' };
-          let asked = '';
-          await page.route('**/api/auth/me?sports=best-bets*', (route) => { asked = route.request().url(); return route.fulfill({ contentType: 'application/json', body: JSON.stringify(BB) }); });
-          await page.locator(NR + '[data-sp-view="best-bets"]').click();
-          await page.locator(NR + '.sp-bb-item').first().waitFor();
-          const bt = await page.locator(NR + '[data-sp-part="view"]').innerText();
-          assert(/sport=nba/.test(asked) && /Alpha One Over 20\.5 Pts/.test(bt) && /Clears break-even/.test(bt) && /lowest of them gives 61%/.test(bt) && /NY to win/.test(bt) && /\+203 at Kalshi/.test(bt) && /nothing graded yet/.test(bt) && /not a guarantee/.test(bt), 'best bets: the lists, tiers, reasons, price and the honest record line: ' + bt.slice(0, 900));
-          assert.equal(await page.locator(NR + '[data-sp-bb-copy]').count(), 1, 'best bets: a copy button');
-          if (width > 760) await page.locator(NR + '[data-sp-part="view"]').screenshot({ path: resolve(output, `best-bets-${width}-${theme}.png`), animations: 'disabled' });
-          const overBB = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-          assert(overBB <= 1, 'no sideways scroll on Best bets: ' + overBB);
-          await page.unroute('**/api/auth/me?sports=best-bets*');
+        if (width === 390) {
+          await checkPhoneTabs(page, nav.locator('[data-sp-view]'), 8);
+          const stats = ['points', 'rebounds', 'assists', 'pra', 'threes'];
+          const game = { game_id: 'g1', away_team: 'lal', home_team: 'bos', start_utc: '2026-12-11T00:30:00Z', lines: stats.length };
+          const rows = stats.map((s,i) => ({ s, n: 'LeBron James', p: '1966', t: 'lal', o: 'bos', g: 'g1', k: i ? 'standard' : 'goblin', l: 20.5 - i }));
+          const linesUrl = '**/api/auth/me?sports=lines*';
+          await page.route(linesUrl, route => route.fulfill({ json: { schema_version: 1, state: 'ok', generated_utc: game.start_utc, stats, games: [game], rows } }));
+          await nav.locator('[data-sp-view="lines"]').click();
+          const first = page.locator(NR + '.sp-ln-table tbody tr').first();
+          await first.waitFor({ timeout: 5000 });
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await page.screenshot({ path: resolve(output, 'nba-props-phone.png'), animations: 'disabled' });
+          const box = await first.boundingBox();
+          assert(box.y + box.height <= 667, 'First player fits on a phone at ' + (box.y + box.height));
+          const viewport = page.viewportSize();
+          for (const w of [320, 390, 430]) {
+            await page.setViewportSize({ width: w, height: 670 });
+            assert(await first.locator('td:nth-child(5)').evaluate(el => el.getBoundingClientRect().right <= innerWidth), 'The line is visible beside the stat at ' + w);
+            assert(await page.locator(NR + '.nb-quick-more > span').evaluate(el =>
+              el.offsetHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight)) && el.getBoundingClientRect().right <= innerWidth),
+            'The Other label and arrow fit together at ' + w);
+            checks += 2;
+          }
+          await page.setViewportSize(viewport);
+          const filters = page.locator(NR + '[data-nb-filters]');
+          await filters.click();
+          await page.locator(NR + '[data-sp-ln-offer]').selectOption('standard');
+          await filters.click();
+          assert.equal(await page.locator(NR + '[data-sp-ln-offer]').isVisible(), false);
+          assert.equal(await page.locator(NR + '.sp-ln-table tbody tr').count(), 4);
+          checks += 2;
+          await page.locator(NR + '[data-nb-quick="rebounds"]').click();
+          assert.match(await first.innerText(), /Reb/);
+          await page.locator(NR + '[data-nb-ln-stat]').selectOption('threes');
+          assert.match(await first.innerText(), /3PM|3pt|3P/i);
+          assert.match(await page.locator(NR + '.nb-quick-more > span').innerText(), /3PM|3pt|3P/i);
+          checks++;
+          await page.unroute(linesUrl);
           checks += 3;
+        }
+        // NBA rankings separate standard lines, variable payouts and sportsbook prices.
+        {
+          const line = { list: 'player', player_name: 'LeBron James', team: 'lal', player_id: '1966', label: 'LeBron James Over 20.5 Pts',
+            side: 'over', line: 20.5, stat: 'points', stat_short: 'Pts', tier: 'best_of_today', book_count: 3, lowest: 0.557, chance: 0.557,
+            matchup: 'LAL @ BOS', start_utc: '2026-12-11T00:30:00Z', game_id: 'g1', injury: { status: 'GTD' },
+            ai_note: { text: 'A long ranking explanation.' }, why: ['Three books supplied prices.'] };
+          const BB = { schema_version: 1, sport: 'nba', state: 'ok', date: '2026-12-10', generated_utc: '2026-12-10T20:00:00.000Z', games: 2, line_history: 'ok', injuries: 'ok',
+            headline: 'Best of today', share_text: 'NBA best bets for 2026-12-10',
+            lists: { player: [line, { ...line, player_name: 'Stephen Curry', player_id: '3975', team: 'gs', chance: 0.62, book_count: 2, push: 0.13, injury: null },
+              { ...line, player_name: 'Giannis Antetokounmpo', player_id: '3032977', team: 'mil' },
+              { ...line, player_name: 'Fixture Four', player_id: 'nbacom:12345' }],
+              goblin: [{ ...line, list: 'goblin', chance: 0.82, tier: null }],
+              moneyline: [{ list: 'moneyline', label: 'NY to win', team: 'ny', tier: 'better_than_fair', book: 'kalshi', book_name: 'Kalshi', price: 203, matchup: 'NY @ BOS', start_utc: line.start_utc, game_id: 'g1', why: ['NY to win after the fee.'] }] },
+            record: { verdict: 'Historical results.', graded: 45 } };
+          let asked = '';
+          await page.route('**/api/auth/me?sports=best-bets*', (route) => { asked = route.request().url(); return route.fulfill({ json: BB }); });
+          // Preserve images in this offline browser test, including team badges.
+          const imageRoute = route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"><circle cx="25" cy="25" r="23" fill="#8f73ba"/></svg>' });
+          await page.route('https://a.espncdn.com/**', imageRoute);
+          await nav.getByRole('button', { name: 'Rankings', exact: true }).click();
+          const board = page.locator(NR + '.nb-rankings');
+          const standard = board.locator('[data-sp-bb-group="player"]');
+          await standard.locator('.sp-bb-item').first().waitFor();
+          const bt = await board.innerText();
+          assert(/sport=nba/.test(asked) && /Pass/.test(bt) && /Best 55\.7%/.test(bt) && /57\.7% break-even/.test(bt) && /Below target/.test(bt));
+          assert(!/Best of today|Historical results|long ranking explanation|Three books supplied/.test(bt));
+          assert(/NY to win/.test(bt) && /\+203/.test(bt) && /Kalshi/.test(bt) && /GTD/.test(bt) && /Needs 3 books/.test(bt) && /Excl. ties/.test(bt));
+          assert.equal(await board.locator('[data-sp-bb-copy]').count(), 1);
+          const lebron = standard.locator('[data-sp-player="1966"]');
+          assert.equal(await lebron.getAttribute('data-nb-quote'), '20.5');
+          assert.equal(await lebron.locator('.nb-photo img').first().getAttribute('src'), 'https://a.espncdn.com/i/headshots/nba/players/full/1966.png');
+          assert.equal(await board.locator('[data-sp-bb-group="moneyline"] .nb-logo').count(), 1);
+          assert.equal(await standard.locator('.sp-bb-item:visible').count(), 3);
+          if (width === 390) {
+            await page.evaluate(() => window.scrollTo(0, 0));
+            await page.screenshot({ path: resolve(output, 'nba-rankings-phone.png'), animations: 'disabled' });
+            await page.setViewportSize({ width, height: 844 });
+            await page.evaluate(() => window.scrollTo(0, 500));
+            const pinned = await nav.locator('.sp-seg').boundingBox();
+            assert(Math.abs(pinned.y) < 1, 'NBA views stay in reach after scrolling');
+            await nav.locator('[data-sp-view="lines"]').click();
+            const search = await page.locator(NR + '[data-sp-ln-q]').boundingBox();
+            const tabs = await nav.locator('.sp-seg').boundingBox();
+            assert(search.y >= tabs.y + tabs.height && search.y < tabs.y + tabs.height + 100,
+              'Switching tabs reveals the first control below the pinned tabs ' + JSON.stringify({ tabs, search }));
+            await page.setViewportSize({ width, height: 1000 });
+            await nav.getByRole('button', { name: 'Rankings', exact: true }).click();
+            await standard.locator('.sp-bb-item').first().waitFor();
+            checks += 2;
+          }
+          await board.screenshot({ path: resolve(output, `best-bets-${width}-${theme}.png`), animations: 'disabled' });
+          await standard.locator('.nb-rank-rest > summary').click();
+          assert.equal(await standard.locator('.sp-bb-item:visible').count(), 4);
+          await standard.locator('.nb-rank-why summary').first().click();
+          assert.match(await standard.innerText(), /long ranking explanation[\s\S]*Three books supplied/);
+          await board.locator('.nb-rank-method summary').click();
+          assert.match(await board.innerText(), /Historical results/);
+          if (width === 390) {
+            await board.locator('[data-sp-bb-list]').selectOption('goblin');
+            assert.equal(await board.locator('[data-sp-bb-group]:visible').getAttribute('data-sp-bb-group'), 'goblin');
+            await board.locator('[data-nb-quick="player"]').click();
+            assert.equal(await board.locator('[data-sp-bb-list]').inputValue(), 'player');
+            checks += 2;
+          } else await board.locator('[data-sp-bb-list]').selectOption('player');
+          assert.equal(await board.locator('[data-sp-bb-group]:visible').count(), 1);
+          await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+            writeText: async text => { window.copiedRankings = text; }
+          } }));
+          await board.locator('[data-sp-bb-copy]').click();
+          const copied = await page.evaluate(() => { delete navigator.clipboard; return window.copiedRankings; });
+          assert.match(copied, /PrizePicks lines · Pass · Best 55\.7%/);
+          assert.doesNotMatch(copied, /best bets|NBA best|LeBron|Moneylines|Goblin/);
+          await lebron.click();
+          await page.locator(NR + '.nb-who').waitFor();
+          await page.getByRole('button', { name: /Back to rankings/ }).click();
+          await standard.waitFor();
+          const overBB = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+          assert(overBB <= 1, 'no sideways scroll on Rankings: ' + overBB);
+          await page.unroute('https://a.espncdn.com/**', imageRoute);
+          await page.unroute('**/api/auth/me?sports=best-bets*');
+          checks += 16;
         }
         // Team stats: records and what each defense allows; a team opens its players.
         await page.locator(NR + '[data-sp-view="teams"]').click();
@@ -816,6 +949,8 @@ try {
         assert.deepEqual(teamsShown, ['SA'], 'a team opens its players');
         assert.equal(await page.locator(NR + '[data-sp-view="players"]').getAttribute('aria-pressed'), 'true');
         await page.locator(NR + '[data-sp-lead-team]').selectOption('');
+        // 2026-12-29: names may break inside a word on NBA phones, and the column once shrank to a letter a line.
+        assert((await page.$$eval(NR + '.sp-lead tbody [data-sp-player]', (els) => Math.min(...els.map((e) => e.closest('td').offsetWidth)))) >= (width === 390 ? 150 : 100), 'the player column keeps room for a name');
         await page.locator(NR + '[data-sp-lsort="rebounds"]').click();
         const rebs = await page.$$eval(NR + '.sp-lead tbody tr', (trs) => trs.map((tr) => Number(tr.querySelector('td.is-sorted').textContent)));
         assert(rebs.length === 50 && rebs.every((v, i) => i === 0 || v <= rebs[i - 1]), 'rebounds sort high to low, 50 at a time');
@@ -1124,7 +1259,12 @@ try {
       await page.locator('#sports-nba-root [data-sp-tb-add]').click();
       assert(/Added Game total over [\d.]+\. The entry has 1 pick/.test(await page.locator('#sports-nba-root [data-sp-part="tb-msg"]').innerText()), 'Team bets adds the checked bet to the Pick Builder');
       await page.unroute(quarterGame, quarterResponse);
-      checks += 19;
+      // Taking the pick out of the entry takes the "Added" note with it.
+      await page.locator('#sports-nba-root [data-sp-part="tb-msg"] [data-sp-goto]').click();
+      await page.locator('#sports-pick-builder-root [data-sp-remove="0"]').click();
+      await page.locator('#sports-pick-builder-root [data-sp-remove]').waitFor({ state: 'detached' });
+      assert.equal(await page.locator('#sports-nba-root [data-sp-part="tb-msg"]').textContent(), '', 'a removed pick no longer reads as added on the league page');
+      checks += 20;
       await page.goto(base + '/?tab=sports-nba');
       await page.locator('#sports-nba-root [data-sp-zone]').waitFor();
       await page.locator('#sports-nba-root [data-sp-zone]').selectOption('America/New_York');

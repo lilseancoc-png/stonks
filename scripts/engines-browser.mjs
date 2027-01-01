@@ -114,6 +114,7 @@ const server = await startSiteServer({
     return scope === 'engines' ? fx.mirror : scope === 'all' ? allMirror : { scope: 'flagship', trades: [], rows: [] };
   },
 });
+const shippedHasSlots = (await readFile(new URL('../app.js', import.meta.url), 'utf8')).includes('Slots used');
 const shippedHasWalls = (await readFile(new URL('../app.js', import.meta.url), 'utf8')).includes('Do call walls pull the price?');
 const browser = await launchBrowser();
 let checks = 0;
@@ -326,6 +327,14 @@ try {
       text = await paneText(s);
       check(text.includes(e.name) && text.includes(e.idea.slice(0, 40)), id + ': the idea is shown: ' + text.slice(0, 160).replace(/\n/g, ' / '));
       check((await s.page.locator('#eng-open .vt-table tbody tr:not(.vt-detail)').count()) === e.open.length, id + ': one row per open trade');
+      // Slots used (2026-12-29): only the trades that hold a slot, with twins
+      // and trials named beside; the open result is every open trade's.
+      if (!shippedHasSlots) { if (id === ENGINE_IDS[0]) console.log('NOTE shipped app.js trails its renderer (slots used); the next build regenerates it'); } else {
+      const tile = async (name) => (await s.page.locator('.slp-kpis .mm-kpi').filter({ hasText: name }).first().innerText()).replace(/\s+/g, ' ');
+      const slots = await tile('Slots used'), u = e.slotUse;
+      check(slots.includes(u.used + ' of ' + e.slots) && u.used <= e.slots && /twin/.test(slots) === u.twins > 0 && /trial/.test(slots) === u.trials > 0, id + ': slots used, not every open trade (' + slots + ')');
+      check((await tile('Open result')).replace(/[^\d]/g, '') === String(Math.abs(Math.round(u.openUsd))), id + ': the open result covers options, shares and trials');
+      }
       check(/The rules/.test(text) && /Never a spread/.test(text), id + ': the rules are shown');
       const shareSetups = e.setups.filter((x) => (x.calls === 'shares' || x.instrument === 'both') && !x.retired);
       check(/never short stock/.test(text) === shareSetups.length > 0, id + ': the rules say which setups buy shares (' + shareSetups.length + ')');

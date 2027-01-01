@@ -73,6 +73,10 @@ export function renderChartsCss() {
 .f13mv-rows { display: flex; flex-direction: column; gap: 4px; }
 .f13mv-row { display: grid; grid-template-columns: minmax(120px, 210px) minmax(0, 1fr) 76px; align-items: center; gap: 10px; padding: 3px 4px; border-radius: 6px; }
 .f13mv-row:hover { background: var(--surface-2, var(--bg)); }
+summary.f13mv-row { cursor: pointer; list-style: none; }
+summary.f13mv-row::-webkit-details-marker { display: none; }
+.f13mv-item[open] > summary.f13mv-row { background: var(--surface-2, var(--bg)); }
+.f13mv-more { margin: 2px 4px 8px; font-size: 12.5px; color: var(--muted); }
 .f13mv-name { font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .f13mv-track { display: grid; grid-template-columns: 1fr 1fr; height: 14px; }
 .f13mv-half { position: relative; display: flex; }

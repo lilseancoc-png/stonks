@@ -46,10 +46,10 @@ const grab = (name) => {
   assert.ok(start >= 0, "app.js has " + name);
   return app.slice(start, app.indexOf("\n    }\n", start) + 6);
 };
-const sessionOf = (quote) => {
+const sessionOf = (quote, saved = {}) => {
   const run = new Function("state", "money", "num", "chg", "ago", "dateLabel", "escapeHtml",
-    grab("lastClose") + grab("priceBlock") + "return priceBlock();");
-  const html = run({ data: { spot: 441.6 }, quote }, String, String, String, () => "11h ago", String, String);
+    grab("lastClose") + app.match(/    function etDay\(iso\)\{.*\n/)[0] + grab("savedMidSession") + grab("priceBlock") + "return priceBlock();");
+  const html = run({ data: { spot: 441.6, ...saved }, quote }, String, String, String, () => "11h ago", String, String);
   return (html.match(/class="stp-session[^"]*">([^<·]+)/) || [])[1].trim();
 };
 const quote = (marketState, field) => ({ spot: 441.6, change: -16.29, changePct: -3.56, marketState, quoteAsOf: "2026-12-10T21:00:00Z", quoteProvenance: { field } });
@@ -59,6 +59,23 @@ assert.equal(sessionOf(quote("PRE", "preMarketPrice")), "Pre-market", "a pre-mar
 assert.equal(sessionOf(quote("POST", "postMarketPrice")), "After hours");
 assert.equal(sessionOf(quote("REGULAR", "regularMarketPrice")), "Live");
 assert.equal(sessionOf(quote("CLOSED", "regularMarketPrice")), "Market closed");
+// Before the live quote arrives the page shows the saved file. Saved while the
+// market was open, its last daily point is not a close (2026-12-29 notes check).
+const savedAt = (marketState, quoteAsOf, last) => ({ marketState, quoteAsOf, priceSeries: { t: ["2026-12-28", last], c: [440, 441.6] } });
+assert.equal(sessionOf(null, savedAt("REGULAR", "2026-12-29T16:05:00Z", "2026-12-29")), "Price at the last update", "a price saved mid-session is not called a close");
+assert.equal(sessionOf(null, savedAt("POST", "2026-12-29T21:00:00Z", "2026-12-29")), "Last close", "a finished day is a close");
+assert.equal(sessionOf(null, savedAt("REGULAR", "2026-12-29T14:31:00Z", "2026-12-28")), "Last close", "no point for today yet: the last one is a close");
+assert.equal(sessionOf(null), "Last close", "a file with no market state reads as before");
+assert.match(app, /Held at quarter end/); assert.doesNotMatch(app, />Held now</, "a 13F says what was held at quarter end");
+
+// Compare names the same unfinished day (2026-12-29 notes check).
+const unfinished = new Function(app.match(/  function etDateKeyOfIso\(iso\)\{[\s\S]*?\n  \}\n/)[0] + app.match(/  function cmpDateKey\(raw\)\{[\s\S]*?\n  \}\n/)[0] + app.match(/  function cmpUnfinishedDay\(j\)\{[\s\S]*?\n  \}\n/)[0] + "return cmpUnfinishedDay;")();
+assert.equal(unfinished(savedAt("REGULAR", "2026-12-29T16:05:00Z", "2026-12-29")), "2026-12-29");
+assert.equal(unfinished(savedAt("POST", "2026-12-29T21:00:00Z", "2026-12-29")), null);
+assert.equal(unfinished(savedAt("REGULAR", "2026-12-29T14:31:00Z", "2026-12-28")), null);
+assert.equal(unfinished(null), null);
+// Trading volume: another stock drops the old numbers before its file loads.
+assert.match(app, /if \(volCalState\.symbol !== sym\) volCalState\.data = null;\s*volCalState\.symbol = sym;/);
 
 // Generated script parses.
 new Function(app);

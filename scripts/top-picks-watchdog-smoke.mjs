@@ -1,10 +1,13 @@
 // Top Picks missed-run watchdog: pure planner + workflow wiring.
 // Run: node scripts/top-picks-watchdog-smoke.mjs
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
   planWatchdog, classifySlot, runPublished, retryTitle, isRetryTitle, slotsForDate, retryDeadline,
-  issueText, TOP_PICKS_SLOTS,
+  issueText, slotLine, TOP_PICKS_SLOTS, mergeRuns, unlistedCommits, retriesSent, REFRESH_COMMIT,
 } from "../lib/top-picks-watchdog.mjs";
 import { sessionForDate } from "../lib/us-equity-calendar.mjs";
 
@@ -170,6 +173,217 @@ const text = issueText(planWatchdog([run("10:00")], at("11:20")), { retrySent: r
 assert.match(text.title, /^Top Picks run missed: 2026-11-09 11:00 ET$/);
 assert.match(text.body, /Sent one retry/);
 assert.doesNotMatch(text.body, /optionPnl|strike|\$\d/);
+
+// An incomplete run list (2026-12-30: three published runs repeated).
+// Several reads count as one, and a run keeps its furthest copy.
+{
+  const early = { id: 1, status: "in_progress", created_at: iso("11:00"), updated_at: iso("11:01") };
+  const done = { id: 1, status: "completed", conclusion: "success", created_at: iso("11:00"), updated_at: iso("11:10") };
+  const other = { id: 2, status: "queued", created_at: iso("12:00"), updated_at: iso("12:00") };
+  for (const lists of [[[early], [done, other]], [[done, other], [early]], [[other, early], [done], null]]) {
+    assert.deepEqual(mergeRuns(...lists), [other, done], "newest first, completed copy kept");
+  }
+  assert.deepEqual(mergeRuns(null, undefined, [null, {}]), []);
+}
+// A build's own commit that no listed run can have made.
+{
+  const commit = (hhmm, message = `${REFRESH_COMMIT} ${D}`, date = D) => ({ at: iso(hhmm, date), message });
+  const listed = (hhmm, end, o = {}) => ({ id: nextId++, status: "completed", created_at: iso(hhmm), updated_at: iso(end), ...o });
+  assert.equal(unlistedCommits([listed("11:00", "11:10")], [commit("11:08")], D).length, 0, "made by the listed run");
+  assert.equal(unlistedCommits([listed("10:00", "10:12")], [commit("11:08")], D).length, 1, "no listed run was going");
+  assert.equal(unlistedCommits([], [commit("11:08")], D).length, 1);
+  assert.equal(unlistedCommits([], [commit("11:08", "chore: hourly refresh (flow + heatmap)")], D).length, 0, "another workflow's commit");
+  assert.equal(unlistedCommits([], [commit("11:08", undefined, "2026-11-06")], D).length, 0, "another day's commit");
+  assert.equal(unlistedCommits([listed("11:00", "11:01", { status: "in_progress" })], [commit("11:08")], D).length, 0, "a run still going");
+  // Deleting old logs moves a run's last update by months.
+  assert.equal(unlistedCommits([listed("09:00", "09:05", { updated_at: "2027-03-01T00:00:00Z" })], [commit("11:08")], D).length, 1);
+  assert.equal(unlistedCommits([listed("09:00", "11:10", { started_at: iso("11:00") })], [commit("11:08")], D).length, 0, "a re-run");
+  assert.equal(unlistedCommits([listed("10:00", "11:25")], [commit("11:20")], D).length, 0, "a build that waited an hour in the queue");
+  assert.equal(unlistedCommits(null, null, D).length, 0);
+}
+// The alert issue, open or closed, names the retry; nothing is sent twice.
+{
+  const first = planWatchdog([run("10:00")], at("11:20"));
+  const issue = issueText(first, { retrySent: first.retry.title });
+  assert.deepEqual(retriesSent([issue], D), ["11:00"]);
+  assert.deepEqual(retriesSent([issue], "2026-11-10"), [], "another day");
+  assert.deepEqual(retriesSent([{ ...issue, pull_request: {} }, null], D), []);
+  assert.deepEqual(retriesSent(null, D), []);
+  // The retry has dropped out of the list as well.
+  p = planWatchdog([run("10:00")], at("13:10"), { sent: ["11:00"] });
+  assert.equal(p.slots[0].state, "unlisted");
+  assert.equal(p.retry, null, "one retry per slot a day");
+  assert.equal(p.alert, "none", "an open alert stays, no new one opens");
+  assert.match(slotLine(p.slots[0]), /nothing repeated/);
+  // The run and its retry both failed, and the retry is not in the list.
+  p = planWatchdog([run("11:00", { conclusion: "failure", published: false })], at("13:10"), { sent: ["11:00"] });
+  assert.equal(p.slots[0].state, "failed");
+  assert.equal(p.retry, null);
+  assert.equal(p.alert, "open");
+  // A refreshed body keeps the retry's name, so the next check still finds it.
+  const again = issueText(p);
+  assert.match(again.body, /already sent/);
+  assert.deepEqual(retriesSent([again], D), ["11:00"]);
+  // At 15:40 the body names both.
+  p = planWatchdog([run("11:00", { conclusion: "failure", published: false })], at("15:40"), { sent: ["11:00"] });
+  assert.deepEqual(p.retry, { slot: "15:30", title: retryTitle("15:30", D) });
+  p.slots[1].retrySent = true;
+  assert.deepEqual(retriesSent([issueText(p, { retrySent: p.retry.title })], D), ["11:00", "15:30"]);
+}
+// A list known to leave builds out never proves a miss, but a run it does show
+// as failed is still retried.
+p = planWatchdog([run("10:00")], at("11:20"), { incomplete: true });
+assert.equal(p.slots[0].state, "unlisted");
+assert.equal(p.retry, null);
+assert.equal(p.alert, "none");
+p = planWatchdog([run("11:00", { conclusion: "failure", published: false })], at("11:20"), { incomplete: true });
+assert.equal(p.retry?.slot, "11:00");
+p = planWatchdog([run("11:00")], at("11:20"), { incomplete: true, sent: ["11:00"] });
+assert.equal(p.slots[0].state, "ok");
+assert.equal(p.alert, "close");
+
+// The script itself against a pretend GitHub. `lists(filtered, look)` answers
+// each read of the run list: an array of runs, or { status, body } for a bad
+// answer. Returns the writes the script made and what it printed.
+const API_RUN = (id, hhmm, o = {}) => ({
+  id, event: "workflow_dispatch", status: "completed", conclusion: "success", display_title: "Daily build",
+  created_at: iso(hhmm), run_started_at: iso(hhmm), updated_at: iso(o.end || hhmm), html_url: `https://github.com/x/y/actions/runs/${id}`,
+  jobs_url: `https://api.github.com/repos/x/y/actions/runs/${id}/jobs`, ...o,
+});
+async function github({ now, lists, own = {}, commits = [], issues = [], failedJobs = [], noJobs = false, env = {} }) {
+  const writes = [], reads = { filtered: 0, plain: 0 };
+  const server = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (c) => { raw += c; });
+    req.on("end", () => {
+      const url = new URL(req.url, "http://x"), path = url.pathname;
+      const send = (body, status = 200) => { res.statusCode = status; res.end(typeof body === "string" ? body : JSON.stringify(body)); };
+      if (req.method !== "GET") {
+        writes.push({ method: req.method, path, body: raw ? JSON.parse(raw) : null });
+        return path.endsWith("/dispatches") ? send("", 204) : send({ number: 77 }, 201);
+      }
+      if (path.endsWith("/workflows/daily.yml/runs")) {
+        const filtered = url.searchParams.get("event") === "workflow_dispatch";
+        const out = lists(filtered, ++reads[filtered ? "filtered" : "plain"]);
+        return Array.isArray(out) ? send({ total_count: out.length, workflow_runs: out }) : send(out.body, out.status);
+      }
+      const jobs = path.match(/\/runs\/(\d+)\/jobs$/);
+      if (jobs && noJobs) return send(noJobs === "empty" ? { jobs: [] } : {});
+      if (jobs) return send({ jobs: [{ name: "build", steps: [{ name: "Flush verified data to private store", conclusion: failedJobs.includes(Number(jobs[1])) ? "failure" : "success" }] }] });
+      const one = path.match(/\/actions\/runs\/(\d+)$/);
+      if (one) return own[one[1]] ? send(own[one[1]]) : send({}, 404);
+      if (path.endsWith("/commits")) return send(commits && commits.map((c) => ({ commit: { committer: { date: iso(c) }, message: `${REFRESH_COMMIT} ${D}` } })));
+      if (path.endsWith("/issues")) return send(issues && issues.filter((i) => url.searchParams.get("state") === "all" || i.state === "open"));
+      return send({}, 404);
+    });
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const clock = `data:text/javascript,const t=${at(now)};const n=Date.now;const s=n();Date.now=()=>t+n()-s`;
+  const out = await new Promise((done) => execFile(process.execPath, ["--import", clock, fileURLToPath(new URL("./top-picks-watchdog.mjs", import.meta.url))], {
+    env: { PATH: process.env.PATH, GITHUB_API_URL: `http://127.0.0.1:${server.address().port}`, GITHUB_REPOSITORY: "x/y", GH_TOKEN: "t", WATCHDOG_RECHECK_MS: "5", ...env },
+  }, (err, stdout, stderr) => done({ code: err ? err.code : 0, text: stdout + stderr })));
+  server.close();
+  assert.equal(out.code, 0, "the watchdog never fails its job");
+  return { ...out, reads, writes, retries: writes.filter((w) => w.path.endsWith("/dispatches")), issues: writes.filter((w) => w.path.endsWith("/issues")) };
+}
+{
+  const ten = API_RUN(10, "10:00", { end: "10:12" }), eleven = API_RUN(11, "11:00", { end: "11:10" });
+  const yesterday = [API_RUN(9, "10:00", { created_at: iso("15:30", "2026-11-06"), updated_at: iso("15:40", "2026-11-06") })];
+  const asking = { WATCHDOG_CURRENT_RUN_ID: "11", WATCHDOG_CURRENT_PUBLISHED: "true" };
+  const going = { ...eleven, status: "in_progress", conclusion: null };
+
+  // A healthy day: one look, nothing written.
+  let g = await github({ now: "12:08", lists: () => [eleven, ten] });
+  assert.match(g.text, /11:00 ET: published/);
+  assert.deepEqual(g.reads, { filtered: 1, plain: 1 });
+  assert.deepEqual(g.writes, []);
+
+  // 11:10 on 2026-12-30: the finished 11:00 build asks, and the list ends the
+  // day before. Its own run is read by id; nothing is repeated.
+  g = await github({ now: "11:10", lists: () => yesterday, own: { 11: going }, env: asking });
+  assert.match(g.text, /leaves out the build that is asking/);
+  assert.match(g.text, /11:00 ET: published/);
+  assert.deepEqual(g.writes, []);
+  // The same when its own run cannot be read either.
+  g = await github({ now: "11:10", lists: () => yesterday, env: asking });
+  assert.match(g.text, /11:00 ET: no run found, but/);
+  assert.deepEqual(g.writes, []);
+
+  // 13:02: the flow scan asks, with no run of its own. The commit gives the
+  // 11:00 build away.
+  g = await github({ now: "13:02", lists: () => yesterday, commits: ["11:08"] });
+  assert.match(g.text, /leaves out the build that committed at/);
+  assert.deepEqual(g.writes, []);
+  // With no commit to go by, a closed alert that names the retry is enough.
+  const sent = { number: 5, state: "closed", ...issueText(planWatchdog([], at("11:10")), { retrySent: retryTitle("11:00", D) }) };
+  g = await github({ now: "13:02", lists: () => yesterday, issues: [sent] });
+  assert.match(g.text, /nothing repeated/);
+  assert.deepEqual(g.writes, []);
+
+  // Only the filtered list is behind; then only the first look is.
+  g = await github({ now: "13:02", lists: (filtered) => (filtered ? yesterday : [eleven, ten]) });
+  assert.match(g.text, /11:00 ET: published/);
+  assert.equal(g.reads.plain, 1);
+  g = await github({ now: "13:02", lists: (filtered, look) => (look === 1 ? yesterday : [eleven, ten]) });
+  assert.match(g.text, /11:00 ET: published/);
+  assert.deepEqual(g.writes, []);
+
+  // An answer without a list is a failed read, never an empty day.
+  for (const bad of [{ status: 200, body: "{}" }, { status: 200, body: "{\"workflow_runs\": [" }, { status: 502, body: "" }]) {
+    g = await github({ now: "13:02", lists: () => bad });
+    assert.match(g.text, /nothing decided/);
+    assert.deepEqual(g.writes, []);
+    g = await github({ now: "13:02", lists: (filtered, look) => (look === 1 ? bad : [eleven, ten]) });
+    assert.match(g.text, /11:00 ET: published/);
+    assert.deepEqual(g.writes, []);
+  }
+
+  // A real miss is still retried, once, after two looks.
+  g = await github({ now: "11:12", lists: () => [ten, ...yesterday], commits: ["10:09"] });
+  assert.equal(g.reads.filtered, 2);
+  assert.equal(g.retries.length, 1);
+  assert.equal(g.retries[0].body.inputs.reason, retryTitle("11:00", D));
+  assert.equal(g.issues.length, 1);
+  const alert = { number: 77, state: "open", title: g.issues[0].body.title, body: g.issues[0].body.body };
+  assert.deepEqual(retriesSent([alert], D), ["11:00"]);
+  // So is a day on which no build started at all.
+  g = await github({ now: "11:12", lists: () => yesterday });
+  assert.equal(g.retries.length, 1);
+  // The retry is running: nothing to write.
+  g = await github({ now: "11:40", lists: () => [API_RUN(12, "11:12", { status: "in_progress", conclusion: null, display_title: retryTitle("11:00", D) }), ten], issues: [alert] });
+  assert.deepEqual(g.writes, []);
+  // A failed run is retried on the first look; a failed retry is not.
+  const failed = { ...eleven, conclusion: "failure" }, retry = API_RUN(12, "11:12", { end: "11:20", conclusion: "failure", display_title: retryTitle("11:00", D) });
+  g = await github({ now: "11:20", lists: () => [failed, ten], failedJobs: [11] });
+  assert.equal(g.reads.filtered, 1);
+  assert.equal(g.retries.length, 1);
+  // The second list has lost the retry. Both refresh the alert, and the new
+  // text still names the retry.
+  for (const list of [[retry, failed, ten], [failed, ten]]) {
+    g = await github({ now: "12:08", lists: () => list, failedJobs: [11, 12], issues: [alert] });
+    assert.equal(g.retries.length, 0);
+    assert.deepEqual(g.writes.map((w) => `${w.method} ${w.path}`), ["PATCH /repos/x/y/issues/77"]);
+    assert.deepEqual(retriesSent([g.writes[0].body], D), ["11:00"]);
+  }
+  // Commits or alert issues that cannot be read: not proven, so not repeated.
+  for (const missing of [{ commits: null }, { issues: null }]) {
+    g = await github({ now: "11:12", lists: () => [ten], ...missing });
+    assert.match(g.text, /do not prove a miss/);
+    assert.deepEqual(g.writes, []);
+  }
+  // Job steps that cannot be read: the run's own result decides.
+  for (const noJobs of [true, "empty"]) {
+    g = await github({ now: "12:08", lists: () => [eleven, ten], noJobs });
+    assert.match(g.text, /11:00 ET: published/);
+    assert.deepEqual(g.writes, []);
+  }
+  g = await github({ now: "12:08", lists: () => [failed, ten], noJobs: true });
+  assert.equal(g.retries.length, 1);
+  // Alert-only mode sends nothing.
+  g = await github({ now: "11:12", lists: () => [ten], env: { TOP_PICKS_WATCHDOG: "alert" } });
+  assert.equal(g.retries.length, 0);
+  assert.equal(g.issues.length, 1);
+}
 
 // Workflow wiring.
 const daily = readFileSync(new URL("../.github/workflows/daily.yml", import.meta.url), "utf8");

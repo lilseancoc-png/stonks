@@ -862,7 +862,7 @@ The unified calendar covers the rest of the year with at least a 30-day useful h
 - actual, consensus, previous, and forecast fields;
 - report history.
 
-BLS is primary for major labor/inflation series, with FRED fallback. Those detailed rows deduplicate their broader official-calendar umbrella releases, so CPI can retain MoM/YoY actual/consensus/history without also shipping a redundant generic CPI chip. Confirmed tracked-universe earnings come from Yahoo and a rolling 21-day Nasdaq date sweep; the sweep can replace a missing or estimated near-term Yahoo date and also supplies AM/PM sessions. The FOMC schedule has a hardcoded rolling baseline merged with a live Fed scrape, while Jackson Hole has a live Kansas City Fed parser plus a verified 2026 fallback. Each official source carries independently through a transient failure. Routine low-importance Fed statistical rows remain visible in the selected-day calendar but do not manufacture the briefing's binary-risk warning or displace a material release from “First scheduled risk.” The shared calendar payload also supplies the Fed policy desk in Bonds & USD; Calendar's Fed filter combines dated FOMC decisions with every other Fed event.
+BLS is primary for major labor/inflation series, with FRED fallback. Those detailed rows deduplicate their broader official-calendar umbrella releases, so CPI can retain MoM/YoY actual/consensus/history without also shipping a redundant generic CPI chip. Confirmed tracked-universe earnings come from Yahoo and a rolling 21-day Nasdaq date sweep; the sweep can replace a missing or estimated near-term Yahoo date and also supplies AM/PM sessions. The FOMC schedule has a hardcoded rolling baseline merged with a live Fed scrape, while Jackson Hole has a live Kansas City Fed parser plus a verified 2026 fallback. Each official source carries independently through a transient failure. Routine low-importance Fed statistical rows remain visible in the selected-day calendar but do not manufacture the briefing's binary-risk warning or displace a material release from “First scheduled risk.” A news headline of the day (`observed: true`) was never scheduled: since 2026-12-29 the page tags it News, counts it apart from the events and leaves it out of the briefing. The shared calendar payload also supplies the Fed policy desk in Bonds & USD; Calendar's Fed filter combines dated FOMC decisions with every other Fed event.
 
 ### Pending Buyouts
 
@@ -1304,6 +1304,19 @@ Capital Raises and IPOs & Credit are one page (tab id `capital-raises`; the old 
 The headline supplies timeliness and disclosed transaction size; recent SEC facts provide balance-sheet context. Only issuer-explicit transactions enter the verified risk totals. Ambiguous ticker associations, insider sales, and generic market commentary remain in a review bucket.
 
 Trade posture prioritizes dilution first, then debt/refinancing, then buyback support. A buyback authorization is not treated as completed repurchases.
+
+**One entry per deal (2026-12-29).** One bond sale makes many headlines: the plan, the order book, the pricing, the commentary. Added up, they counted the same money several times and took order books for money raised. `lib/raise-deals.mjs` now folds the headlines into deals, and the timeline and the risk desk read those:
+
+- A headline counts only when it reports the company's own deal. Left out: order books, stakes, insider sales, weekly buyback notices, redemptions and debt bought back, funds, tokenized shares, and a sale by another company the headline also names.
+- Rows of one company and kind within 14 days are one deal (60 days for "completes", 200 for the same buyback amount named again). A sale in euros or another money is its own deal.
+- The amount is the one from the latest step: closed, then priced, then planned. A size stated for stock and bonds together is not given to either.
+- State: `sold`, `announced` (shown apart, not in the bars), `talks` (no amount counted), `authorized` (a buyback limit, not shares bought) or `stopped`.
+- Money already spent on buybacks, or left of an old program, makes no deal ("boosts buybacks to $1.5B", "$10.5 billion in buybacks"). It joins a program of the same size (rule version 2, 2026-12-31).
+- `CHECKED_DEALS` holds the few deals whose size no headline gave, each looked up by hand with a link to the SEC filing or the company's own release.
+- `collectRaiseDealRows` keeps every matching public headline of a build (`raises.universe.dealRows` in `ipo-credit.json`); the deals are rebuilt from the rows on each build, so a better rule also mends old rows. The licensed Owner-only news feed is never read here, since the page is public.
+- Display only. The grades, the Top Picks grader, the Valuation lab and the Briefs go on reading the scan's own rows (`events`, `capital-raises.json`), unchanged. No AI call. A file saved before this list shows the old headline view.
+- Limit: a deal no public headline named is missing.
+- Test: `node scripts/capital-raises-smoke.mjs` (also run by `npm run test:features-next`).
 
 ### Capital markets: IPOs and credit
 

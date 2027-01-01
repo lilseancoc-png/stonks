@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { MONITORED_WORKFLOWS, UPDATE_STATUS_KEY, summarizeWorkflowRun, mergeWorkflowReports, inspectPublishedFeatures, isOutputIssue, completed, CANCEL_BY_DESIGN, checkFeatureCadence, assessWorkflows } from '../lib/update-checker.mjs';
 import { probeEndpoints } from '../lib/update-checker-endpoints.mjs';
 import { nextSiteAlarm, carrySiteAlarm, siteAlarmLine } from '../lib/update-checker-alarm.mjs';
+import { BUDGET_KEY } from "../lib/cpu-budget.mjs";
 import { collectServerTime, measuredToday, serverTimeLine } from '../lib/server-time.mjs';
 import { DIAGNOSTICS_VERSION, inspectWorkflowLog, readBoundedText, scanPublishedArtifacts } from '../lib/update-checker-diagnostics.mjs';
 export const RESCAN_PER_PASS=10;
@@ -20,7 +21,7 @@ export function stockDeploymentStatus(statuses) {
   return vercel.find(s => /^vercel(?:\s*[-/–—]\s*|\s+)stonks$/i.test(s.context))
     ?? (vercel.length === 1 && /^vercel$/i.test(vercel[0].context) ? vercel[0] : null);
 }
-export async function collectUpdateStatus({repo,token,fetchImpl=fetch,now=()=>new Date().toISOString(),store,dryRun=false,currentRunId=null,probe=false,probeAll=false,retryDelayMs=3000}) {
+export async function collectUpdateStatus({repo,token,fetchImpl=fetch,now=()=>new Date().toISOString(),store,sportsStore,dryRun=false,currentRunId=null,probe=false,probeAll=false,retryDelayMs=3000}) {
   if(!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo || '') || !token)throw new Error('GitHub repository and token required');
   const headers={Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
   // A GitHub 5xx on a metadata read is retried once after a short wait (a 502
@@ -73,7 +74,7 @@ export async function collectUpdateStatus({repo,token,fetchImpl=fetch,now=()=>ne
   // FUNCTION_PROBE_EVERY_MS); a run started by hand asks everything.
   const probedAt=Date.parse(previous?.endpoints?.checkedAt || '');
   const asked=probe || (!dryRun && !(Date.parse(now())-probedAt<PROBE_EVERY_MS));
-  if(asked){try{report.endpoints=await probeEndpoints({fetchImpl,now,previous:probeAll?null:previous?.endpoints});}catch{report.endpoints=null;}}
+  if(asked){try{report.endpoints=await probeEndpoints({fetchImpl,now,tier:previous?.serverTime?.estimate?.tier,previous:probeAll?null:previous?.endpoints});}catch{report.endpoints=null;}}
   else if(previous?.endpoints)report.endpoints=previous.endpoints;
   // Site-down alarm (lib/update-checker-alarm.mjs, 2026-12-22): only a run
   // that asked the site moves it; `fail` ends it red so GitHub sends an email.
@@ -82,7 +83,7 @@ export async function collectUpdateStatus({repo,token,fetchImpl=fetch,now=()=>ne
   if(dryRun)return report;
   // Server time used in the last 30 days (lib/server-time.mjs). A failed read
   // keeps the last sums and never fails the run.
-  try{report.serverTime=await collectServerTime({store,previous:previous?.serverTime,now:report.checkedAt});}
+  try{report.serverTime=await collectServerTime({store,sportsStore,previous:previous?.serverTime,now:report.checkedAt});}
   catch{if(previous?.serverTime)report.serverTime={...previous.serverTime,fail:false};}
   const cache=new Map();
   try{report.artifacts=await scanPublishedArtifacts(store,cache,Date.parse(now()));}
@@ -95,6 +96,10 @@ export async function collectUpdateStatus({repo,token,fetchImpl=fetch,now=()=>ne
     const bytes=await store.rawGet(UPDATE_STATUS_KEY),latest=bytes?JSON.parse(bytes.toString('utf8')):null;
     if(latest?.checkedAt>report.checkedAt)return latest;
     report.runs=mergeWorkflowReports(latest,report.runs,report.checkedAt).runs;
+    if (sportsStore && report.serverTime?.checkedAt === report.checkedAt) {
+      guard();
+      await sportsStore.rawPut(BUDGET_KEY,Buffer.from(JSON.stringify({v:1,checkedAt:report.checkedAt,tier:report.serverTime.estimate.tier})));
+    }
     guard();await store.rawPut(UPDATE_STATUS_KEY,Buffer.from(JSON.stringify(report)));return report;
   });
   if(result.busy)throw new Error('Another checker collection is in progress');return result.result;
@@ -104,8 +109,20 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
     const event=JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH,'utf8'));
     if(event.workflow_run?.head_branch!=='main' || event.workflow_run?.head_repository?.full_name!==process.env.GITHUB_REPOSITORY)throw new Error('Untrusted workflow event');
   }
-  const {store}=await import('../lib/datastore.mjs');
-  const report=await collectUpdateStatus({repo:process.env.GITHUB_REPOSITORY,token:process.env.GH_TOKEN,store,dryRun:process.argv.includes('--dry-run'),currentRunId:process.env.GITHUB_RUN_ID,probe:!process.argv.includes('--no-probe'),probeAll:process.env.GITHUB_EVENT_NAME==='workflow_dispatch'});
+  const {store,createStore}=await import('../lib/datastore.mjs');
+  let sportsStore;
+  if (!process.argv.includes('--dry-run')) {
+    const {requireBucket}=await import('../lib/site-storage.mjs');
+    const {SPORTS_R2_BUCKET:r2Bucket,SPORTS_R2_ACCESS_KEY_ID:r2AccessKeyId,SPORTS_R2_SECRET_ACCESS_KEY:r2SecretAccessKey,SPORTS_R2_ACCOUNT_ID:r2AccountId}=process.env;
+    requireBucket('stocks');
+    requireBucket('sports',{R2_BUCKET:r2Bucket,R2_ACCESS_KEY_ID:r2AccessKeyId,R2_SECRET_ACCESS_KEY:r2SecretAccessKey,R2_ACCOUNT_ID:r2AccountId});
+    sportsStore=createStore({r2Bucket,r2AccessKeyId,r2SecretAccessKey,r2AccountId});
+    if (process.env.PROBE_SITE === '1') {
+      const {cleanJobs}=await import('../lib/sports/refresh-jobs.mjs');
+      await cleanJobs(sportsStore, Date.now()).catch(()=>console.warn('Sports refresh ticket cleanup deferred'));
+    }
+  }
+  const report=await collectUpdateStatus({repo:process.env.GITHUB_REPOSITORY,token:process.env.GH_TOKEN,store,sportsStore,dryRun:process.argv.includes('--dry-run'),currentRunId:process.env.GITHUB_RUN_ID,probe:!process.argv.includes('--no-probe'),probeAll:process.env.GITHUB_EVENT_NAME==='workflow_dispatch'});
   if(process.argv.includes('--dry-run'))console.log(JSON.stringify(report,null,2));
   // Fail only on the run that raised the alarm (report.siteAlarm is this
   // run's own; a newer report returned from the lease never re-fails).

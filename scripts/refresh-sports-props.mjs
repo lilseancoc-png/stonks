@@ -21,12 +21,14 @@ import { updateSignals, gradeSignals, venueSignalsLine, venueSignalsOn } from '.
 import { readVenueGames, venueGamesLine, mergeVenueRows, venueGamesOn, VENUE_RULES, pmUsFeeRate } from '../lib/sports/venue-games.mjs';
 import { readVenueProps, venuePropsLine, venuePropsOn } from '../lib/sports/venue-props.mjs';
 import { fetchJson } from '../lib/sports/prop-sources.mjs';
+import { KALSHI_BASE } from '../lib/sports/win-by.mjs';
+import { pacedFetch } from '../lib/crowd/util.mjs';
 import { sportsKey, readSportsJson, writeSportsJson } from '../lib/sports/store.mjs';
 import { readSleeper, checkNewsBeforeBooks, sleeperLine, sleeperOn, lagDates, SLEEPER_SPORTS } from '../lib/sports/sleeper.mjs';
 import { loadLineHistory } from '../lib/sports/line-history.mjs';
 import { recordFeedHealth, quotaView, loadFeedHealth } from '../lib/sports/feed-health.mjs';
 import { budgetFor, partsAfterBudget, budgetLine } from '../lib/sports/propline-budget.mjs';
-import { freezeBestBets, bestBetsOn } from '../lib/sports/best-bets.mjs';
+import { freezeBestBets, bestBetsOn, bestBetsView, nbaRankedPlayers } from '../lib/sports/best-bets.mjs';
 import { freezeDistributions } from '../lib/sports/distribution-record.mjs';
 import { distributionsOn } from '../lib/sports/distribution.mjs';
 import { trackWeather, weatherTrackLine, weatherOn, WEATHER_SPORTS, WEATHER_RULES } from '../lib/sports/weather-track.mjs';
@@ -34,7 +36,8 @@ import { aiNotesOn, writeNotes, notesLine } from '../lib/sports/ai-notes.mjs';
 import { bestBetItems, pickItems, sleeperItems, studyItems, gameItems, applySleeperNotes, playerNames, teamNamer } from '../lib/sports/ai-notes-collect.mjs';
 import { slateGameDay, slateBoard, slateSafeOvers } from '../lib/mcp/sports-more-tools.mjs';
 import { buildMcpSlate, writeMcpSlate, mcpSlateLine, mcpSlateOn } from '../lib/sports/mcp-slate.mjs';
-import { bestBetsView } from '../lib/sports/best-bets.mjs';
+import { buildAllPicks, writeAllPicks, allPicksLine, allPicksOn, isBest } from '../lib/sports/all-picks.mjs';
+import { updateAllPicksRecord, recordLine } from '../lib/sports/all-picks-record.mjs';
 if (!process.env.PROPLINE_API_KEY) throw new Error('PROPLINE_API_KEY is required');
 if (store.backend !== 'r2') throw new Error('The prop record requires R2');
 await (await import('../lib/site-storage.mjs')).requireSportsStorage(store);
@@ -45,7 +48,7 @@ await (await import('../lib/site-storage.mjs')).requireSportsStorage(store);
 // and "Kalshi and Polymarket player props", and "Prediction-market signals",
 // "Sleeper injury news" and "Sports best-bets summary", and since 2026-12-11
 // "Sports probability ranges", "Sports player width (far lines)" and "Sports game-day weather".
-const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_NBA_LINEUP_FALLBACK', 'SPORTS_NBA_OFFICIAL_INJURIES', 'SPORTS_UNDERDOG', 'SPORTS_PICKEM_APPS', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER', 'SPORTS_WEATHER', 'SPORTS_BEST_BETS', 'SPORTS_OUTLIER_BOOK', 'SPORTS_AI_NOTES', 'SPORTS_DISTRIBUTIONS', 'SPORTS_PLAYER_WIDTH', 'SPORTS_NFL_QB_STARTS', 'SPORTS_NFL_FILL_IN', 'SPORTS_SAVED_BOARD', 'SPORTS_MCP_SLATE', 'SPORTS_PROPLINE_BUDGET'];
+const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_CLOSING_PRICES', 'SPORTS_LOW_LINE_SPREAD', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_NBA_LINEUP_FALLBACK', 'SPORTS_NBA_OFFICIAL_INJURIES', 'SPORTS_UNDERDOG', 'SPORTS_PICKEM_APPS', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER', 'SPORTS_WEATHER', 'SPORTS_BEST_BETS', 'SPORTS_OUTLIER_BOOK', 'SPORTS_AI_NOTES', 'SPORTS_DISTRIBUTIONS', 'SPORTS_PLAYER_WIDTH', 'SPORTS_NFL_QB_STARTS', 'SPORTS_NFL_FILL_IN', 'SPORTS_ROSTERS', 'SPORTS_SAVED_BOARD', 'SPORTS_MCP_SLATE', 'SPORTS_ALL_PICKS', 'SPORTS_PROPLINE_BUDGET'];
 if (SITE_KEYS.some((k) => process.env[k] == null)) {
   try {
     const o = runtimeEnvOverrides(await store.get(OWNER_SETTINGS_KEY));
@@ -53,6 +56,8 @@ if (SITE_KEYS.some((k) => process.env[k] == null)) {
   } catch { console.log('sports site switches: owner settings unreadable; on by default'); }
 }
 let failed = false;
+// The closing prices' part of the line-history log line (counts only).
+const closingLine = (h) => (h?.closing_rows == null ? '' : h.closing_failed ? '; closing prices not written' : `; ${h.closing_rows} closing prices kept`);
 const requested = process.argv.find((s) => s.startsWith('--sport='))?.slice(8);
 // --no-game-lines: skip the NBA books' game spread/total request (the
 // NBA research collector; the board falls back to the archived line the
@@ -148,7 +153,12 @@ async function readVenues(sport) {
   const load = recordLoader(store), nowMs = Date.now();
   const games = await scheduledGamesAhead({ load, sport, nowMs, hours: VENUE_RULES.hoursAhead });
   const teams = sport === 'soccer' && games.length ? (await load('players', { sport }).catch(() => null))?.teams || null : null;
-  const fetchOne = (url) => fetchJson(url, {}, fetch, 24 * 1024 * 1024);
+  // Kalshi refuses a burst of reads (HTTP 429): checked Dec 31, 2026, 7 of a
+  // soccer scan's 38 reads were refused, so 7 of 28 game-line series were
+  // missing. Both readers share one paced queue with a retry, as the crowd
+  // reads do (lib/crowd/util.mjs): all 28 arrive, in about 19 seconds.
+  const fetchAny = (url) => fetchJson(url, {}, fetch, 24 * 1024 * 1024), fetchKalshi = pacedFetch(fetchAny, { gapMs: 400 });
+  const fetchOne = (url) => (String(url).startsWith(KALSHI_BASE) ? fetchKalshi(url) : fetchAny(url));
   const [rec, props] = await Promise.all([
     venueGamesOn() ? readVenueGames({ sport, games, teams, now: nowMs, fetchJson: fetchOne }) : null,
     venuePropsOn() ? readVenueProps({ sport, games, teams, now: nowMs, fetchJson: fetchOne }) : null,
@@ -181,7 +191,8 @@ for (const sport of requested ? [requested] : ALL) {
   // The prediction markets come first, apart from PropLine: a skipped or
   // failed PropLine read still records them. The NBA research collector
   // (--no-game-lines) leaves them to the hourly scan.
-  let venueRec = null, ladders = null, venueRecorded = false, injuriesRead = null, sourcesRead = null, bestSummary = null;
+  let nbaBoard = null;
+  let venueRec = null, ladders = null, venueRecorded = false, injuriesRead = null, sourcesRead = null, bestSummary = null, viewRead = null;
   if (gameLines && (venueGamesOn() || venuePropsOn())) {
     try {
       const v = await readVenues(sport);
@@ -281,6 +292,7 @@ for (const sport of requested ? [requested] : ALL) {
     const feedsOk = sources.lines.state === 'ok' && sources.injuries.state === 'ok';
     if (!feedsOk && sport !== 'nba') throw new Error('a current feed is unavailable');
     const view = await recommendationsView({ load: recordLoader(store), sport, now, tz: 'America/Los_Angeles', sources });
+    viewRead = view;
     // Every matched pregame line, for the model check's real-line score
     // (counts only in the log).
     const archived = await archiveLines({ store, sport, lines: view.line_index, gameLines: view.game_line_index || [], now });
@@ -292,8 +304,9 @@ for (const sport of requested ? [requested] : ALL) {
       venueRecorded = true;
     }
     // Every step of every line (lib/sports/line-history.mjs; counts only).
-    const history = await recordLineHistory({ store, sport, view, sources, now, ladders });
-    console.log(`${sport}: line history ${history.state}; ${history.steps} steps in ${history.files} day file(s)`);
+    // `closing`: each book's exact price at this read too (closing-prices.mjs).
+    const history = await recordLineHistory({ store, sport, view, sources, now, ladders, closing: true, clock: Date.now });
+    console.log(`${sport}: line history ${history.state}; ${history.steps} steps in ${history.files} day file(s)${closingLine(history)}`);
     if (bookReads) console.log(`${sport}: book reads;${bookReads}`);
     // Stale-line flags on the picks, from that history (lib/sports/stale-line.mjs; counts only).
     const stale = await attachStaleLines({ store, sport, view, now });
@@ -340,7 +353,9 @@ for (const sport of requested ? [requested] : ALL) {
         const board = JSON.parse(JSON.stringify(view));
         await attachOutlierBooks({ store, sport, view: board, model: view.model || null, now });
         const rec = boardRecord(board, { sport, now, tracking: result, researchTracking: evidence });
-        console.log(savedBoardLine(sport, rec, await writeSavedBoard(store, sport, rec)));
+        // The same scan ranks today's player lines just below. Save once.
+        if (sport === 'nba') nbaBoard = rec;
+        else console.log(savedBoardLine(sport, rec, await writeSavedBoard(store, sport, rec)));
       } catch (err) { console.log(`${sport}: saved board not written (${String(err?.message || err).split('\n')[0].slice(0, 80)})`); }
     }
     if (sport === 'nba') console.log(`nba: ${view.games.filter((g) => g.state === 'pass').length} games passed; tracking history covers ${view.sources.tracking.games} games`);
@@ -364,8 +379,8 @@ for (const sport of requested ? [requested] : ALL) {
     // No PropLine view this run (no game in its window, or a failed read):
     // the venues' rows still go into the line history on their own.
     if (venueRec?.state === 'ok' && !venueRecorded) {
-      const h = await recordLineHistory({ store, sport, view: { game_book_index: mergeVenueRows([], venueRec, sport) }, sources: {}, now: Date.now() }).catch(() => null);
-      console.log(`${sport}: prediction-market line history ${h?.state || 'unavailable'}; ${h?.steps ?? 0} steps`);
+      const h = await recordLineHistory({ store, sport, view: { game_book_index: mergeVenueRows([], venueRec, sport) }, sources: {}, now: Date.parse(venueRec.fetched_utc) || Date.now(), closing: true, clock: Date.now }).catch(() => null);
+      console.log(`${sport}: prediction-market line history ${h?.state || 'unavailable'}; ${h?.steps ?? 0} steps${closingLine(h)}`);
     }
     if (gameLines && SLEEPER_SPORTS.includes(sport) && sleeperOn()) {
       const line = await readSleeperFor(sport).catch((err) => 'sleeper: unavailable (' + String(err?.message || 'error').split('\n')[0].slice(0, 80) + ')');
@@ -385,6 +400,11 @@ for (const sport of requested ? [requested] : ALL) {
       bestSummary = b.summary || null;
       console.log(`${sport}: best bets ${b.state}${b.state === 'ok' ? `; ${b.picks} picks, ${b.games} game copies${b.first ? ', first copy of the day' : ''}` : ''}${injuriesRead ? '' : ' (no injury report)'}`);
     }
+    if (nbaBoard) {
+      nbaBoard.view.rankings = nbaRankedPlayers(bestSummary);
+      try { console.log(savedBoardLine(sport, nbaBoard, await writeSavedBoard(store, sport, nbaBoard))); }
+      catch { console.log('nba: saved board not written'); }
+    }
     // Probability ranges kept score (lib/sports/distribution-record.mjs,
     // 2026-12-11): the model's and the market's curve for every player stat
     // of today's games not started yet, from the line history just written;
@@ -397,6 +417,30 @@ for (const sport of requested ? [requested] : ALL) {
     if (gameLines && aiNotesOn()) {
       const line = await notesFor(sport, { summary: bestSummary, sources: sourcesRead }).catch(() => 'reason paragraphs unavailable (unexpected error)');
       console.log(`${sport}: ${line}`);
+    }
+    // The All picks page's record (lib/sports/all-picks.mjs, 2026-12-31): the
+    // board's picks and the Best bets just ranked, one line each with every
+    // place that takes the bet and the best one first. Only after a current
+    // line read, so a skipped scan keeps the older copy with its own time.
+    // Then the best picks' own score (all-picks-record.mjs, 2027-01-01): each
+    // is kept at its first listing and graded after its game, on every scan,
+    // also one that read no lines. No new request, no AI. Counts only in the log.
+    if (gameLines && allPicksOn()) {
+      const why = (err) => String(err?.message || err).split('\n')[0].slice(0, 80);
+      let rec = null;
+      if (sourcesRead?.lines?.state === 'ok') {
+        try { rec = await buildAllPicks({ sport, now: Date.now(), store, load: recordLoader(store), view: viewRead, injuries: injuriesRead }); }
+        catch (err) { console.log(`${sport}: all picks not built (${why(err)})`); }
+      }
+      try {
+        const kept = await updateAllPicksRecord({ store, load: recordLoader(store), sport, rec, best: isBest, now: Date.now() });
+        if (rec) rec.record = kept.summary;
+        console.log(recordLine(sport, kept));
+      } catch (err) { console.log(`${sport}: best picks record not updated (${why(err)})`); }
+      if (rec) {
+        try { console.log(allPicksLine(sport, rec, await writeAllPicks(store, sport, rec))); }
+        catch (err) { console.log(`${sport}: all picks not written (${why(err)})`); }
+      }
     }
     // The heavy Owner MCP answers (board, safe overs, game day, best bets),
     // built once from this scan's feed read with the tools' own code and

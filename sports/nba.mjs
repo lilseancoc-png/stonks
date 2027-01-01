@@ -28,30 +28,34 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
       (src ? '<img alt="" referrerpolicy="no-referrer" decoding="async" loading="' + (size === 'nb-hero' ? 'eager' : 'lazy') + '" src="' + src + '">' : '') +
       (size ? logo(p.team) : '') + '</span>';
   }
-  function board(games, plays) {
-    const l = L(), players = new Map();
-    for (const g of games) {
-      const snapshot = l.props?.games?.find(x => x.game_id === g.game_id);
-      const scan = l.nbaStatPicker === 'opportunity' ? snapshot?.opportunity : snapshot;
-      if (!scan || g.status !== 'scheduled' || Date.parse(g.start_utc) <= Date.now()) continue;
-      for (const pick of scan.picks || []) {
-        if (!pick.player_id || !n(pick.threshold) || players.has(pick.player_id)) continue;
-        players.set(pick.player_id,pick);
-      }
-    }
-    if (plays) {
-      const visible = new Set(games.map(g => g.game_id));
-      for (const day of ['today','tomorrow']) for (const pick of plays.poolFor(day)) {
-        if (visible.has(pick.game_id) && !players.has(pick.player_id)) players.set(pick.player_id,pick);
-      }
-    }
-    if (!players.size) return '';
-    return '<section class="nb-board"><div class="nb-board-title"><b>Player lines</b><span>Tap a player for game history</span></div>' +
-      '<div class="nb-cards">' + [...players.values()].slice(0,16).map(p =>
-        '<button type="button" data-sp-player="' + esc(p.player_id) + '" data-nb-stat="' + esc(p.stat) + '" data-nb-side="' + esc(p.side) +
-        '" data-nb-quote="' + fmt(p.threshold) + '">' + photo(p,'nb-mini') + '<span><small>' + esc(cap(p.team) + ' vs ' + cap(p.opponent)) +
-        '</small><b>' + esc(p.player_name) + '</b><strong>' + (p.side === 'under' ? 'Under ' : 'Over ') + fmt(p.threshold) + ' ' +
-        esc(statName[p.stat] || label(p.stat)) + '</strong></span></button>').join('') + '</div></section>';
+  // The scan and manual refresh carry the ordered PrizePicks rows from
+  // Rankings. Reuse a newer Rankings visit, never tomorrow's or another market.
+  function board(games, today) {
+    const l = L(), saved = l.props?.rankings, now = Date.now();
+    if (saved?.state === 'off' || l.best?.state === 'off') return '';
+    const source = [saved, l.best].filter(b => b?.date === today && Array.isArray(b.lists?.player))
+      .sort((a, b) => Date.parse(b.generated_utc) - Date.parse(a.generated_utc))[0];
+    if (!source) return '';
+    const visible = new Map(games.filter(g => g.status === 'scheduled' && Date.parse(g.start_utc) > now)
+      .map(g => [String(g.game_id), g]));
+    const top = source.lists.player.filter(p => visible.has(String(p.game_id)) && Date.parse(p.start_utc) > now &&
+      p.player_id && p.stat && n(p.line) && (p.side === 'over' || p.side === 'under') &&
+      (l.nbaStatPicker !== 'opportunity' || ['rebounds', 'assists'].includes(p.stat))).slice(0, 3);
+    if (!top.length) return '';
+    const count = top.filter(p => p.tier === 'clears').length;
+    const verdict = !count ? 'Pass · None qualify' : count === top.length ? ['','Qualifies','Both qualify','All three qualify'][count] :
+      count === 1 ? 'First pick qualifies' : 'First two qualify';
+    const note = source.injuries && source.injuries !== 'ok' ? ' · Injuries unavailable' : '';
+    return '<section class="nb-board"><div class="nb-board-title"><b>Top ranked props</b><span>' + verdict + note + '</span></div>' +
+      '<div class="nb-cards">' + top.map(p => {
+        const g = visible.get(String(p.game_id)), team = cap(p.team), home = cap(g.home_team), away = cap(g.away_team);
+        const matchup = team && (team === home || team === away) ? team + ' vs ' + (team === home ? away : home) : away + ' @ ' + home;
+        return '<button type="button" data-sp-player="' + esc(p.player_id) + '" data-nb-stat="' + esc(p.stat) + '" data-nb-side="' + p.side +
+          '" data-nb-quote="' + fmt(p.line) + '">' + photo(p,'nb-mini') + '<span><small>' + esc(matchup) +
+          '</small><b>' + esc(p.player_name) + (p.injury?.status ? ' · ' + esc(p.injury.status) : '') +
+          '</b><strong>' + (p.side === 'under' ? 'Under ' : 'Over ') + fmt(p.line) + ' ' +
+          esc(statName[p.stat] || label(p.stat)) + '</strong></span></button>';
+      }).join('') + '</div></section>';
   }
   function start(id, from) {
     const l = L();
@@ -269,14 +273,34 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
       (history.length ? table(history,c.expanded ? history.length : 5) : '<p class="nb-blank">No archived lines in this sample.</p>') + '</section></div>';
   }
 
+  // Keep full labels on desktop and in the accessibility tree.
+  function tabLabel(title) {
+    const short = { 'Props board':'Props', 'Player stats':'Players', 'Team stats':'Teams',
+      'Prop track record':'Record', 'Data sources':'Sources', 'Overview':'Stats',
+      'Upcoming games':'Next', 'Line moves':'Lines', 'Game log':'Log', 'Add a pick':'+ Pick' }[title];
+    return short ? '<span class="nb-long">' + esc(title) + '</span><span class="nb-short">' + esc(short) + '</span>' : esc(title);
+  }
+
   function reveal(button) {
     const row = button?.parentElement;
-    if (!row || row.scrollWidth <= row.clientWidth) return;
-    row.scrollLeft += button.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - button.offsetWidth) / 2;
+    if (!row) return;
+    // Switching a pinned tab should show the start of the new panel.
+    if (getComputedStyle(row).position === 'sticky' && row.getBoundingClientRect().top <= 0) {
+      const head = row.closest('.nb-stage')?.querySelector('.nb-head');
+      const top = head ? head.getBoundingClientRect().bottom : row.closest('.sp-board').getBoundingClientRect().top;
+      if (top < 0) window.scrollBy(0, top);
+    } else if (row.scrollWidth > row.clientWidth) {
+      row.scrollLeft += button.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - button.offsetWidth) / 2;
+    }
   }
-  function pageMenu(tabs) {
-    return '<label class="nb-page-menu" title="All player tabs"><span aria-hidden="true">⌄</span>' +
-      '<select data-nb-tabs aria-label="All player tabs">' + opts([['','Go to…'], ...tabs], '') + '</select></label>';
+
+  // Shortcuts share the native select's options and change handler. The full
+  // list stays one tap away, including stats with no room for a shortcut.
+  function quickTabs(label, choices, current, select, more = 'More') {
+    return '<div class="nb-quick" role="group" aria-label="' + esc(label) + '">' +
+      choices.map(([key, title]) => '<button type="button" data-nb-quick="' + esc(key) +
+        '" aria-pressed="' + (current === key) + '">' + esc(title) + '</button>').join('') +
+      '<div class="nb-quick-more"><span aria-hidden="true">' + esc(more) + '⌄</span>' + select + '</div></div>';
   }
   function bind(root) {
     const find = sel => root.querySelector(sel);
@@ -319,6 +343,18 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
     root.addEventListener('click',inspect);
     root.addEventListener('focusin',inspect);
     root.addEventListener('click',e => {
+      const filters = e.target.closest('[data-nb-filters]');
+      if (filters) {
+        filters.setAttribute('aria-expanded', String(filters.getAttribute('aria-expanded') !== 'true'));
+        return;
+      }
+      const quick = e.target.closest('[data-nb-quick]');
+      if (quick) {
+        const select = quick.closest('.nb-quick').querySelector('select');
+        select.value = quick.dataset.nbQuick;
+        select.dispatchEvent(new Event('change', { bubbles:true }));
+        return;
+      }
       const shortcut = e.target.closest('[data-nb-view]');
       if (shortcut) {
         shortcut.closest('details').open = false;
@@ -364,11 +400,9 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
     }
     root.addEventListener('change',e => {
       const t = e.target, c = L().nba;
-      if (t.matches('[data-nb-tabs]')) {
-        const tab = [...root.querySelectorAll('[data-sp-ptab]')].find(b => b.dataset.spPtab === t.value);
-        tab?.click();
-        t.value = '';
-        return;
+      if (t.closest('.nb-quick')) {
+        t.closest('.nb-quick').querySelectorAll('[data-nb-quick]').forEach(b =>
+          b.setAttribute('aria-pressed', String(b.dataset.nbQuick === t.value)));
       }
       if (t.matches('[data-nb-select]')) {
         if (t.dataset.nbSelect === 'stat') changeStat(c,t.value);
@@ -419,5 +453,5 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
     });
     return { latest, refresh };
   }
-  return { photo, logo, board, start, header, overview, data, bind, pageMenu, reveal };
+  return { photo, logo, board, start, header, overview, data, bind, tabLabel, quickTabs, reveal };
 }

@@ -307,3 +307,4 @@ await import('./sports-kalshi-props-smoke.mjs');
 await import('./sports-lines-board-smoke.mjs');
 await import('./sports-player-view-smoke.mjs');
 await import('./sports-counts-smoke.mjs');
+await import('./sports-rosters-smoke.mjs');

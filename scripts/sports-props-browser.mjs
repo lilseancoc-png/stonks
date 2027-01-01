@@ -18,24 +18,25 @@ if (!savedUi) console.log('NOTE: the committed app.js has no saved-board note ye
 // the next site build; an older page shows the same reason in its own header.
 const pressUi = (await readFile(resolve(new URL('../sports/public/', import.meta.url).pathname, 'app.js'), 'utf8')).includes('data-sp-needs-refresh');
 let pressOnly = false; // the flows below build on open, as with the switch off
-const root = resolve(new URL('../sports/public/', import.meta.url).pathname), now = Date.parse('2026-11-05T18:00Z');
+// Use a date after the Dec 3 line-history launch and preserve gzip bytes in the store.
+const root = resolve(new URL('../sports/public/', import.meta.url).pathname), now = Date.parse('2026-12-10T18:00Z');
 const at = new Date(now).toISOString(); let serverNow = now;
-const game = { game_id: 'g1', season: 2026, local_date: '2026-11-05', start_utc: '2026-11-05T23:00Z', home_team: 'lal', away_team: 'gs', status: 'scheduled' };
+const game = { game_id: 'g1', season: 2026, local_date: '2026-12-10', start_utc: '2026-12-10T23:00Z', home_team: 'lal', away_team: 'gs', status: 'scheduled' };
 const players = ['One', 'Two', 'Out'].map((n, i) => ({ sport: 'nba', player_id: 'p' + i, name: 'Fixture ' + n, position: 'G', team: i === 1 ? 'gs' : 'lal', provider_ids: { espn: String(i + 1) } }));
 const rows = players.flatMap((p) => Array.from({ length: 20 }, (_, i) => ({ player_id: p.player_id, game_id: 'old' + i, sport: 'nba', season: 2026,
-  date: new Date(Date.parse('2026-10-16T12:00Z') + i * 86400000).toISOString().slice(0, 10), team: p.team, opponent: p.team === 'lal' ? 'gs' : 'lal', home: p.team === 'lal', played: true, starter: true, position: 'G', minutes: p.name === 'Fixture Out' ? 12 : 32, stats: { points: 25, rebounds: 7, assists: 5 } })));
+  date: new Date(Date.parse('2026-11-20T12:00Z') + i * 86400000).toISOString().slice(0, 10), team: p.team, opponent: p.team === 'lal' ? 'gs' : 'lal', home: p.team === 'lal', played: true, starter: true, position: 'G', minutes: p.name === 'Fixture Out' ? 12 : 32, stats: { points: 25, rebounds: 7, assists: 5 } })));
 const objects = new Map();
 const put = (kind, value, opts = {}) => objects.set(sportsKey(kind, { sport: 'nba', ...opts }), JSON.stringify(value));
-put('status', { state: 'ok', seasons: [2026], last_success_utc: at, latest_game_date: '2026-11-04' });
+put('status', { state: 'ok', seasons: [2026], last_success_utc: at, latest_game_date: '2026-12-09' });
 put('players', { players }); put('games', { games: [game] }, { season: 2026 }); put('player-games', { rows }, { season: 2026 });
-put('model', { model_version: 'fixture-team-context', as_of_date: '2026-11-04',
+put('model', { model_version: 'fixture-team-context', as_of_date: '2026-12-09',
   context: { groups: { points: { all: { rate: 25 / 32 } } }, spread: { points: { a: 6, b: 1.5 } },
     factors: { points: { team_efficiency: { betas: [0.5, 0.5, 0, 0] }, team_pace: { betas: [1] } } },
-    nba_team_context: { as_of_date: '2026-11-04', window: 20, source: 'box_score_estimate', league: { rating: 110, pace: 100 }, teams: {
+    nba_team_context: { as_of_date: '2026-12-09', window: 20, source: 'box_score_estimate', league: { rating: 110, pace: 100 }, teams: {
       lal: { games: 10, offensive_rating: 112, defensive_rating: 108, net_rating: 4, pace: 98 },
       gs: { games: 12, offensive_rating: 115, defensive_rating: 111, net_rating: 4, pace: 102 },
     } } }, evaluation: { points: { status: 'validated' } } });
-const store = { backend: 'r2', rawGet: async (k) => objects.has(k) ? Buffer.from(objects.get(k)) : null, rawPut: async (k, v) => objects.set(k, String(v)), withLease: async (_, fn) => { await fn(() => {}); return { busy: false }; } };
+const store = { backend: 'r2', rawGet: async (k) => objects.has(k) ? Buffer.from(objects.get(k)) : null, rawPut: async (k, v) => objects.set(k, Buffer.from(v)), withLease: async (_, fn) => { await fn(() => {}); return { busy: false }; } };
 let includeGoblins = false;
 let feedState = 'ok', sourceCalls = 0, lastForce = null, holdNextRecord = false, heldRecordReady, releaseHeldRecord;
 const referenceEvents = () => ['draftkings', 'fanduel', 'betmgm'].map((book) => ({ id: 'e1', home_team: 'Los Angeles Lakers', away_team: 'Golden State Warriors', commence_time: game.start_utc,
@@ -87,11 +88,28 @@ try {
     await page.clock.install({ time: now });
     await page.route('**/*', (route) => new URL(route.request().url()).origin === base ? route.continue() : route.fulfill({ body: '' }));
     page.on('pageerror', (e) => errors.push(e.message));
+    let rankingRequests = 0;
+    page.on('request', r => { if (new URL(r.url()).searchParams.get('sports') === 'best-bets') rankingRequests++; });
     await page.goto(base + '/?tab=sports-nba');
     const pane = page.locator('#sports-nba-root');
     await pane.locator('.sp-prop').nth(1).waitFor();
     assert.equal(await pane.locator('.sp-prop').count(), 2);
-    assert.equal(await pane.locator('.nb-cards [data-nb-quote]').count(), 2);
+    const cards = pane.locator('.nb-cards [data-nb-quote]');
+    const quotes = locator => locator.evaluateAll(nodes => nodes.map(n => [n.dataset.spPlayer,n.dataset.nbStat,n.dataset.nbSide,n.dataset.nbQuote]));
+    const top = await quotes(cards);
+    assert.equal(top.length, 2, 'only two ranked players are available');
+    assert.equal(rankingRequests, 0, 'opening Games does not start a rankings refresh');
+    assert.match(await pane.locator('.nb-board-title').innerText(), /Top ranked props/);
+    await pane.locator('.nb-board').screenshot({path:resolve(output,'ranked-cards-' + width + '.png')});
+    await pane.locator('[data-sp-view="best-bets"]').click();
+    const rankedRows = pane.locator('[data-sp-bb-group="player"] [data-nb-quote]');
+    await rankedRows.first().waitFor();
+    assert.deepEqual(await quotes(rankedRows), top,'the same ranked players, stats, sides and lines appear on both tabs');
+    await pane.locator('[data-sp-view="games"]').click();
+    await cards.first().click();
+    await pane.locator('[data-nb-line]').waitFor();
+    assert.equal(await pane.locator('[data-nb-line]').inputValue(),top[0][3]);
+    await pane.locator('[data-sp-close="player"]').click();
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'NBA game board fits the viewport');
     assert.ok(!(await pane.locator('.sp-props').innerText()).includes('Fixture Out\nMore'), 'Out player excluded');
     await pane.locator('.sp-prop details summary').first().click();
@@ -214,7 +232,7 @@ try {
   feedState = 'ok'; serverNow = now;
   const crossContext = await browser.newContext(), crossPage = await crossContext.newPage();
   await crossPage.clock.install({ time: now });
-  const otherGame = { ...game, game_id: 'g2', home_team: 'chi', away_team: 'bos', start_utc: '2026-11-05T23:30Z' };
+  const otherGame = { ...game, game_id: 'g2', home_team: 'chi', away_team: 'bos', start_utc: '2026-12-10T23:30Z' };
   await crossPage.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== base) return route.fulfill({ body: '' });
@@ -263,8 +281,23 @@ try {
     const more = slate.locator(':scope > details').filter({ has: pg.locator('summary', { hasText: /Compare more pairs/ }) });
     await more.locator(':scope > summary').click();
     const standard = more.locator('[data-sp-slate-alternative]').filter({ hasText: /Standard/ }).filter({ hasNotText: /Goblin/ }).first();
+    const beforePayout = sourceCalls;
+    // Exercise the production 202 continuation with a real payout response.
+    let pendingBoard, polls = 0;
+    await pg.route('**/api/auth/me?sports=nba-slate-payout', async route => {
+      const response = await route.fetch();
+      pendingBoard = await response.json();
+      assert.ok(pendingBoard.board && pendingBoard.quote);
+      await route.fulfill({status:202,json:{schema_version:1, ticket:'fixture', retry_ms:3000}});
+    }, {times:1});
+    await pg.route('**/api/auth/me?sports=refresh-result&ticket=fixture', async route => {
+      polls++;
+      await route.fulfill({status:200,json:pendingBoard});
+    }, {times:1});
     await standard.locator('input').fill('3'); await standard.locator('[data-sp-slate-check-payout]').click();
     await slate.getByRole('heading', { name: 'Best value among checked pairs' }).waitFor();
+    assert.equal(polls, 1);
+    assert.equal(sourceCalls, beforePayout + 1, 'one provider read for validation and the updated board');
     assert.equal(await slate.locator('.sp-slate-prop').filter({ hasText: 'Standard' }).count(),2, 'lower hit chance wins at the better payout');
     await more.locator(':scope > summary').click();
     const goblin = more.locator('[data-sp-slate-alternative]').filter({ hasText: /Goblin/ }).filter({ hasNotText: /Standard/ }).first();
