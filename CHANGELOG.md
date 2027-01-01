@@ -71,9 +71,9 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Changed
 
-- All picks: no player is a best pick when that sport's injury report could not be read or the sport has none, and the page says so ($0, no AI call, no new request); moneylines are not affected.
-- All picks: a best pick on a player waits for his stats, 3 days at most, before it counts, so an NFL game whose snap counts land first is no longer scored as if he had 0 ($0).
-- All picks: every line opens with at least one plain reason: a player with fewer than five stored games with this team gets a note that says so, and a line with nothing else on record says the price is all there is to go on ($0).
+- All picks: no player is a best pick when that sport's injury report could not be read or the sport has none, and the page says so ($0, no AI call, no new request); moneylines are not affected (#1222).
+- All picks: a best pick on a player waits for his stats, 3 days at most, before it counts, so an NFL game whose snap counts land first is no longer scored as if he had 0 ($0) (#1222).
+- All picks: every line opens with at least one plain reason: a player with fewer than five stored games with this team gets a note that says so, and a line with nothing else on record says the price is all there is to go on ($0) (#1222).
 - Best bets, the outlier-book list and the payout comparison count Novig's and ProphetX's trading fee, so +100 there reads about -103, and each reason says what the app shows. Best bets never names Pinnacle or Unibet as the place to bet. New picks are marked `best-bets-4` and `grade-board-3`; older ones keep their own rules ($0, no AI call, no new request) (#1221).
 - Futures: a favorite's chance no longer reads too low (about 4 points too low on average before). Each chance now sits between its bid and ask and a market still adds up to 100%. The 1-day and 7-day moves restart (#1221).
 - The payout comparison ranks apps by the average return per $1, so a flex entry's smaller payouts count (#1221).
