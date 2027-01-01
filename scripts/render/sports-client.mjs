@@ -2045,12 +2045,12 @@ export function sportsFactory(host, doc, options) {
     for (let t = Math.ceil(t0 / (stepH * 3600000)) * stepH * 3600000; t <= t1 && ticks.length < 12; t += stepH * 3600000) ticks.push(t);
     const xl = ticks.map((t) => '<text class="sp-ch-axis" x="' + x(t).toFixed(1) + '" y="' + (f.H - f.B + 14) + '" text-anchor="middle">' + escape(lhWhen(new Date(t).toISOString()).replace(/:00/, '')) + '</text>').join('');
     const bands = (opts.bands || []).map((b) => {
-      const pts = b.pts.filter((p) => isNum(p.lo));
-      if (!pts.length) return '';
-      let up = '', dn = '';
-      pts.forEach((p, i) => { const nx = i + 1 < pts.length ? pts[i + 1].t : t1; up += (i ? 'L' : 'M') + x(p.t).toFixed(1) + ' ' + y(p.hi).toFixed(1) + 'L' + x(nx).toFixed(1) + ' ' + y(p.hi).toFixed(1); });
-      for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i], nx = i + 1 < pts.length ? pts[i + 1].t : t1; dn += 'L' + x(nx).toFixed(1) + ' ' + y(p.lo).toFixed(1) + 'L' + x(p.t).toFixed(1) + ' ' + y(p.lo).toFixed(1); }
-      return '<path class="' + b.cls + '" d="' + up + dn + 'Z"/>';
+      // One shape per stretch with a line up: a point with no value is a gap.
+      const runs = [[]];
+      b.pts.forEach((p, i) => { if (isNum(p.lo)) runs[runs.length - 1].push({ lo: p.lo, hi: p.hi, t: p.t, nx: i + 1 < b.pts.length ? b.pts[i + 1].t : t1 }); else runs.push([]); });
+      const d = runs.filter((r) => r.length).map((r) => r.map((p, i) => (i ? 'L' : 'M') + x(p.t).toFixed(1) + ' ' + y(p.hi).toFixed(1) + 'L' + x(p.nx).toFixed(1) + ' ' + y(p.hi).toFixed(1)).join('') +
+        r.slice().reverse().map((p) => 'L' + x(p.nx).toFixed(1) + ' ' + y(p.lo).toFixed(1) + 'L' + x(p.t).toFixed(1) + ' ' + y(p.lo).toFixed(1)).join('') + 'Z').join('');
+      return d ? '<path class="' + b.cls + '" d="' + d + '"/>' : '';
     }).join('');
     const lines = series.map((s) => '<path class="' + s.cls + '" d="' + path(s.pts) + '"/>').join('');
     const hov = [];
@@ -2073,11 +2073,12 @@ export function sportsFactory(host, doc, options) {
   function lhPlotSeries(S) {
     const out = [], bookPts = S.books || {}, names = Object.keys(bookPts);
     // Books' range: after each book step, the lowest and highest latest line.
+    // A book that pulled its line (null) leaves the range until it posts again.
     const ev = [];
     names.forEach((b) => bookPts[b].forEach((p) => ev.push({ b, p })));
     ev.sort((a, c) => lhMs(a.p.time_utc) - lhMs(c.p.time_utc));
     const latest = {}, band = [];
-    ev.forEach((e) => { latest[e.b] = e.p.line; const v = Object.keys(latest).map((k) => latest[k]); const row = { t: lhMs(e.p.time_utc), lo: Math.min(...v), hi: Math.max(...v) }; if (band.length && band[band.length - 1].t === row.t) band[band.length - 1] = row; else band.push(row); });
+    ev.forEach((e) => { if (isNum(e.p.line)) latest[e.b] = e.p.line; else delete latest[e.b]; const v = Object.keys(latest).map((k) => latest[k]); const row = { t: lhMs(e.p.time_utc), lo: v.length ? Math.min(...v) : null, hi: v.length ? Math.max(...v) : null }; if (band.length && band[band.length - 1].t === row.t) band[band.length - 1] = row; else band.push(row); });
     if (S.goblin && S.goblin.length) out.push({ name: 'Goblin 👺', cls: 'sp-lh-goblin', dotCls: 'sp-lh-dot-goblin', dots: true, pts: S.goblin.map((p) => ({ t: lhMs(p.time_utc), v: p.lines.length ? Math.max(...p.lines) : null, tip: p.lines.length > 1 ? 'all Goblin lines: ' + p.lines.join(', ') : '' })) });
     if (S.demon && S.demon.length) out.push({ name: 'Demon 😈', cls: 'sp-lh-demon', dotCls: 'sp-lh-dot-demon', dots: true, pts: S.demon.map((p) => ({ t: lhMs(p.time_utc), v: p.lines.length ? Math.min(...p.lines) : null, tip: p.lines.length > 1 ? 'all Demon lines: ' + p.lines.join(', ') : '' })) });
     if (S.books_median && S.books_median.length) out.push({ name: 'Books’ median', cls: 'sp-lh-books', dotCls: 'sp-lh-dot-books', dots: true, pts: S.books_median.map((p) => ({ t: lhMs(p.time_utc), v: p.line, tip: p.books + ' book' + (p.books === 1 ? '' : 's') + ' · Over ' + lhPct(p.over_no_vig) })) });
@@ -3076,7 +3077,7 @@ export function sportsFactory(host, doc, options) {
     const mv = (d) => (d == null ? '<span class="sp-muted">–</span>' : '<span class="' + (d > 0 ? 'sp-pos' : d < 0 ? 'sp-neg' : 'sp-muted') + '">' + (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(Math.round(d * 1000) / 10).toFixed(1) + '</span>');
     const venues = [];
     F.markets.forEach((m) => Object.keys(m.venues || {}).forEach((v) => { if (venues.indexOf(v) < 0) venues.push(v); }));
-    const head = '<thead><tr><th>Outcome</th><th class="sp-n" title="Fair chance: the venues\u2019 average, each book scaled to 100% in a one-winner market">Chance</th>' +
+    const head = '<thead><tr><th>Outcome</th><th class="sp-n" title="Fair chance: the venues\u2019 average; in a one-winner market each venue\u2019s chances add up to 100%">Chance</th>' +
       venues.map((v) => '<th class="sp-n" title="Fair chance on this venue; cost of a $1 payout after its fee">' + escape(vName[v] || v) + '</th>').join('') +
       '<th class="sp-n" title="Change in points over 1 day">1d</th><th class="sp-n" title="Change in points over 7 days">7d</th></tr></thead>';
     const blocks = F.markets.map((m) => {
@@ -3087,7 +3088,7 @@ export function sportsFactory(host, doc, options) {
       const links = Object.keys(m.venues || {}).filter((v) => m.venues[v].url).map((v) => '<a href="' + escape(m.venues[v].url) + '" target="_blank" rel="noopener">' + escape(vName[v] || v) + '</a>').join(' · ');
       return '<details class="sp-fut"' + (m === F.markets[0] ? ' open' : '') + '><summary><b>' + escape(m.label) + '</b>' + (m.outcomes && m.outcomes[0] ? ' <span class="sp-muted">' + escape(m.outcomes[0].name) + ' ' + (m.outcomes[0].chance_pct == null ? '' : m.outcomes[0].chance_pct.toFixed(0) + '%') + '</span>' : '') + '</summary>' +
         '<div class="sp-table-wrap"><table class="sp-table" data-nosort>' + head + '<tbody>' + rows + '</tbody></table></div>' +
-        '<p class="sp-muted">' + (m.one_winner ? 'One winner: each venue\u2019s prices scaled to 100%' + (over ? ' (' + over + ' before scaling)' : '') + '. ' : 'Not scaled (several can come true). ') + links + '</p></details>';
+        '<p class="sp-muted">' + (m.one_winner ? 'One winner: each chance sits between its bid and ask, and they add up to 100%' + (over ? ' (middle prices: ' + over + ')' : '') + '. ' : 'Not scaled (several can come true). ') + links + '</p></details>';
     }).join('');
     const age = F.age_hours == null ? '' : F.age_hours < 1 ? 'under an hour ago' : Math.round(F.age_hours) + ' hours ago';
     return '<h3>Futures <span class="sp-muted">Kalshi and Polymarket US</span></h3>' + blocks +
@@ -4203,6 +4204,7 @@ export function sportsFactory(host, doc, options) {
   function scheduleEval(delay) {
     host.clearTimeout(pb.evalTimer);
     pb.evaluation = null;
+    pb.evalSeq++; // an answer still on its way is for the entry before this change
     const btn = root(BUILDER)?.querySelector('[data-sp-save]');
     if (btn) btn.disabled = true;
     pb.evalTimer = host.setTimeout(runEval, delay == null ? 350 : delay);
@@ -5394,6 +5396,8 @@ export function sportsFactory(host, doc, options) {
     const input = legEl.querySelector('[data-sp-leg-chance]'), src = legEl.querySelector('[data-sp-src]');
     if (input) input.value = '';
     if (src) src.textContent = '';
+    // The "Use X%" chips were worked out for the line before: off until the new check paints its own.
+    legEl.querySelectorAll('[data-sp-usemodel],[data-sp-usebook],[data-sp-usehist],[data-sp-usemeasured]').forEach((c) => { c.disabled = true; });
   }
   // The model's own number is kept exactly, so the saved pick can say "from model".
   function useModel(i, p) {

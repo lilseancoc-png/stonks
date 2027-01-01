@@ -72,11 +72,18 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 ### Changed
 
 - All picks: no player is a best pick when that sport's injury report could not be read or the sport has none, and the page says so ($0, no AI call, no new request); moneylines are not affected.
+- All picks: a best pick on a player waits for his stats, 3 days at most, before it counts, so an NFL game whose snap counts land first is no longer scored as if he had 0 ($0).
+- Best bets, the outlier-book list and the payout comparison count Novig's and ProphetX's trading fee, so +100 there reads about -103, and each reason says what the app shows. Best bets never names Pinnacle or Unibet as the place to bet. New picks are marked `best-bets-4` and `grade-board-3`; older ones keep their own rules ($0, no AI call, no new request) (#1221).
+- Futures: a favorite's chance no longer reads too low (about 4 points too low on average before). Each chance now sits between its bid and ask and a market still adds up to 100%. The 1-day and 7-day moves restart (#1221).
+- The payout comparison ranks apps by the average return per $1, so a flex entry's smaller payouts count (#1221).
 - All picks no longer names Unibet (it left the US) or Pinnacle (it takes no US bets) as a place to bet; their prices still count in the chance (#1219).
 - All picks counts ProphetX's new fee (0.025 x price x (1 - price) a contract since December 9) instead of 2% of winnings; a ProphetX price reads 0.1 to 0.3 points worse (#1219).
 
 ### Fixed
 
+- NFL picks are no longer left out of the record as "did not play" when the stats land after the final score: they wait up to 3 days, and the 25 affected picks to December 20 are graded again at the next data run (#1221).
+- Line moves: a book that pulled its line leaves the books' range instead of reading as 0. Pick Builder: the "Use X%" chips switch off while a changed line is being checked, and an answer for the old entry is ignored (#1221).
+- Kalshi: two games between the same teams on back-to-back nights match the right night; Bilbao, Köln and M'gladbach are recognized; its own low and high totals are kept (#1221).
 - **All picks showed a percent that did not match its price** (#1219): the lowest sportsbook's chance stood beside a price judged on the middle of the others, so good lines read as losing bets (63% shown where the price was judged on about 67%). Each line now shows the chance its price is judged on and what that price needs.
 - All picks no longer offers a second sportsbook that pays too little, says so when even the best price does, and gives a player line "Good price" only with three or more books (#1219).
 - The hourly Sports scan reads every Kalshi game line again (#1219): Kalshi refused part of a fast burst (7 of soccer's 28 lists in a check on December 31), so some games had no Kalshi price. Reads are now spaced and a refused one is asked again.

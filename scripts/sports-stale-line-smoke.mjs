@@ -115,6 +115,12 @@ ok(miss.run.dates_read === 0 && miss.run.dates_unreadable > 0 && !miss.record.gr
 const wait = await updateStaleLineRecord({ store: st, sport: 'nba', games: [{ ...games[0], status: 'scheduled' }], rows, prior: null, propPicks: [], now: Date.parse('2026-12-04T15:00:00Z') });
 eq([wait.record.graded_dates.length, wait.record.entries.length], [0, 0], 'unfinished day waits');
 
+// Late stats (2026-12-31): a final game with no rows yet keeps its day open; 4 days on it is closed.
+const lateRows = (now) => updateStaleLineRecord({ store: st, sport: 'nba', games, rows: [], prior: null, propPicks: [], now: Date.parse(now) });
+const l1 = await lateRows('2026-12-04T15:00:00Z'), l2 = await lateRows('2026-12-09T15:00:00Z');
+eq([l1.record.graded_dates.includes(DATE), l1.record.entries.length], [false, 0], 'final but no stats yet: the day stays open, nothing is a void');
+ok(l2.record.graded_dates.includes(DATE) && l2.record.entries.length === 2 && l2.record.entries.every((e) => e[10] === 'void'), 'after 3 days it is closed as a void');
+
 // Rule on: a pick against a stale line is dropped.
 await st.rawPut(sportsKey('stale-lines', { sport: 'nba' }), JSON.stringify({ rule: on }));
 v = view();
