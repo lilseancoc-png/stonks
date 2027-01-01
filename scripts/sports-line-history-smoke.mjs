@@ -96,6 +96,18 @@ const changes = changesOf(f.series['g1|p1|points'].pp);
 eq(changes.map((c) => c.direction), ['up', 'pulled', 'reposted'], 'every change with its direction');
 eq(changes[0], { time_utc: '2026-12-03T17:12Z', from: 24.5, to: 25.5, move: 1, direction: 'up', exact: true });
 const sv = seriesView(f.series['g1|p1|points']);
+{
+  // Every book pulled its line (2026-12-31): no line and no chance, never 0 and 0%.
+  const gone = seriesView({ pp: [['2026-12-03T14:00Z', 24.5]], bk: { fanduel: [['2026-12-03T15:00Z', 24.5, -110, -110, 0.5], ['2026-12-03T18:00Z', null, null, null, null]] } });
+  eq(gone.books_median.at(-1), { time_utc: '2026-12-03T18:00Z', line: null, over_no_vig: null, books: 0 }, 'a pulled line has no chance');
+  ok(gone.summary.books_over_no_vig.pulled === true && gone.summary.books_over_no_vig.move === 0 && gone.summary.books_over_no_vig.last_line === 0.5, 'and no move from 50% to 0%');
+  // The chart's "books' range" leaves the pulled book out.
+  const src = readFileSync(new URL('./render/sports-client.mjs', import.meta.url), 'utf8');
+  const fn = src.slice(src.indexOf('  function lhPlotSeries(S) {'), src.indexOf('  function lhOddsSvg(S) {'));
+  const plot = new Function('lhMs', 'isNum', 'lhPct', 'fv', fn + '; return lhPlotSeries;')((t) => Date.parse(t), (v) => typeof v === 'number' && Number.isFinite(v), String, String);
+  const band = plot({ books: { a: [{ time_utc: '2026-12-03T15:00Z', line: 24.5 }, { time_utc: '2026-12-03T17:00Z', line: null }], b: [{ time_utc: '2026-12-03T16:00Z', line: 25.5 }, { time_utc: '2026-12-03T18:00Z', line: null }] } }).band[0].pts;
+  eq(band.map((p) => [p.lo, p.hi]), [[24.5, 24.5], [24.5, 25.5], [25.5, 25.5], [null, null]], 'the range never drops to 0 for a pulled line');
+}
 eq(sv.summary.prizepicks.first, 24.5); eq(sv.summary.prizepicks.latest, 24.5);
 eq(sv.books_median.at(-1), { time_utc: '2026-12-03T17:37Z', line: 25, over_no_vig: 0.515, books: 2 }, 'the books’ median after each book step');
 eq(sv.summary.books_over_no_vig.move, 0.015, 'Over chance summary, in chance points');

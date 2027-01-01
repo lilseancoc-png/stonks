@@ -40,7 +40,7 @@ ok(!o1.bets.some((b) => b.book === 'prizepicks'), 'PrizePicks at 24.5 is not far
 const m = b1.consensus_measures;
 ok(m.used === 'median' && m.leave_one_out && m.median === b1.consensus && near(m.mean, b1.consensus_mean, 0.001) && m.mean > 24 && m.weighted.landing === null && /300\+ graded lines/.test(m.weighted.reason), 'every measure shown: median used, the mean, no weights yet');
 ok(m.same_line === null, 'no other book posts 20.5');
-ok(o1.diag.checked === 9 && o1.diag.outliers === 1, 'diag counts');
+ok(o1.diag.checked === 7 && o1.diag.outliers === 1, 'diag counts: Pinnacle and Unibet count in the consensus but are never the book of a bet');
 // Our model on the other side: no bet.
 const against = outlierPlayerBets({ sport: 'nba', s: { ...curry, md: [[T(1), 19, 19.5]] }, stat: 'points', model: null, now: NOW });
 ok(!against.bets.length && against.diag.model_against === 1, 'model below the off line: no bet');
