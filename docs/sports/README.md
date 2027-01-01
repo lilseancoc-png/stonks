@@ -394,7 +394,9 @@ books, so no book grades its own price. The best one is named first.
 PrizePicks has no price, so it counts as a bet that must win 57.7% (a 2-pick
 power play pays 3x). Exchange fees are counted: Novig 0.03 and
 ProphetX 0.025, each x price x (1 - price) a contract, Kalshi and Polymarket US
-from the venue records. The price shown is the one in the app, before the fee. A
+from the venue records. The rates, and the books that take no US bets, live in
+one table (`lib/sports/exchange-fees.mjs`) that Best bets, the outlier-book list
+and the payout comparison read too. The price shown is the one in the app, before the fee. A
 price that stood still for two hours while other books moved is never named
 first, and neither is one that beats the other books by 8 or more points of
 chance (`far`: a wrong price far more often than a gift). A sportsbook prop
@@ -906,8 +908,8 @@ else related". Read-only public data: no account, key or order. No AI call.
   `sports-book-grid-smoke`).
 - **Fixes (2026-12-10, same day).** Polymarket US team totals are kept apart
   from the game total (type, text or a team on either side; a team total with
-  no team is dropped), any total outside 0.7x-1.4x of Kalshi's or the books'
-  game total is dropped (`dropOddTotals`, `odd_totals_dropped` in the scan
+  no team is dropped), any Polymarket total outside 0.7x-1.4x of Kalshi's or the
+  books' game total is dropped (Kalshi's own are all kept since 2026-12-31; `dropOddTotals`, `odd_totals_dropped` in the scan
   log), and a venue "value" bet needs a model gap of 30 points or less
   (`VENUE_RULES.maxValueGap`). PropLine's Polymarket US prices leave out the
   venue fee, so the grid and game rows show them after the fee
@@ -994,8 +996,13 @@ AI call. Context only: nothing reaches a pick, a grade or a model.
 - **Each outcome.** Bid, ask, mid, cost of a $1 payout after the venue's fee
   (Kalshi 0.07 x C x P x (1 - P) an order, rounded up to the cent, one contract counted; Polymarket US its market fee rate), American
   price, Kalshi's volume and open interest (Polymarket US gives none), and in a
-  one-winner market its fair chance: the mids scaled to 100%, the overround
-  kept as `book_sum`. Playoff spots are not scaled. Quotes wider than 10c are
+  one-winner market its fair chance. Since 2026-12-31 (`FAIR_METHOD` 2,
+  `oneWinnerChances`) every outcome moves the same share of the way from its mid
+  toward its bid until the book adds to 100%; before, each mid was divided by the
+  book's sum (kept as `book_sum`), and most of that excess is longshots quoted 0
+  to 1 cent, so favorites read up to 4 points too low (42 of 63 sat under their
+  own bid on the Dec 20 books, 1 after). History points carry the method, and
+  a 1-day or 7-day move never compares two. Playoff spots are not scaled. Quotes wider than 10c are
   flagged `wide`; 40 outcomes per market and venue (win totals 160). Teams carry
   our team code (soccer from the players record's clubs), so both venues sit
   side by side with their average and the gap between them (`venue_gap`).
@@ -1153,6 +1160,14 @@ request, no AI call. Research only: never a pick, a model input or an order.
   (tie X%)". Goblin and Demon whole lines read the same way. Before
   `best-bets-3` a whole line was read as a half-point line, which counted a
   tie as half a win.
+- **Prices after fees (2026-12-31, rules `best-bets-4`).** A Novig or ProphetX
+  price counts after its trading fee (`priceAfterFee` in
+  `lib/sports/exchange-fees.mjs`: 0.03 and 0.025 x price x (1 - price) a
+  contract, so +100 is about -103) on props, moneylines, spreads, totals and
+  the outlier-book list. The pick carries `price` (after the fee), `shown_price`
+  (what the app displays) and `fee_added`, and its reason says both. Pinnacle
+  and Unibet take no US bets: they count in the fair chance and are never named
+  as the place to bet.
 - **Goblin and Demon lines.** Over only, at their own line (the highest Goblin,
   the lowest Demon), priced from the books' median landing spot; only when a
   book line sits within 2 points or one spread of it, whichever is larger. Five
@@ -1192,6 +1207,15 @@ request, no AI call. Research only: never a pick, a model input or an order.
   Each frozen game copy carries its rules version (`v`), the record keeps a
   day graded under other rules apart (`date|version`), and `boardSummary`
   counts only days under the current rules, with the rest under `older`.
+  `grade-board-3` (2026-12-31) grades moneylines on the price after the fee;
+  player grades did not change, so their `grade-board-2` days still count.
+- **Late stats (2026-12-31, `lib/sports/late-stats.mjs`).** NFL stat rows and snap
+  counts can land hours after the final score. A player pick now waits for them
+  (3 days at most) instead of being left out as "did not play"; a player on the
+  field with no stat recorded counts as 0. Best bets, its grade board, the
+  probability ranges and the stale-line record use the same rule, and an older
+  pick left out too early is graded again once its stats are stored
+  (`regraded_utc`). On the saved records to Dec 20 that was 25 of 27 NFL picks.
 - **Where it shows.** Each sport page's **Best bets** view (route op
   `best-bets`, with a copy button for the share text) and the MCP's
   `sports_best_bets` (`list`, `limit`, `date`; warnings `NO_LINE_HISTORY`,
@@ -1688,8 +1712,9 @@ through the MCP. No AI call and no new PropLine request.
   `sports_compare_payouts`. Each pick's chance is the consensus curve at its
   line; the entry's chance all hit is linked through `evaluateEntry` for
   same-game picks. Per venue: share of fair (top payout x that chance),
-  return per $1 (flex tables in full), breakeven, the chance each pick needs.
-  Synthetic rows multiply one book's single prices at the exact lines
+  return per $1 (flex tables in full; it ranks the venues since 2026-12-31),
+  breakeven, the chance each pick needs.
+  Synthetic rows multiply one book's single prices, after the exchange fee, at the exact lines
   (`same_game_repriced` when picks share a game). Nothing saved. Underdog and
   Polymarket are Pick Builder apps (`OPERATORS`). Switch
   `SPORTS_PAYOUT_COMPARE`.
