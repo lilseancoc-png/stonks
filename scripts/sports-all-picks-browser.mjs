@@ -34,9 +34,11 @@ const files = new Map([[HOOPR_URLS.schedule(2025), SCHEDULE_2026], [HOOPR_URLS.s
 await ingestLeague({ adapter: NBA_SOURCE, store: memory, fetchText: async (u) => files.get(u) ?? null, now: Date.parse('2026-11-02T11:05:00Z') });
 const TODAY = '2026-11-03T00:30:00Z', LATE = '2026-11-03T03:00:00Z', TUE = '2026-11-04T01:00:00Z', SUN = '2026-11-08T18:00:00Z';
 const label = (sport, stat) => SPORTS_STATS[sport].find((s) => s.id === stat).label;
-const offers = (fair, list) => list.map(([book, price, extra]) => ({ book, name: bookName(book), kind: 'sportsbook', price, edge: price == null ? Math.round((fair / 0.577 - 1) * 1e4) / 1e4 : Math.round((fair * decimalAfterFee(book, price) - 1) * 1e4) / 1e4, ...(extra || {}) })).sort(byOffer);
+const offers = (fair, list) => list.map(([book, price, extra]) => ({ book, name: bookName(book), kind: 'sportsbook', price, fair, need: price == null ? 0.577 : Math.round(1e4 / decimalAfterFee(book, price)) / 1e4, edge: price == null ? Math.round((fair / 0.577 - 1) * 1e4) / 1e4 : Math.round((fair * decimalAfterFee(book, price) - 1) * 1e4) / 1e4, ...(extra || {}) })).sort(byOffer);
 const PP = ['prizepicks', null, { name: 'PrizePicks', kind: 'pickem' }];
-const player = (id, name, team, matchup, stat, side, line, chance, books, list, extra = {}) => { const r = { sport: 'nba', date: '2026-11-02', game_id: matchup, start_utc: LATE, matchup, player_id: id, player: name, team, stat, stat_label: label('nba', stat), stat_short: stat, side, line, chance, books, from: ['board'], offers: offers(chance + 0.01, list), ...extra }; return { ...r, tier: playerTier(r) }; };
+const WHY_P = [['+', 'Went over 6.5 in 7 of the last 10 games, averaging 7.9.'], ['', 'Our model expects 7.4. We do not count it here: on this stat it has done no better than a coin flip.'], ['-', 'The sportsbooks have moved toward the under since PrizePicks set its line.'], ['+', 'Traders on Kalshi put it at 64%.']];
+const WHY_M = [['', 'Our team model gives them 48%, against 47% from the sportsbooks. We do not count it here: it has not beaten the sportsbooks\u2019 own prices on past games.'], ['+', 'The sportsbooks moved toward them: 43% when we first saw the game, 47% now.'], ['', 'Boston Celtics won 6 of their last 10 games. New York Knicks won 7 of their last 10.']];
+const player = (id, name, team, matchup, stat, side, line, chance, books, list, extra = {}) => { const r = { sport: 'nba', date: '2026-11-02', game_id: matchup, start_utc: LATE, matchup, player_id: id, player: name, team, stat, stat_label: label('nba', stat), stat_short: stat, side, line, low: books >= 3 ? chance : null, chance: chance + 0.01, books, from: ['board'], offers: offers(chance + 0.01, list), why: WHY_P, ...extra }; if (!books) r.offers.forEach((o) => { o.fair = o.edge = null; }); return { ...r, tier: playerTier(r) }; };
 const nbaPlayers = [
   player('1966', 'LeBron James', 'lal', 'GS @ LAL', 'rebounds', 'over', 6.5, 0.612, 5, [['fanduel', -148], ['draftkings', -155], ['betmgm', -160], PP]),
   player('3975', 'Stephen Curry', 'gs', 'GS @ LAL', 'points', 'under', 27.5, 0.59, 6, [['draftkings', -130], ['betrivers', -138], PP]),
@@ -48,7 +50,7 @@ const nbaPlayers = [
   player('a9', 'Trayce Jackson-Davis', 'gs', 'GS @ LAL', 'rebounds', 'under', 5.5, 0.5, 0, [PP]),
 ].sort(byPlayerPick);
 const NBA = { lal: 'Los Angeles Lakers', gs: 'Golden State Warriors', bos: 'Boston Celtics', okc: 'Oklahoma City Thunder', dal: 'Dallas Mavericks' };
-const money = (sport, team, name, matchup, start, chance, tier, list, extra = {}) => ({ sport, date: start.slice(0, 10), game_id: matchup, start_utc: start, matchup, team, ...(name ? { team_name: name } : {}), opponent: null, chance, books: 6, tier, offers: offers(chance, list), ...extra });
+const money = (sport, team, name, matchup, start, chance, tier, list, extra = {}) => ({ sport, date: start.slice(0, 10), game_id: matchup, start_utc: start, matchup, team, ...(name ? { team_name: name } : {}), opponent: null, chance, books: 6, tier, offers: offers(chance, list), why: WHY_M, ...extra });
 const nbaMoney = [
   money('nba', 'bos', NBA.bos, 'BOS @ NY', TODAY, 0.47, 'good_price', [['kalshi', 122, { name: 'Kalshi', kind: 'exchange', cents: 45 }], ['fanduel', 116], ['draftkings', 110]]),
   money('nba', 'okc', NBA.okc, 'OKC @ DEN', TODAY, 0.61, 'model_lean', [['betrivers', -154], ['betmgm', -160]]),
@@ -126,6 +128,22 @@ try {
     good(layout.wide <= 0 && !layout.bad.length, at + ': fits the screen ' + JSON.stringify(layout));
     if (width < 700) good(!layout.small.length, at + ': big enough to tap ' + JSON.stringify(layout.small));
     await page.screenshot({ path: resolve(output, `all-picks-${width}-${theme}.png`), fullPage: true, animations: 'disabled' });
+    // A tap anywhere on a line opens the reasons; the button works by keyboard.
+    const first = rows.first(), ask = first.locator('[data-ap="why"]');
+    good(await page.locator(R + '.ap-why').count() === 0 && await ask.getAttribute('aria-expanded') === 'false', at + ': every explanation starts closed');
+    await first.locator('.ap-chance').click();
+    good(await first.locator('.ap-why').isVisible() && await ask.getAttribute('aria-expanded') === 'true', at + ': a tap on the line opens it');
+    const said = await first.locator('.ap-why').innerText();
+    good(/has to win 57\.7% of the time/.test(said) && /the chance is 62\.2%, and even the lowest of the 5 says 61\.2%/.test(said) && /For\s*Went over 6\.5 in 7 of the last 10/.test(said) && /Against\s*The sportsbooks have moved/.test(said) && /Where you can bet it\s*PrizePicks\s*needs 57\.7%\s*Clears 57\.7%\s*FanDuel −148\s*needs 59\.7%\s*Good price/.test(said), at + ': the price in words, for, against and every place: ' + said);
+    await rows.nth(1).locator('[data-ap="why"]').focus();
+    await page.keyboard.press('Enter');
+    good(await page.locator(R + '.ap-why').count() === 2 && await page.evaluate(() => document.activeElement?.getAttribute('data-ap')) === 'why', at + ': the keyboard opens a second one, focus kept');
+    await page.locator(R + '.ap-cols section').nth(1).locator('[data-ap="why"]').first().click();
+    const open = await page.evaluate((sel) => ({ wide: document.documentElement.scrollWidth - innerWidth, cut: [...document.querySelectorAll(sel + '.ap-why *')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && (b.right > innerWidth + 0.5 || b.left < 0); }).map((e) => e.textContent.slice(0, 40)), over: [...document.querySelectorAll(sel + '.ap-places li')].filter((li) => { const k = [...li.children].map((x) => x.getBoundingClientRect()).filter((b) => b.width); return k.some((b, i) => i && b.left < k[i - 1].right - 0.5 && Math.abs(b.top - k[i - 1].top) < 4); }).length }), R);
+    good(open.wide <= 0 && !open.cut.length && !open.over, at + ': the explanation fits the screen ' + JSON.stringify(open));
+    await page.screenshot({ path: resolve(output, `all-picks-why-${width}-${theme}.png`), fullPage: true, animations: 'disabled' });
+    await ask.click();
+    good(await first.locator('.ap-why').count() === 0 && await ask.getAttribute('aria-expanded') === 'false' && asked.length === 1, at + ': a second tap closes it, and nothing was asked of the server');
     if (width === 320) { good(!errors.length, errors.join('\n')); await context.close(); continue; }
 
     await page.locator(R + '[data-ap="all"]').click();
