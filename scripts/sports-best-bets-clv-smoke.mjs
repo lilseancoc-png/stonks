@@ -97,7 +97,7 @@ ok(closingDates({ frozen, board: null, prior: g.record, games: [game] }).length 
 ok(closingDates({ frozen, board: null, prior: null, games: [{ ...game, status: 'scheduled' }] }).length === 0, 'a game not final needs nothing yet');
 
 // ---- the grade board: flat closing fields per grade and fifth
-const board = { days: { [DATE]: { games: { g1: { at: FROZEN_AT, v: 'grade-board-2',
+const board = { days: { [DATE]: { games: { g1: { at: FROZEN_AT, v: 'grade-board-3',
   player: [{ game_id: 'g1', player_id: 'p1', stat: 'points', side: 'over', line: 24.5, chance: 0.54, books: 3, rank: 1, fifth: 1, grade: 'C' }],
   moneyline: [{ game_id: 'g1', team: 'bos', book: 'draftkings', price: -180, fair: 0.63, edge: -0.02, rank: 1, fifth: 1, grade: 'D' }] } } } } };
 const byGame = new Map([['g1', game]]), rowIndex = new Map(rows.map((r) => [r.game_id + '|' + r.player_id, r]));

@@ -186,6 +186,8 @@ ok(dropOddTotals(oddRow, G) === 2 && oddRow.venues.polymarket_us.bets.map((b) =>
 const noRef = { venues: { polymarket_us: { bets: [vb(219.5), vb(223.5, 'over', 0.42), vb(112.5, 'over', 0.56), vb(106.5, 'over', 0.49)] } } };
 ok(dropOddTotals(noRef, G) === 2 && noRef.venues.polymarket_us.bets.every((b) => b.line > 200), 'with no Kalshi total, the venue\u2019s own upper group is the yardstick');
 ok(dropOddTotals({ venues: { kalshi: { bets: [vb(44.5)] }, polymarket_us: { bets: [vb(41.5), vb(21.5)] } } }, { ...G, sport: 'nfl' }) === 1, 'NFL: a 21.5 team total next to a 44.5 game total is dropped');
+const soc = { venues: { kalshi: { bets: [vb(1.5, 'over', 0.75), vb(2.5), vb(4.5, 'over', 0.12)] } } };
+ok(dropOddTotals(soc, { ...G, sport: 'soccer' }) === 0 && soc.venues.kalshi.bets.length === 3, 'Kalshi\u2019s own totals are all kept (soccer over 1.5 and 4.5 are real lines)');
 
 // ---- Polymarket pages under the scan's 24 MB cap (2026-12-11 fix) -----------------------------
 {
