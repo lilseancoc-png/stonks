@@ -423,14 +423,16 @@ of this holds (`judge`, at the place named first):
 - its price, and each price that vouches for it, was in the newest read
   (`seenIn`, from the closing-prices file), is not old and is not far from the
   others;
-- a player is not on the injury report.
+- a player is not on the injury report. When no report was read for a sport, or
+  it has none (soccer), no player there is a best pick (`no_report` on that
+  sport); its moneylines still can be.
 
 Every posted line of every player is checked on both sides (`bestPlayerLines`),
 and both sides of every moneyline, not only what other lists named. One best
 pick a player and game, one a game for moneylines. Best picks lead the page, the
 one that pays most for its chance first; only they say "Use". Everything else is
 folded as "other picks we do not recommend", each with what it lacked (`miss`:
-few, old, edge, low, chance, hurt). A list past 90 minutes holds no best pick.
+few, old, edge, low, chance, hurt, report). A list past 90 minutes holds no best pick.
 On a day with none, the page says so.
 
 **What supports the bar, and what does not.** Replayed on the stored closing

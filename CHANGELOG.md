@@ -71,6 +71,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Changed
 
+- All picks: no player is a best pick when that sport's injury report could not be read or the sport has none, and the page says so ($0, no AI call, no new request); moneylines are not affected.
 - All picks no longer names Unibet (it left the US) or Pinnacle (it takes no US bets) as a place to bet; their prices still count in the chance (#1219).
 - All picks counts ProphetX's new fee (0.025 x price x (1 - price) a contract since December 9) instead of 2% of winnings; a ProphetX price reads 0.1 to 0.3 points worse (#1219).
 
