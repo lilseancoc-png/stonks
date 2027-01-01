@@ -48,6 +48,31 @@ The original pre-split records remain a cold fallback. Do not copy them over
 the live journal. Migrations must reconcile newer writes and verify all bytes
 before switching writers. Never re-run the one-time copy against an active store.
 
+## On-demand Sports refresh
+
+Set the sensitive variable `SPORTS_DISPATCH_TOKEN` on Production for the Sports
+project only. Use a fine-grained GitHub token for this repository with
+Actions read/write and the required metadata read permission. Rotate by
+replacing the variable, redeploying Sports, verifying one refresh, then
+revoking the old token. The token can dispatch other workflows in this repo.
+The server always chooses `sports-refresh.yml` on main.
+
+The signed page or Owner connector writes a private ticket under
+`_stonks/sports-refresh/v1/`. Only a random ID reaches Actions. The worker
+uses the existing Sports bucket credentials, migration receipt, site settings
+and PropLine key. Duplicate in-progress requests join the same job. Results
+require the original owner and operation. They expire after 90 seconds at
+most, sooner at the original expiration or four minutes after the request.
+Hourly cleanup removes records over an hour old. The shared checker uses
+both sets of bucket credentials to read CPU counters, prune old records
+and write the budget tier. It runs only trusted default-branch code.
+
+The page follows a 202 response automatically. A connector returning
+`refresh_pending` accepts the same arguments plus the returned `refresh_id`.
+If a queue or credential fails, check the Actions run and token expiration.
+Do not replay a payout automatically. The old saved boards keep their
+original timestamps and the normal scheduled scans continue independently.
+
 ## Sign-in
 
 Each production site needs `PRIVATE_DATA_ENABLED=1`, a unique `SESSION_SECRET`

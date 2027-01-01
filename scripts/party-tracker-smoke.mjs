@@ -20,9 +20,9 @@ import { OWNER_PAGE_IDS } from '../lib/owner-access-policy.mjs';
 import { renderAppJs } from './render/app-js.mjs';
 
 assert.deepEqual(controlGaps(PRESIDENT_CONTROL, STUDY_START, '2029-01-20'), []);
-assert.deepEqual(controlGaps(HOUSE_CONTROL, '2001-01-03', '2027-01-03'), []);
-assert.deepEqual(controlGaps(SENATE_CONTROL, STUDY_START, '2027-01-03'), []);
-assert.deepEqual(controlGaps(HOUSE_CONTROL, STUDY_START, '2027-01-03'), []);
+assert.deepEqual(controlGaps(HOUSE_CONTROL, '2001-01-03', '2029-01-03'), []);
+assert.deepEqual(controlGaps(SENATE_CONTROL, STUDY_START, '2029-01-03'), []);
+assert.deepEqual(controlGaps(HOUSE_CONTROL, STUDY_START, '2029-01-03'), []);
 
 assert.equal(partyOn(PRESIDENT_CONTROL, '2001-01-20').name, 'George W. Bush');
 assert.equal(partyOn(PRESIDENT_CONTROL, '2008-12-31').party, 'R');
@@ -46,6 +46,11 @@ const now = partyOn(PRESIDENT_CONTROL, '2026-10-28');
 assert.equal(now.party, 'R');
 assert.equal(partyOn(HOUSE_CONTROL, '2026-10-28').congress, 119);
 assert.equal(partyOn(SENATE_CONTROL, '2026-10-28').party, 'R');
+for (const table of [HOUSE_CONTROL, SENATE_CONTROL]) {
+  assert.equal(partyOn(table, '2027-01-02').party, 'R');
+  assert.equal(partyOn(table, '2027-01-03').party, 'D');
+  assert.equal(partyOn(table, '2027-01-04').congress, 120);
+}
 
 function bars(start, end, multiplier) {
   const out = [];
@@ -139,6 +144,32 @@ assert.ok(payload.timeline.some((term) => term.name === 'Donald Trump' && term.o
 assert.equal(payload.timeline.filter((term) => term.name === 'Donald Trump').length, 2);
 assert.ok(payload.periods.some((row) => row.office === 'senate' && row.start === '2001-06-06' && row.party === 'D'));
 assert.equal(payload.stale, undefined);
+assert.ok(payload.methodology.some((line) => line.includes('thirteen Congresses')));
+
+// The 120th Congress: the first session after the handover, then day 90.
+const handover = (last) => buildPartyTracker({
+  series: { SPY: bars('2001-01-19', last, () => 1.0002), XLV: bars('2001-01-19', last, () => 1.0004) },
+  builtAtIso: `${last}T22:00:00.000Z`,
+});
+const before = handover('2026-12-31');
+assert.equal(before.current.alignment, 'unified');
+assert.equal(before.periods.filter((row) => row.open).length, 3);
+const opened = handover('2027-01-04');
+assert.equal(opened.current.alignment, 'divided');
+assert.deepEqual([opened.current.house, opened.current.senate], [{ party: 'D', congress: 120 }, { party: 'D', congress: 120 }]);
+assert.match(opened.current.read, /House is Democratic \(120th Congress\) and the Senate is Democratic \(120th Congress\)/);
+assert.ok(opened.methodology.some((line) => line.includes('fourteen Congresses')) && !opened.methodology.some((line) => line.includes('{')));
+const newChapter = opened.timeline.at(-1).chapters.at(-1);
+assert.deepEqual([newChapter.start, newChapter.house, newChapter.senate, newChapter.alignment], ['2027-01-03', 'D', 'D', 'divided']);
+assert.equal(newChapter.annPct, null, 'Two sessions carry no yearly rate');
+assert.ok(newChapter.totalPct > 0);
+assert.ok(newChapter.sectors.every((row) => row.annPct === null && row.excessAnnPct === null && typeof row.totalPct === 'number'));
+for (const office of ['house', 'senate']) {
+  const open = opened.periods.filter((row) => row.office === office && row.open);
+  assert.deepEqual(open.map((row) => [row.label, row.party, row.annPct]), [['120th Congress', 'D', null]]);
+}
+assert.ok(typeof opened.timeline.at(-1).annPct === 'number', 'The presidency itself keeps its yearly rate');
+assert.ok(typeof handover('2027-04-02').timeline.at(-1).chapters.at(-1).annPct === 'number', 'The yearly rate returns after 90 days');
 
 const lateSpy = bars('2001-01-19', end, (t) => t >= '2010-01-01' && t < '2011-01-01' ? 1.01 : 1);
 const lateSector = bars('2018-06-19', end, () => 1.001);

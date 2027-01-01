@@ -280,6 +280,29 @@ only, no AI.
   and is not in a grade.
 - Switch: Owner Settings `FILING_FLAGS`. Test: `node scripts/filing-flags-smoke.mjs`.
 
+## Numbered holdings and one voting figure (2026-12-29)
+
+- "By Limited Liability Company 1" to "6" or "By GRAT 25-1" and "26-3" are
+  separate holdings. The key used to drop the numbers, so only the last one
+  read was kept. The key now keeps them (`natureKey` in
+  `lib/corporate-structure/holdings.mjs`); "(1)" alone is still a footnote mark.
+- A filing lists every holding of a class, so the newest full filing that names
+  one numbered holding names them all: older ones it no longer lists are dropped.
+  An amendment (`4/A`) may list only the line it corrects, so it drops nothing.
+- `LINES_VERSION` 2 moves saved lines to the new keys once and lists the filings
+  to read again (`owners[cik].again`), numbered names first. The collector reads
+  at most a tenth of a regular build's requests (45), none on a Top Picks run,
+  and gives up on a filing after three tries. Only holding lines change: roles,
+  dates and trades stay, so the insider buying the picks read stays the same.
+- A person has one voting figure on every tab, `votesOf` in `assemble.mjs`: the
+  proxy statement's own where it prints one, else shares times votes per share.
+- The insiders' share of the votes is the proxy's group row. Without one it is
+  the sum of the insiders' figures, where two insiders who report the same stake
+  count once. Such a sum never says "a majority": from 50% it is left out unless
+  one insider has a majority alone.
+- The view shows the 11 largest lines and folds the rest into one, so the lines
+  add up to the total.
+
 ## Files and switches
 
 - `corporate-structure.json`: the collector state (Owner-only internal cache,

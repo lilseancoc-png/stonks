@@ -1,0 +1,34 @@
+name: Sports on-demand refresh
+on:
+  workflow_dispatch:
+    inputs:
+      ticket:
+        description: Opaque Sports job ID
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main' && vars.PRIVATE_DATA_ENABLED == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Process a private refresh
+        env:
+          SPORTS_TICKET: ${{ inputs.ticket }}
+          R2_ACCOUNT_ID: ${{ secrets.SPORTS_R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.SPORTS_R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.SPORTS_R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.SPORTS_R2_BUCKET }}
+          PROPLINE_API_KEY: ${{ secrets.PROPLINE_API_KEY }}
+          SPORTS_NBA_SLIM: ${{ vars.SPORTS_NBA_SLIM }}
+        run: node scripts/sports-refresh-worker.mjs

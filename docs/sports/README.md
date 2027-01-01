@@ -1,5 +1,7 @@
 # Sports (Owner-only)
 
+Production refreshes and connector misses run in [GitHub Actions](../sports-deployment.md#on-demand-sports-refresh). Existing sports feeds, saved-board eligibility, payout validation and expiration rules still apply.
+
 Private NBA, NFL, MLB and soccer research for the two site owners (MLB and
 soccer since 2026-12-01, see "MLB and soccer" below). It collects game and
 player history and helps judge pick'em lines (PrizePicks- or Betr-style
@@ -115,6 +117,15 @@ match summaries (goals over the final: 0). In the MLB off-season the offline
 test (`scripts/sports-mlb-soccer-smoke.mjs`, fixtures in
 `scripts/fixtures/sports-mlb-soccer.mjs`) and the browser test cover it; the
 first live run is the next scheduled data job.
+
+## Ranked cards on NBA Games
+
+The first three visible standard PrizePicks rows from Rankings appear above
+the per-game picker. The scan saves the ordered player list with the board.
+Manual refresh reuses its line and injury reads. Opening Games or polling a
+saved board starts no extra calculation. A newer Rankings visit takes
+precedence for that day. Search and the rebounds/assists filter apply before
+the three-card limit. A Pass means none of the shown lines qualify.
 
 ## Best two props per game
 
@@ -346,7 +357,7 @@ built from the scan's own feed read, into `<sport>/mcp-slate.json` (board for
 36 hours, safe overs and game day at the default 10-game window, best bets),
 and a call is served from that copy only when a live build would give the same
 answer: the same rules (`slateRules`: the NBA picker version, NFL book picks
-and 18 Sports switches), at most 90 minutes old, no newer data job run
+and 22 Sports switches), at most 90 minutes old, no newer data job run
 (`status.last_success_utc`), today's date in ET, built from feeds that read
 (`feedsOk`; a failed read is built live so it retries), the call's arguments
 inside what was saved (a longer board window, another stat or `min_hits`, a
@@ -381,26 +392,99 @@ that takes that exact bet (another number is a different bet) and what it
 returns per $1 at the fair chance: the median no-vig chance of the *other*
 books, so no book grades its own price. The best one is named first.
 PrizePicks has no price, so it counts as a bet that must win 57.7% (a 2-pick
-power play pays 3x). Exchange fees are counted: Novig 0.03 x price x
-(1 - price) a contract, ProphetX 2% of winnings, Kalshi and Polymarket US from
-the venue records. The price shown is the one in the app, before the fee. A
+power play pays 3x). Exchange fees are counted: Novig 0.03 and
+ProphetX 0.025, each x price x (1 - price) a contract, Kalshi and Polymarket US
+from the venue records. The rates, and the books that take no US bets, live in
+one table (`lib/sports/exchange-fees.mjs`) that Best bets, the outlier-book list
+and the payout comparison read too. The price shown is the one in the app, before the fee. A
 price that stood still for two hours while other books moved is never named
 first, and neither is one that beats the other books by 8 or more points of
 chance (`far`: a wrong price far more often than a gift). A sportsbook prop
 listed only for its price drops off when that price does not hold up here.
+Unibet (left the US) and Pinnacle (takes no US bets) are never named as a place
+to bet (`NOT_IN_US`, 2027-01-01); their prices still count in the chance.
 
-**Tags.** Clears 57.7%: the lowest of three or more books' no-vig chances is at
-or above it. Good price: the place named pays 1% or more over fair. Our model
-likes it: Best bets' `model_lean`. Player picks with neither of the first two
-sit under "Weaker picks". Moneylines with no tag are folded as "best price
-only". The page says no list has a proven edge.
+**One percent (2027-01-01).** The percent on a line is the chance its first
+place was judged on (`fair` of that offer), and "needs" is what that price has
+to win to break even after the fee (`need`), so the percent, the price and the
+tag always agree. Until then the page showed the lowest book's chance beside a
+price judged on the median, which read as a losing bet on good lines. The
+lowest book (`low`) now only decides "Clears". A second place is named only
+when it pays at least its need too, and a first place that pays less than its
+need is shown without the word "Use".
+
+**Best picks (2027-01-01, `all-picks-2`).** Owner ask: "make sure the all picks
+recommendations are the best of the best". A pick is a best pick only when all
+of this holds (`judge`, at the place named first):
+
+- it pays 2% or more over what it needs after the fee (`bestEdge`);
+- three or more other places price that exact bet, same line (`bestOthers`);
+- every one of them, even the lowest, gives it a better chance than the price
+  needs (`low` of that offer);
+- its chance is 40% or more (`bestChance`);
+- its price, and each price that vouches for it, was in the newest read
+  (`seenIn`, from the closing-prices file), is not old and is not far from the
+  others;
+- a player is not on the injury report. When no report was read for a sport, or
+  it has none (soccer), no player there is a best pick (`no_report` on that
+  sport); its moneylines still can be.
+
+Every posted line of every player is checked on both sides (`bestPlayerLines`),
+and both sides of every moneyline, not only what other lists named. One best
+pick a player and game, one a game for moneylines. Best picks lead the page, the
+one that pays most for its chance first; only they say "Use". Everything else is
+folded as "other picks we do not recommend", each with what it lacked (`miss`:
+few, old, edge, low, chance, hurt, report). A list past 90 minutes holds no best pick.
+On a day with none, the page says so.
+
+**What supports the bar, and what does not.** Replayed on the stored closing
+prices of December 3 to 19, 2026, every fee counted, one line a player and game:
+286 best picks in 93 games returned +12.3% a bet (95% range by game +0.8% to
++23.8%), won 55.2% needing 49.4%. Lines that paid as much but where the others
+did not all agree: 643 bets, +1.1% (-6.1% to +8.2%). 278 of the 286 were NBA;
+8 NFL lines and no moneyline are too few to say. The bar was found on those same
+games, so this is promising and not proof, and the page says so. An earlier
+figure of 483 bets left Polymarket US's fee out and is not used.
+
+**Its own score (`lib/sports/all-picks-record.mjs`).** Each best pick is kept in
+`<sport>/all-picks-record.json` at its first listing, at that price and place,
+and graded after the game by the Best bets rules (a player who did not play is
+void, a tie returns the stake). Profit per $1 is 1 / `need` - 1, fees paid. A
+player's stats may come up to 3 days late (`late-stats.mjs`, the one rule every
+Sports record uses: NFL snap counts can land before the stats, and every player
+then reads 0); a file that did not load never voids a bet. The page shows the
+score in one line, good or bad: too few to judge under 30 bets or 10 games,
+"ahead so far, not proven" from 30 when the whole 95% range is above zero,
+"ahead over N bets" from 300, "these have lost so far" when the whole range is
+below zero. Graded rows past 4,000 fold into sums by whole dates.
+
+**Tags (`tier`, before best picks).** clears: PrizePicks takes this exact bet and
+the lowest of three or more books' no-vig chances is at or above 57.7%.
+good_price: the place named pays 1% or more over fair (a player line also needs
+three books). model_lean: Best bets' own. They still order the folded picks and
+ride the MCP. The page says no list has a proven edge.
+
+**Why? (2027-01-01).** Owner ask: "expand or click to see an explanation as to
+why it's recommended". A tap on a line (or its Why? button) opens: the price in
+words, from the line's own numbers; reasons marked For, Against or Note; and
+every place that takes the bet with what it needs. The reasons (`why`, written
+by the props scan, `lib/sports/all-picks-why.mjs`) come from stored records
+only: the last 10 games with his team against the line (60% for, 40% against, a
+tie left out and named; a note says so when fewer than five are stored), our
+forecast (never counted on a stat that did no better than a coin flip at real
+lines), Kalshi's traders at the same number, books that moved after PrizePicks
+set its line, the injury report and the weather; for a moneyline the team model (counted only where it leans and has
+earned it), the books' move since the first read and both teams' last 10. A
+reason never moves a percent, a tag or the order. A line with nothing else on
+record says that the price is all there is to go on. No AI. If the reasons
+fail, the list is saved without them and the scan log says so.
 
 **Cost.** Each full props scan saves `<sport>/all-picks.json` from what it has
 just stored (no PropLine request, no AI). The page (route op `picks`) and the
 MCP tool `sports_all_picks` read the four records and build nothing: about 9 ms
 of CPU on a very busy day. A scan that could not read the lines keeps the older
 copy; the page shows its age, warns past 90 minutes and drops it after 36
-hours. Nothing here changes a pick, a rank or a record. "My sportsbooks" is
+hours. Nothing here changes a pick or a rank on another page, or any other record. "My sportsbooks" is
 kept on the device (`stonks-sports-my-books-v1`). Owner Settings site switch
 `SPORTS_ALL_PICKS`. The record is a cache, so the data archive skips it. Tests:
 `node scripts/sports-all-picks-smoke.mjs` (run by `sports-best-bets-smoke`) and,
@@ -619,15 +703,22 @@ dropped every Sunday props scan between 05:43 and 23:05 UTC on 2026-12-13
 games at 5:00 and 8:20 PM), so 30 morning triggers each weekend day (every
 10 minutes, 12:07-16:57 UTC) try to start one run, the first that gets in stays
 up, sleeps, and runs the same on-time check at :37 past each hour from 13:37
-to 22:37 UTC (9:37 AM to 6:37 PM ET in winter). Before GitHub's 6-hour job
+to 22:37 UTC (8:37 AM to 5:37 PM ET in winter). Before GitHub's 6-hour job
 limit it starts its own follow-up and stops. Later triggers wait their
 turn (GitHub keeps one waiting and cancels the older); one that gets in after
 a keeper ended takes over from that hour and at worst repeats that hour's
 check, which dispatches nothing that started in the last 40 minutes. There
 is no "another keeper is up" check: the concurrency group already runs one
 at a time, and the GitHub API can still list a keeper that just ended as
-running. A trigger that lands after 7 PM ET (a new UTC day) does not wait
-for the next day's checks. It adds no AI call and no new
+running. On Dec 26 and 27, 2026 none of those triggers landed before 12:37
+and 12:58 PM ET, so since 2026-12-28 the props scans that start from 10 PM ET
+on Friday and Saturday (cron-job.org sends them on time) start the next day's
+keeper as well (`seedKeeper`, the `weekend-keeper` job in `sports-props.yml`;
+the whole hour counts, not one scan's minute, and a scan in the small hours
+counts too). That keeper sleeps through the night, hands over after 5.5 hours
+and runs the first check on time; a second start waits in the queue as a
+spare. A trigger that lands on Sunday evening stops instead of waiting for
+Monday. It adds no AI call and no new
 script logic (the check is `scripts/sports-on-time.mjs`), and on an NFL
 weekend day it adds roughly 50 to 110 PropLine requests. `SPORTS_SUNDAY=off`
 (repo variable) turns it off; test `node scripts/sports-sunday-smoke.mjs`.
@@ -738,9 +829,20 @@ player. `lib/sports/line-history.mjs`.
   pair priced closest to even) with its Over / Under American prices and the
   no-vig Over chance; and each game's books' median total, home margin and
   no-vig home win (and draw) chance. A step is saved when a line moves, when a
-  book's Over chance moves 3 points or more without a line move, and when a
-  standard line leaves the board while its game still has other lines
-  ("pulled"; a re-post steps back to a number).
+  book's Over chance moves 1 point or more without a line move (3 points before
+  2026-12-31; each day's file says the coarsest step in it as `price_step`),
+  and when a standard line leaves the board while its game still
+  has other lines ("pulled"; a re-post steps back to a number).
+- **When a book last moved.** The checks that ask "has this book moved since"
+  (a stale price in best bets, outlier bets and All picks, a pick'em app that
+  lags the books, news before books) read `movedAt` (`lib/sports/line-steps.mjs`): the
+  last line change or 3-point move, the same size of move as before, so a
+  1-point drift never makes another book's price look stale. The time is
+  about the one the old steps gave, not always the same: when prices move fast
+  it is usually a little earlier. Two readers take the steps themselves and
+  shift a little too: the NBA stale-line flag, which compares prices at the
+  time PrizePicks set its line, and the count of price changes on a game's
+  moneyline, which rises.
 - **When.** A step's time is PropLine's own change stamp (`last_change_at`)
   when it falls inside the window since the last step (marked exact), else
   the time of the scan that first saw it. Scans run hourly from 9:37 AM to
@@ -776,6 +878,38 @@ player. `lib/sports/line-history.mjs`.
   switch "Sports line history" (the hourly scan reads it from the store),
   stops new steps; stored files stay readable.
 
+### Closing prices (2026-12-28)
+
+The steps say when a price moved, but the price a book showed at the start was
+only known to within a step, and a line that never moved had no reading near
+the start at all. `lib/sports/closing-prices.mjs` keeps each book's exact last
+price before the game.
+
+- **What is kept.** One row per book for every player line and every game, in
+  one gzipped file per sport and ET game date
+  (`<sport>/closing-prices/<date>.json.gz`): when it was read, the line, both
+  American prices, the no-vig Over chance to four decimals and the provider's
+  change time; for a game, the total, spread and moneyline with their prices.
+  Each props scan replaces the rows of the books it read, moved or not. A book
+  that takes a line down while posting others has its row marked, and a marked
+  row is never read as a closing price.
+- **Only before the start.** A game that has started by the time the file is
+  written is left alone, since its prices may already be in-play ones.
+- **Who writes it.** The props scan only (GitHub), inside the line history's
+  own lease, from the lines it already read: no new request, no AI, nothing on
+  Vercel. The scan's log says how many prices it kept. A damaged file is never
+  started over, and a failure here never costs the steps.
+- **Who reads it.** The best-bets record's closing read (below).
+- **Size.** Steps of 1 point make the line-history file grow faster, so past
+  12 MB (before compression) a day goes back to 3-point steps by itself; the
+  ceiling is 24 MB.
+- **Switch.** `SPORTS_CLOSING_PRICES=0` (Vercel), or "Sports closing prices" in
+  the Sports site's own Settings (saved in the Sports store, where both jobs
+  read it): no closing file, 3-point steps, and the
+  record reads the close from the steps, as before. Off with the line history.
+- **Test.** `node scripts/sports-closing-prices-smoke.mjs` (run by
+  `sports-line-history-smoke`).
+
 ## Kalshi and Polymarket game lines (2026-12-10)
 
 Owner ask: "sports lines/predictions" from Kalshi and Polymarket, "and anything
@@ -783,7 +917,7 @@ else related". Read-only public data: no account, key or order. No AI call.
 
 - **Read (`lib/sports/venue-games.mjs`, `readVenueGames`).** The hourly props
   scan reads three free, keyless feeds for every game in the next 48 hours,
-  in parallel inside 25 seconds, and writes `<sport>/venue-games.json` (only
+  in parallel inside 40 seconds (25 until 2027-01-01), and writes `<sport>/venue-games.json` (only
   when a venue answered): Kalshi (`KX<league>GAME`, `SPREAD`, `TOTAL`,
   `TEAMTOTAL`; soccer per competition), Polymarket US
   (`gateway.polymarket.us/v1/sports/<id>/events`: moneyline, full alt
@@ -792,7 +926,10 @@ else related". Read-only public data: no account, key or order. No AI call.
   never in "best price" or "value"). Since 2026-12-11 Polymarket US NFL reads
   10 events a page and gamma 10 a page; a reply over the 24 MB cap halves the
   page (`venuePages`, `gammaEvents`, error label `too_large`). NFL events
-  carry about 300 markets each, so 100 a page came to 37 MB. Events are matched to stored games by
+  carry about 300 markets each, so 100 a page came to 37 MB. Since 2027-01-01
+  Kalshi's game lines and player props share one paced queue (400 ms apart, a
+  429 asked again: `pacedFetch`), because a burst lost 7 of soccer's 28
+  game-line series to HTTP 429. Events are matched to stored games by
   team (nickname, abbreviation, soccer name) and a start within 12 hours.
 - **Prices.** Tight contracts only (10c wide at most, 3c to 97c). Each bet
   keeps bid, ask, the mid as the chance and the **cost of a $1 payout after
@@ -822,8 +959,8 @@ else related". Read-only public data: no account, key or order. No AI call.
   `sports-book-grid-smoke`).
 - **Fixes (2026-12-10, same day).** Polymarket US team totals are kept apart
   from the game total (type, text or a team on either side; a team total with
-  no team is dropped), any total outside 0.7x-1.4x of Kalshi's or the books'
-  game total is dropped (`dropOddTotals`, `odd_totals_dropped` in the scan
+  no team is dropped), any Polymarket total outside 0.7x-1.4x of Kalshi's or the
+  books' game total is dropped (Kalshi's own are all kept since 2026-12-31; `dropOddTotals`, `odd_totals_dropped` in the scan
   log), and a venue "value" bet needs a model gap of 30 points or less
   (`VENUE_RULES.maxValueGap`). PropLine's Polymarket US prices leave out the
   venue fee, so the grid and game rows show them after the fee
@@ -910,8 +1047,13 @@ AI call. Context only: nothing reaches a pick, a grade or a model.
 - **Each outcome.** Bid, ask, mid, cost of a $1 payout after the venue's fee
   (Kalshi 0.07 x C x P x (1 - P) an order, rounded up to the cent, one contract counted; Polymarket US its market fee rate), American
   price, Kalshi's volume and open interest (Polymarket US gives none), and in a
-  one-winner market its fair chance: the mids scaled to 100%, the overround
-  kept as `book_sum`. Playoff spots are not scaled. Quotes wider than 10c are
+  one-winner market its fair chance. Since 2026-12-31 (`FAIR_METHOD` 2,
+  `oneWinnerChances`) every outcome moves the same share of the way from its mid
+  toward its bid until the book adds to 100%; before, each mid was divided by the
+  book's sum (kept as `book_sum`), and most of that excess is longshots quoted 0
+  to 1 cent, so favorites read up to 4 points too low (42 of 63 sat under their
+  own bid on the Dec 20 books, 1 after). History points carry the method, and
+  a 1-day or 7-day move never compares two. Playoff spots are not scaled. Quotes wider than 10c are
   flagged `wide`; 40 outcomes per market and venue (win totals 160). Teams carry
   our team code (soccer from the players record's clubs), so both venues sit
   side by side with their average and the gap between them (`venue_gap`).
@@ -1069,6 +1211,14 @@ request, no AI call. Research only: never a pick, a model input or an order.
   (tie X%)". Goblin and Demon whole lines read the same way. Before
   `best-bets-3` a whole line was read as a half-point line, which counted a
   tie as half a win.
+- **Prices after fees (2026-12-31, rules `best-bets-4`).** A Novig or ProphetX
+  price counts after its trading fee (`priceAfterFee` in
+  `lib/sports/exchange-fees.mjs`: 0.03 and 0.025 x price x (1 - price) a
+  contract, so +100 is about -103) on props, moneylines, spreads, totals and
+  the outlier-book list. The pick carries `price` (after the fee), `shown_price`
+  (what the app displays) and `fee_added`, and its reason says both. Pinnacle
+  and Unibet take no US bets: they count in the fair chance and are never named
+  as the place to bet.
 - **Goblin and Demon lines.** Over only, at their own line (the highest Goblin,
   the lowest Demon), priced from the books' median landing spot; only when a
   book line sits within 2 points or one spread of it, whichever is larger. Five
@@ -1108,6 +1258,15 @@ request, no AI call. Research only: never a pick, a model input or an order.
   Each frozen game copy carries its rules version (`v`), the record keeps a
   day graded under other rules apart (`date|version`), and `boardSummary`
   counts only days under the current rules, with the rest under `older`.
+  `grade-board-3` (2026-12-31) grades moneylines on the price after the fee;
+  player grades did not change, so their `grade-board-2` days still count.
+- **Late stats (2026-12-31, `lib/sports/late-stats.mjs`).** NFL stat rows and snap
+  counts can land hours after the final score. A player pick now waits for them
+  (3 days at most) instead of being left out as "did not play"; a player on the
+  field with no stat recorded counts as 0. Best bets, its grade board, the
+  probability ranges and the stale-line record use the same rule, and an older
+  pick left out too early is graded again once its stats are stored
+  (`regraded_utc`). On the saved records to Dec 20 that was 25 of 27 NFL picks.
 - **Where it shows.** Each sport page's **Best bets** view (route op
   `best-bets`, with a copy button for the share text) and the MCP's
   `sports_best_bets` (`list`, `limit`, `date`; warnings `NO_LINE_HISTORY`,
@@ -1125,6 +1284,20 @@ request, no AI call. Research only: never a pick, a model input or an order.
   list with no edge met the old 30-line rule at some point in 12% of simulated
   runs to 300 lines (6 a day). From 300 on it is 8% by 600 lines, so a
   "proven" list still needs watching.
+- **Price and gap on every bet (2026-12-28).** A graded moneyline, spread,
+  total, book prop or outlier-book entry keeps its book, its American price and
+  its gap over fair (`edge`), won or lost, with `price_assumed` where the price
+  was; before, a losing bet kept none of them. Entries graded earlier are
+  filled in from their own frozen copy while it is still kept (21 days).
+- **Exact closing price (`bb-clv-2`, 2026-12-28).** Where the day has closing
+  prices (above) and any of the books the read needs was read within 45
+  minutes of the start, the read at the start uses those books' exact prices:
+  `clv.exact` is 1, `age` is how long before the start they were read, and a
+  priced bet also keeps its own book's closing line and price on our side
+  (`own_line`, `own_price`). Otherwise it uses each book's newest price or
+  step, as before. `record.summary.closing` counts the exact reads per list
+  (`exact`, `exact_priced`, `exact_return_at_close`); the props list's cutoff
+  and length are not judged before 300 bets have one (`CLV.exactGoal`).
 - **Closing line (`bb-clv-1`, 2026-12-22).** The data job reads each graded
   pick twice from the stored line history (`<sport>/line-history/<date>.json.gz`),
   when its copy was frozen and at the game's start, with the same measure
@@ -1508,7 +1681,14 @@ through the MCP. No AI call and no new PropLine request.
 - **Landing spot (`lib/sports/book-grid.mjs`).** A book's line moved by its
   price: line + sd x z(no-vig Over chance), sd = the model's own spread for
   the stat at that line (`spreadFor`), else 1.15 x sqrt(line) (`sd_source`
-  `line_scale`). The **consensus** is the median landing spot across priced
+  `line_scale`). Since 2026-12-28 NFL receiving yards never use a spread under
+  10 yards (`LOW_LINE_SPREAD`): under a line of about 7.5 the model's rule
+  falls to 0.4 yards at a 0.5 line, while real results there miss by 10 and
+  more, so a price moved between two books' numbers read near 0% or 100%. The
+  rule passes 10 yards at 7.5, so nothing above changes. On such a line the
+  landing spot may sit under 0, which keeps a book's own chance at its own
+  line. Switch `SPORTS_LOW_LINE_SPREAD=0` (Vercel, or "NFL low receiving-yards
+  lines" in the Sports site's own Settings). The **consensus** is the median landing spot across priced
   books; a book 1.5+ points and 12%+ away (3+ books) is an outlier. PrizePicks
   has no price, so its line is shown against the consensus with the books'
   Over chance there (`consensus_over`).
@@ -1583,8 +1763,9 @@ through the MCP. No AI call and no new PropLine request.
   `sports_compare_payouts`. Each pick's chance is the consensus curve at its
   line; the entry's chance all hit is linked through `evaluateEntry` for
   same-game picks. Per venue: share of fair (top payout x that chance),
-  return per $1 (flex tables in full), breakeven, the chance each pick needs.
-  Synthetic rows multiply one book's single prices at the exact lines
+  return per $1 (flex tables in full; it ranks the venues since 2026-12-31),
+  breakeven, the chance each pick needs.
+  Synthetic rows multiply one book's single prices, after the exchange fee, at the exact lines
   (`same_game_repriced` when picks share a game). Nothing saved. Underdog and
   Polymarket are Pick Builder apps (`OPERATORS`). Switch
   `SPORTS_PAYOUT_COMPARE`.
@@ -2121,6 +2302,7 @@ and the MCP’s general key filter refuses it (only the Sports MCP tools’ own 
 | `model` | `{sport}/model.json` | data jobs (stat model numbers and their check, plus the same-game links as `joint`; about 120 KB for NBA, 70 KB for NFL) |
 | `lines` | `{sport}/lines/{YYYY-MM-DD}.json` | props scans (every pregame PrizePicks main line matched to a stored player, by game date in ET; since 2026-11-11; NBA also keeps each game's sportsbook spread and total under `games`) |
 | `line-history` | `{sport}/line-history/{YYYY-MM-DD}.json.gz` | props scans and the Owner props board (every step of every line, gzipped, by game date in ET; since 2026-12-03, see Line history) |
+| `closing-prices` | `{sport}/closing-prices/{YYYY-MM-DD}.json.gz` | props scans (each book's exact last price before each game, gzipped, by game date in ET; since 2026-12-28, see Closing prices) |
 | `statcast` | `mlb/statcast.json` | MLB data job (Baseball Savant expected stats per finished season, three kept; since 2026-12-03) |
 | `market-check` | `soccer/market-check.json` | soccer data job (football-data.co.uk closing 1X2 prices matched to the frozen forecasts, with the graded summary; since 2026-12-03) |
 | `injuries` | `{sport}/injuries.json` | NFL data job (the official injury report, newest week; since 2026-11-11) |
@@ -3498,6 +3680,7 @@ node scripts/sports-mlb-soccer-smoke.mjs   # MLB and soccer adapters, ingest, ro
 node scripts/sports-kalshi-props-smoke.mjs   # Kalshi NBA ladders: labels, tight markets, event join, three-book rule, kill switch (also run by sports-nba-smoke)
 node scripts/sports-stale-line-smoke.mjs     # stale-line flag, grading, rule, record split, model check block (also run by sports-nba-smoke)
 node scripts/sports-line-history-smoke.mjs   # line history: steps, provider times, book price rule, Goblin / Demon, pulled lines, caps, kill switch, size (also run by sports-line-archive-smoke)
+node scripts/sports-closing-prices-smoke.mjs # closing prices, 1-point steps, the exact closing read, price and gap on every bet, low receiving-yards lines (also run by sports-line-history-smoke)
 npm run build:sports # generate sports/public/ offline
 node scripts/sports-nfl-book-picks-smoke.mjs   # NFL book picks, the No edge label, the record splits (also run by sports-props-smoke)
 node scripts/sports-nfl-book-browser.mjs       # the NFL board and record in a real browser at 1440 and 390

@@ -13,6 +13,7 @@ import {
 } from '../lib/sports/win-by.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
 import { seededRandom, seededNormals } from '../lib/sports/normal.mjs';
+import { soccerTeamByName } from '../lib/sports/espn-soccer.mjs';
 
 let checks = 0;
 const ok = (c, m) => { assert.ok(c, m); checks++; };
@@ -80,6 +81,13 @@ const fc = forecastGame(M, up, { rest: { home: 2, away: 2 } });
   eq(matchKalshiEvent({ event_ticker: 'KXNFLSPREAD-26OCT25KCSEA' }, games, 'nfl')?.game_id, 'kc-sea', 'matched by date and both teams');
   eq(matchKalshiEvent({ event_ticker: 'KXNFLGAME-26OCT25JACDEN' }, games, 'nfl')?.game_id, 'jax-den', 'JAC is Jacksonville');
   eq(matchKalshiEvent({ event_ticker: 'KXNFLGAME-26NOV01KCSEA' }, games, 'nfl'), null, 'a different week is not matched');
+  {
+    // The same two teams on back-to-back nights (2026-12-31): each ticker takes its own night.
+    const n1 = { game_id: 'n1', home_team: 'mil', away_team: 'cle', status: 'scheduled', local_date: '2027-02-16', start_utc: '2027-02-17T01:00:00Z' }, n2 = { ...n1, game_id: 'n2', local_date: '2027-02-17', start_utc: '2027-02-18T01:00:00Z' };
+    const on = (d, list) => matchKalshiEvent({ event_ticker: 'KXNBAGAME-27FEB' + d + 'CLEMIL' }, list, 'nba')?.game_id;
+    eq([on('16', [n1, n2]), on('17', [n1, n2]), on('16', [n2, n1]), on('17', [n2, n1])], ['n1', 'n2', 'n1', 'n2'], 'back-to-back games: the night on the ticker');
+    eq(on('17', [n1]), 'n1', 'one game a day off still matches');
+  }
   const g = games[0];
   eq(kalshiMarketTeam({ yes_sub_title: 'SEA Seahawks win by over 3.5 points' }, g, 'nfl'), 'sea', 'team from the label');
   eq(kalshiMarketTeam({ yes_sub_title: 'Kansas City', ticker: 'KXNFLGAME-26OCT25KCSEA-KC' }, g, 'nfl'), 'kc', 'team from the ticker when the label is a city');
@@ -165,6 +173,8 @@ const kg = await readKalshiGames({ fetchText: fakeKalshi(calls), sport: 'nba', g
   eq(soccerEventTeams({ title: 'Arsenal vs Manchester City', markets: [] }, REG, 'eng.1')?.sort(), ['ars', 'mci'], 'or from the event title');
   eq(soccerEventTeams({ title: 'Como vs Bayern Munich', markets: [] }, REG, 'eng.1'), null, 'clubs from another competition are not matched');
   eq(soccerEventTeams(evtS, {}, 'eng.1'), null, 'no registry, no match');
+  const REG2 = { 1: { code: 'ath', name: 'Athletic Club', league: 'esp.1' }, 2: { code: 'atm', name: 'Atlético Madrid', league: 'esp.1' }, 3: { code: 'kol', name: 'FC Cologne', league: 'ger.1' }, 4: { code: 'bmg', name: 'Borussia Mönchengladbach', league: 'ger.1' }, 5: { code: 'dor', name: 'Borussia Dortmund', league: 'ger.1' } };
+  eq([soccerTeamByName(REG2, 'Bilbao', 'esp.1'), soccerTeamByName(REG2, 'FC Köln', 'ger.1'), soccerTeamByName(REG2, 'M´gladbach', 'ger.1')], ['ath', 'kol', 'bmg'], 'Kalshi’s short club names');
   const ucl = { event_ticker: 'KXUCLGAME-26DEC09COMBAY', title: 'Como vs Bayern Munich', markets: [mk('KXUCLGAME-26DEC09COMBAY-COM', 'Como', 0.2, 0.22), mk('KXUCLGAME-26DEC09COMBAY-BAY', 'Bayern Munich', 0.6, 0.62)] };
   eq(soccerEventTeams(ucl, REG, 'uefa.champions')?.sort(), ['bay', 'com'], 'Champions League: clubs registered under their domestic leagues still match');
   eq(kalshiMarketTeam(ucl.markets[1], { home_team: 'com', away_team: 'bay', league: 'uefa.champions' }, 'soccer', { teams: REG, league: 'uefa.champions' }), 'bay', 'and their markets');

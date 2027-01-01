@@ -119,7 +119,7 @@ export function sportsFactory(host, doc, options) {
 
   // The one request path. A body makes it a POST (Pick Builder); a refused
   // request carries the server's own short reason as err.detail.
-  function api(op, params, body, binary) {
+  function api(op, params, body, binary, started = Date.now()) {
     let url = '/api/auth/me?sports=' + encodeURIComponent(op);
     Object.keys(params || {}).forEach((k) => { if (params[k] != null && params[k] !== '') url += '&' + k + '=' + encodeURIComponent(params[k]); });
     const init = { credentials: 'same-origin', cache: 'no-store' };
@@ -132,6 +132,11 @@ export function sportsFactory(host, doc, options) {
       if (res.status === 401 || (res.status === 403 && reason === 'Sports is unavailable for this session')) {
         options.onSessionExpired?.();
         throw Object.assign(new Error('signed-out'), { code: 'auth' });
+      }
+      if (res.status === 202 && data?.ticket) {
+        if (Date.now() - started >= 240000) throw new Error('Refresh timed out');
+        return new Promise(resolve => host.setTimeout(resolve, Math.min(8000, Math.max(3000, Number(data.retry_ms) || 5000))))
+          .then(() => api('refresh-result', {ticket:data.ticket}, null, false, started));
       }
       if (res.status === 404 && !body) throw Object.assign(new Error('not found'), { code: 'missing' });
       if (!res.ok) throw Object.assign(new Error(reason || 'HTTP ' + res.status), { status: res.status, detail: reason });
@@ -534,8 +539,19 @@ export function sportsFactory(host, doc, options) {
     }
     D.pending = true; D.error = null;
     paint(page, 'board', boardHtml('nba'));
-    api('nba-slate-payout', null, { sport: 'nba', tz: zone(), offer_ids: ids, payout_multiplier: Number(raw) }).then(() => {
-      D.pending = false; league('nba').propsMsg = 'Payout confirmed for this exact pair.'; if (league('nba').props) league('nba').props.poll_after_utc = null; loadProps(page, 'nba', false);
+    api('nba-slate-payout', null, { sport: 'nba', tz: zone(), offer_ids: ids, payout_multiplier: Number(raw) }).then((reply) => {
+      D.pending = false;
+      const L = league('nba');
+      L.propsMsg = 'Payout confirmed for this exact pair.';
+      if (reply.board) {
+        const seq = ++L.propsSeq;
+        host.clearTimeout(L.propsTimer);
+        L.props = reply.board; L.propsErr = null;
+        finishProps(page, 'nba', L, seq, false);
+      } else { // during a rolling deployment with the previous server
+        if (L.props) L.props.poll_after_utc = null;
+        loadProps(page, 'nba', false);
+      }
     }, (err) => { D.pending = false; D.error = err.detail || err.message || 'Payout could not be checked.'; if (state.page === page) paint(page, 'board', boardHtml('nba')); });
   }
   function propsForGame(lg, g) {
@@ -566,6 +582,7 @@ export function sportsFactory(host, doc, options) {
       '<span class="sp-match">' + (g.league ? '<span class="sp-comp" title="' + escape(compName(g.league)) + '">' + escape(compShort(g.league)) + '</span> ' : '') + (lg === 'nba' && nbaView ? nbaView.logo(g.away_team) : '') + team(g.away_team) + ' <i>at</i> ' + (lg === 'nba' && nbaView ? nbaView.logo(g.home_team) : '') + team(g.home_team) + '</span>' +
       '<span class="sp-gstat">' + gameStatus(g, tz) + '</span></button>' + propsForGame(lg, g) + '</li>';
   }
+  const matchesBoardTeam = (g, teams) => !teams || teams.some(t => t === fold(g.away_team) || t === fold(g.home_team));
   function boardHtml(lg) {
     const L = league(lg), tz = zone();
     if (L.boardErr) return errorBox(L.boardErr, 'board');
@@ -576,9 +593,10 @@ export function sportsFactory(host, doc, options) {
       return emptyBox('No ' + leagueName(lg) + ' games today or tomorrow.', next ? 'Next game: ' + team(next.away_team) + ' at ' + team(next.home_team) + ', ' + escape(fmtWhen(next.start_utc, tz)) + '.' : 'No later games are stored yet.');
     }
     const groups = [['today', 'Today'], ['tomorrow', 'Tomorrow']];
-    const tf = boardTeams(lg, L.query), keep = (g) => !tf || tf.some((t) => t === fold(g.away_team) || t === fold(g.home_team));
+    const tf = boardTeams(lg, L.query), keep = g => matchesBoardTeam(g, tf);
     const filterNote = tf ? '<p class="sp-note">Showing games with ' + tf.map((t) => team(t)).join(', ') + '. <button type="button" class="sp-link" data-sp-search-clear>Show every game</button></p>' : '';
-    return (lg === 'nba' && nbaView ? nbaView.board(games.filter(keep),plays) : '') + propsHeader(lg) + filterNote + groups.map(([day, name]) => {
+    const ranked = lg === 'nba' && nbaView ? '<div data-sp-part="ranked-players">' + nbaView.board(games.filter(keep), etDateOf(Date.now())) + '</div>' : '';
+    return ranked + propsHeader(lg) + filterNote + groups.map(([day, name]) => {
       const list = games.filter((g) => g.day === day && keep(g));
       return '<div class="sp-day-group"><h4>' + name + ' <span>' + escape(fmtDay(L.board.window[day])) + '</span></h4>' +
         (lg === 'nba' && list.length ? ((!tf && plays?.flex(day)) || '') + nbaSlateHtml(L.nbaStatPicker === 'opportunity' ? 'opportunity_' + day : day) : '') + (list.length ? '<ul class="sp-games">' + list.map((g) => gameRow(g, tz, g.game_id === L.gameId, lg)).join('') + '</ul>' : '<p class="sp-muted sp-none">No games.</p>') + '</div>';
@@ -2027,12 +2045,12 @@ export function sportsFactory(host, doc, options) {
     for (let t = Math.ceil(t0 / (stepH * 3600000)) * stepH * 3600000; t <= t1 && ticks.length < 12; t += stepH * 3600000) ticks.push(t);
     const xl = ticks.map((t) => '<text class="sp-ch-axis" x="' + x(t).toFixed(1) + '" y="' + (f.H - f.B + 14) + '" text-anchor="middle">' + escape(lhWhen(new Date(t).toISOString()).replace(/:00/, '')) + '</text>').join('');
     const bands = (opts.bands || []).map((b) => {
-      const pts = b.pts.filter((p) => isNum(p.lo));
-      if (!pts.length) return '';
-      let up = '', dn = '';
-      pts.forEach((p, i) => { const nx = i + 1 < pts.length ? pts[i + 1].t : t1; up += (i ? 'L' : 'M') + x(p.t).toFixed(1) + ' ' + y(p.hi).toFixed(1) + 'L' + x(nx).toFixed(1) + ' ' + y(p.hi).toFixed(1); });
-      for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i], nx = i + 1 < pts.length ? pts[i + 1].t : t1; dn += 'L' + x(nx).toFixed(1) + ' ' + y(p.lo).toFixed(1) + 'L' + x(p.t).toFixed(1) + ' ' + y(p.lo).toFixed(1); }
-      return '<path class="' + b.cls + '" d="' + up + dn + 'Z"/>';
+      // One shape per stretch with a line up: a point with no value is a gap.
+      const runs = [[]];
+      b.pts.forEach((p, i) => { if (isNum(p.lo)) runs[runs.length - 1].push({ lo: p.lo, hi: p.hi, t: p.t, nx: i + 1 < b.pts.length ? b.pts[i + 1].t : t1 }); else runs.push([]); });
+      const d = runs.filter((r) => r.length).map((r) => r.map((p, i) => (i ? 'L' : 'M') + x(p.t).toFixed(1) + ' ' + y(p.hi).toFixed(1) + 'L' + x(p.nx).toFixed(1) + ' ' + y(p.hi).toFixed(1)).join('') +
+        r.slice().reverse().map((p) => 'L' + x(p.nx).toFixed(1) + ' ' + y(p.lo).toFixed(1) + 'L' + x(p.t).toFixed(1) + ' ' + y(p.lo).toFixed(1)).join('') + 'Z').join('');
+      return d ? '<path class="' + b.cls + '" d="' + d + '"/>' : '';
     }).join('');
     const lines = series.map((s) => '<path class="' + s.cls + '" d="' + path(s.pts) + '"/>').join('');
     const hov = [];
@@ -2055,11 +2073,12 @@ export function sportsFactory(host, doc, options) {
   function lhPlotSeries(S) {
     const out = [], bookPts = S.books || {}, names = Object.keys(bookPts);
     // Books' range: after each book step, the lowest and highest latest line.
+    // A book that pulled its line (null) leaves the range until it posts again.
     const ev = [];
     names.forEach((b) => bookPts[b].forEach((p) => ev.push({ b, p })));
     ev.sort((a, c) => lhMs(a.p.time_utc) - lhMs(c.p.time_utc));
     const latest = {}, band = [];
-    ev.forEach((e) => { latest[e.b] = e.p.line; const v = Object.keys(latest).map((k) => latest[k]); const row = { t: lhMs(e.p.time_utc), lo: Math.min(...v), hi: Math.max(...v) }; if (band.length && band[band.length - 1].t === row.t) band[band.length - 1] = row; else band.push(row); });
+    ev.forEach((e) => { if (isNum(e.p.line)) latest[e.b] = e.p.line; else delete latest[e.b]; const v = Object.keys(latest).map((k) => latest[k]); const row = { t: lhMs(e.p.time_utc), lo: v.length ? Math.min(...v) : null, hi: v.length ? Math.max(...v) : null }; if (band.length && band[band.length - 1].t === row.t) band[band.length - 1] = row; else band.push(row); });
     if (S.goblin && S.goblin.length) out.push({ name: 'Goblin 👺', cls: 'sp-lh-goblin', dotCls: 'sp-lh-dot-goblin', dots: true, pts: S.goblin.map((p) => ({ t: lhMs(p.time_utc), v: p.lines.length ? Math.max(...p.lines) : null, tip: p.lines.length > 1 ? 'all Goblin lines: ' + p.lines.join(', ') : '' })) });
     if (S.demon && S.demon.length) out.push({ name: 'Demon 😈', cls: 'sp-lh-demon', dotCls: 'sp-lh-dot-demon', dots: true, pts: S.demon.map((p) => ({ t: lhMs(p.time_utc), v: p.lines.length ? Math.min(...p.lines) : null, tip: p.lines.length > 1 ? 'all Demon lines: ' + p.lines.join(', ') : '' })) });
     if (S.books_median && S.books_median.length) out.push({ name: 'Books’ median', cls: 'sp-lh-books', dotCls: 'sp-lh-dot-books', dots: true, pts: S.books_median.map((p) => ({ t: lhMs(p.time_utc), v: p.line, tip: p.books + ' book' + (p.books === 1 ? '' : 's') + ' · Over ' + lhPct(p.over_no_vig) })) });
@@ -3058,7 +3077,7 @@ export function sportsFactory(host, doc, options) {
     const mv = (d) => (d == null ? '<span class="sp-muted">–</span>' : '<span class="' + (d > 0 ? 'sp-pos' : d < 0 ? 'sp-neg' : 'sp-muted') + '">' + (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(Math.round(d * 1000) / 10).toFixed(1) + '</span>');
     const venues = [];
     F.markets.forEach((m) => Object.keys(m.venues || {}).forEach((v) => { if (venues.indexOf(v) < 0) venues.push(v); }));
-    const head = '<thead><tr><th>Outcome</th><th class="sp-n" title="Fair chance: the venues\u2019 average, each book scaled to 100% in a one-winner market">Chance</th>' +
+    const head = '<thead><tr><th>Outcome</th><th class="sp-n" title="Fair chance: the venues\u2019 average; in a one-winner market each venue\u2019s chances add up to 100%">Chance</th>' +
       venues.map((v) => '<th class="sp-n" title="Fair chance on this venue; cost of a $1 payout after its fee">' + escape(vName[v] || v) + '</th>').join('') +
       '<th class="sp-n" title="Change in points over 1 day">1d</th><th class="sp-n" title="Change in points over 7 days">7d</th></tr></thead>';
     const blocks = F.markets.map((m) => {
@@ -3069,7 +3088,7 @@ export function sportsFactory(host, doc, options) {
       const links = Object.keys(m.venues || {}).filter((v) => m.venues[v].url).map((v) => '<a href="' + escape(m.venues[v].url) + '" target="_blank" rel="noopener">' + escape(vName[v] || v) + '</a>').join(' · ');
       return '<details class="sp-fut"' + (m === F.markets[0] ? ' open' : '') + '><summary><b>' + escape(m.label) + '</b>' + (m.outcomes && m.outcomes[0] ? ' <span class="sp-muted">' + escape(m.outcomes[0].name) + ' ' + (m.outcomes[0].chance_pct == null ? '' : m.outcomes[0].chance_pct.toFixed(0) + '%') + '</span>' : '') + '</summary>' +
         '<div class="sp-table-wrap"><table class="sp-table" data-nosort>' + head + '<tbody>' + rows + '</tbody></table></div>' +
-        '<p class="sp-muted">' + (m.one_winner ? 'One winner: each venue\u2019s prices scaled to 100%' + (over ? ' (' + over + ' before scaling)' : '') + '. ' : 'Not scaled (several can come true). ') + links + '</p></details>';
+        '<p class="sp-muted">' + (m.one_winner ? 'One winner: each chance sits between its bid and ask, and they add up to 100%' + (over ? ' (middle prices: ' + over + ')' : '') + '. ' : 'Not scaled (several can come true). ') + links + '</p></details>';
     }).join('');
     const age = F.age_hours == null ? '' : F.age_hours < 1 ? 'under an hour ago' : Math.round(F.age_hours) + ' hours ago';
     return '<h3>Futures <span class="sp-muted">Kalshi and Polymarket US</span></h3>' + blocks +
@@ -3140,7 +3159,18 @@ export function sportsFactory(host, doc, options) {
   }
   function loadBestBets(page, lg) {
     const L = league(lg), seq = ++L.bestSeq; L.bestErr = null;
-    api('best-bets', L.bestDate ? { sport: lg, date: L.bestDate } : { sport: lg }).then((data) => { if (seq === L.bestSeq) L.best = data; }, (err) => { if (seq === L.bestSeq) L.bestErr = err; }).then(() => { if (seq === L.bestSeq && state.page === page && L.view === 'best-bets') paint(page, 'view', viewHtml(lg)); });
+    api('best-bets', L.bestDate ? { sport: lg, date: L.bestDate } : { sport: lg }).then((data) => {
+      if (seq === L.bestSeq) L.best = data;
+    }, (err) => { if (seq === L.bestSeq) L.bestErr = err; }).then(() => {
+      if (seq !== L.bestSeq || state.page !== page) return;
+      if (L.view === 'best-bets') paint(page, 'view', viewHtml(lg));
+      // A slow Rankings request can finish after returning to Games.
+      else if (lg === 'nba' && nbaView && L.view === 'games' && !L.bestErr && L.board?.games && !L.bestDate) {
+        const teams = boardTeams(lg, L.query);
+        const games = L.board.games.filter(g => matchesBoardTeam(g, teams));
+        paint(page, 'ranked-players', nbaView.board(games, etDateOf(Date.now())));
+      }
+    });
   }
   function loadFutures(page, lg) {
     const L = league(lg), seq = ++L.futuresSeq; L.futuresErr = null;
@@ -4174,6 +4204,7 @@ export function sportsFactory(host, doc, options) {
   function scheduleEval(delay) {
     host.clearTimeout(pb.evalTimer);
     pb.evaluation = null;
+    pb.evalSeq++; // an answer still on its way is for the entry before this change
     const btn = root(BUILDER)?.querySelector('[data-sp-save]');
     if (btn) btn.disabled = true;
     pb.evalTimer = host.setTimeout(runEval, delay == null ? 350 : delay);
@@ -4666,6 +4697,10 @@ export function sportsFactory(host, doc, options) {
     api('props', { sport: lg, tz: zone(), refresh: manual || force ? 1 : null }).then((data) => {
       if (seq === L.propsSeq) { L.props = data; L.propsErr = null; }
     }, (err) => { if (seq === L.propsSeq) { L.propsErr = err; if (lg !== 'nba') L.props = null; } }).then(() => {
+      finishProps(page, lg, L, seq, manual);
+    });
+  }
+  function finishProps(page, lg, L, seq, manual) {
       if (seq !== L.propsSeq) return;
       L.propsPending = false;
       if (manual) L.propsNote = L.propsErr ? 'Refresh failed. Try again in a minute.' : 'Refreshed at ' + fmtClock(new Date().toISOString(), zone()) + '.';
@@ -4679,7 +4714,6 @@ export function sportsFactory(host, doc, options) {
         const pane = doc.getElementById('page-pane-' + page);
         if (state.page === page && L.view === 'games' && pane && !pane.hidden && !doc.hidden && options.owner()) { loadBoard(page, lg, false, false); }
       }, delay);
-    });
   }
   function openGame(page, lg, id) {
     const L = league(lg);
@@ -4825,7 +4859,11 @@ export function sportsFactory(host, doc, options) {
     if (v === 'record') loadPropRecord(page, lg);
     if (v === 'futures' && !L.futures) loadFutures(page, lg);
     if (v === 'lines' && !L.lines.pending && (!L.lines.data || Date.parse(L.lines.data.checked_utc || L.lines.data.generated_utc) < Date.now() - 2 * 60000)) loadLines(page, lg);
-    if (v === 'best-bets' && (!L.best || Date.parse(L.best.generated_utc) < Date.now() - 10 * 60000)) loadBestBets(page, lg);
+    if (v === 'best-bets') {
+      // A manual refresh or scan can supersede the open Rankings tab's cache.
+      const updated = lg === 'nba' && !L.bestDate && Date.parse(L.props?.rankings?.generated_utc) > Date.parse(L.best?.generated_utc);
+      if (!L.best || updated || Date.parse(L.best.generated_utc) < Date.now() - 10 * 60000) loadBestBets(page, lg);
+    }
     if (v === 'games' && ((!L.board && !L.boardErr) || !L.props || Date.parse(L.props.expires_utc) <= Date.now())) loadBoard(page, lg);
   }
   let lineTimer = null;
@@ -5358,6 +5396,8 @@ export function sportsFactory(host, doc, options) {
     const input = legEl.querySelector('[data-sp-leg-chance]'), src = legEl.querySelector('[data-sp-src]');
     if (input) input.value = '';
     if (src) src.textContent = '';
+    // The "Use X%" chips were worked out for the line before: off until the new check paints its own.
+    legEl.querySelectorAll('[data-sp-usemodel],[data-sp-usebook],[data-sp-usehist],[data-sp-usemeasured]').forEach((c) => { c.disabled = true; });
   }
   // The model's own number is kept exactly, so the saved pick can say "from model".
   function useModel(i, p) {

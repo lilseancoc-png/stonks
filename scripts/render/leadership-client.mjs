@@ -216,6 +216,9 @@ export function renderLeadershipJs() {
       if (p.independent === false) return 'No';
       return p.newSinceProxy ? 'Not stated yet' : '—';
     }
+    // The proxy's own voting figure where it prints one, else shares times
+    // votes per share: the same number on every tab (votesOf, assemble.mjs).
+    function votesOf(p){ return p.proxy && fin(p.proxy.votingPercent) ? p.proxy.votingPercent : p.pctVoting; }
     function personLink(p){ return '<button type="button" class="ld-plink" data-ld-person="' + esc(p.id) + '">' + esc(p.name) + '</button>'; }
     // --- 1. people cards -------------------------------------------------------
     function cardHtml(p){
@@ -225,7 +228,7 @@ export function renderLeadershipJs() {
           '<span class="ld-badges">' + badges(p) + '</span>' +
           '<span class="ld-card-stats">' +
             '<span' + (p.noShares && !p.holdings ? ' title="Their SEC filings so far report no shares"' : '') + '><small>Stake</small>' + stakeText(p, true) + '</span>' +
-            '<span><small>Votes</small>' + pct(p.proxy && fin(p.proxy.votingPercent) ? p.proxy.votingPercent : p.pctVoting) + '</span>' +
+            '<span><small>Votes</small>' + pct(votesOf(p)) + '</span>' +
             (st.noYears ? '' : '<span title="' + esc(yearsTip(p)) + '"><small>' + esc(yearsLabel(p)) + '</small>' + yearsText(p) + (yearsText(p) === '—' ? '' : ' <i class="ld-yrs">' + yrsUnit(p) + '</i>') + '</span>') +
           '</span>' +
           (otherChips(p, 3, true) ? '<span class="ld-chips">' + otherChips(p, 3, true) + '</span>' : '') +
@@ -262,7 +265,7 @@ export function renderLeadershipJs() {
     function nodeHtml(p, cls){
       return '<button type="button" class="ld-node k-' + kind(p) + (cls ? ' ' + cls : '') + (st.sel === p.id ? ' is-sel' : '') + '" data-ld-person="' + esc(p.id) + '">' +
         '<b>' + esc(p.name) + '</b><span>' + esc(shortRole(roleText(p))) + '</span>' +
-        '<small>' + [fin(p.pctVoting) && p.pctVoting >= 0.01 ? pct(p.pctVoting) + ' votes' : '', startInfo(p) && yearsText(p) !== '—' ? yearsText(p) + ' ' + yrsUnit(p) : ''].filter(Boolean).join(' · ') + '</small></button>';
+        '<small>' + [fin(votesOf(p)) && votesOf(p) >= 0.01 ? pct(votesOf(p)) + ' votes' : '', startInfo(p) && yearsText(p) !== '—' ? yearsText(p) + ' ' + yrsUnit(p) : ''].filter(Boolean).join(' · ') + '</small></button>';
     }
     function orgHtml(d){
       var dirs = d.people.filter(function(p){ return p.director; });
@@ -351,7 +354,7 @@ export function renderLeadershipJs() {
     // --- 4. votes and stakes -----------------------------------------------------
     function votesHtml(d){
       var rows = [];
-      d.people.forEach(function(p){ var v = p.proxy && fin(p.proxy.votingPercent) ? p.proxy.votingPercent : p.pctVoting; if (fin(v) || fin(p.pctEconomic) || fin(p.value)) rows.push({ id: p.id, name: p.name, sub: roleText(p), votes: v, econ: p.pctEconomic, value: p.value, k: kind(p) }); });
+      d.people.forEach(function(p){ var v = votesOf(p); if (fin(v) || fin(p.pctEconomic) || fin(p.value)) rows.push({ id: p.id, name: p.name, sub: roleText(p), votes: v, econ: p.pctEconomic, value: p.value, k: kind(p) }); });
       (d.holders || []).forEach(function(h){ rows.push({ name: h.name, sub: 'Outside holder', votes: h.pctVoting, econ: fin(h.pctEconomic) ? h.pctEconomic : h.pctOfClass, value: h.value, k: 'holder' }); });
       rows.sort(function(a, b){ return (b.votes || 0) - (a.votes || 0) || (b.econ || 0) - (a.econ || 0) || (b.value || 0) - (a.value || 0); });
       var top = rows.slice(0, 14);
@@ -414,7 +417,7 @@ export function renderLeadershipJs() {
         { label: 'Shares', num: true, cell: function(p){ return p.holdings ? sh(p.holdings.total) : p.noShares ? 'None' : ''; }, sort: function(p){ return p.holdings ? p.holdings.total : p.noShares ? 0 : null; } },
         { label: 'Value', num: true, cell: function(p){ return fin(p.value) ? usd(p.value) : ''; }, sort: function(p){ return p.value; } },
         { label: '% of shares', num: true, cell: function(p){ return fin(p.pctEconomic) ? pct(p.pctEconomic) : ''; }, sort: function(p){ return p.pctEconomic; } },
-        { label: '% of votes', num: true, cell: function(p){ var v = p.proxy && fin(p.proxy.votingPercent) ? p.proxy.votingPercent : p.pctVoting; return fin(v) ? pct(v) : ''; }, sort: function(p){ return p.proxy && fin(p.proxy.votingPercent) ? p.proxy.votingPercent : p.pctVoting; } },
+        { label: '% of votes', num: true, cell: function(p){ var v = votesOf(p); return fin(v) ? pct(v) : ''; }, sort: votesOf },
         { label: 'Other companies', cell: function(p){ return otherChips(p, 4); }, sort: function(p){ return otherNow(p).length; } },
         { label: 'Committees', cell: function(p){ return esc((p.committees || []).map(function(c){ return c.replace(/ Committee$/i, ''); }).join(', ')); }, sort: function(p){ return (p.committees || []).length; } }
       ];
@@ -460,7 +463,7 @@ export function renderLeadershipJs() {
         (p.occupation ? '<p><b>Main job:</b> ' + esc(p.occupation) + '</p>' : '') +
         (tenureLine(p) ? '<p><b>Tenure:</b> ' + esc(tenureLine(p)) + '</p>' : '') +
         ((p.committees || []).length ? '<p><b>Committees:</b> ' + esc(p.committees.join(', ')) + ((p.chairOf || []).length ? ' · chairs ' + esc(p.chairOf.join(', ')) : '') + '</p>' : '') +
-        '<div class="ld-detail-kpis"><div><small>Shares</small><b>' + (hold ? n0(hold.total) : p.noShares ? 'None' : '—') + '</b></div><div><small>Value</small><b>' + usd(p.value) + '</b></div><div><small>Of all shares</small><b>' + pct(p.pctEconomic) + '</b></div><div><small>Of all votes</small><b>' + pct(p.proxy && fin(p.proxy.votingPercent) ? p.proxy.votingPercent : p.pctVoting) + '</b></div></div>' +
+        '<div class="ld-detail-kpis"><div><small>Shares</small><b>' + (hold ? n0(hold.total) : p.noShares ? 'None' : '—') + '</b></div><div><small>Value</small><b>' + usd(p.value) + '</b></div><div><small>Of all shares</small><b>' + pct(p.pctEconomic) + '</b></div><div><small>Of all votes</small><b>' + pct(votesOf(p)) + '</b></div></div>' +
         (p.wasCeo ? '<p class="ld-note">Named CEO in an older filing (' + esc(p.wasCeo) + '); a newer filing names someone else.</p>' : '') +
         (p.replacedBy ? '<p class="ld-note">Was ' + esc(p.replacedBy.role) + '; a filing of ' + day(p.replacedBy.at) + ' names ' + esc(p.replacedBy.name) + '.</p>' : '') +
         (p.wasChair ? '<p class="ld-note">Listed as chair in an older filing (' + esc(p.wasChair) + '); a newer filing names someone else.</p>' : '') +

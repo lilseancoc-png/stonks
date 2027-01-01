@@ -28,9 +28,12 @@
 // visible-tab poll (five minutes on FOMC decision days) incurs no extra
 // upstream work.
 
+import { inFlight } from "../lib/in-flight.mjs";
 import { yahooFinance, withYahooTimeout } from "../lib/yahoo.mjs";
 import { marketAnalysis } from "../lib/market-analysis.mjs";
 import { metered } from "../lib/cpu-meter.mjs";
+
+const joinLive = inFlight();
 
 // Mirrors the tile set in fetchMacroBackdrop (scripts/build.mjs). The 2Y is
 // deliberately NOT in this Yahoo set: Yahoo has no cash 2Y yield index, and
@@ -238,7 +241,7 @@ async function handler(req, res) {
 
   try {
     const [quoteR, fngR, twoYR] = await Promise.allSettled([
-      withYahooTimeout(
+      joinLive(wantTape ? "tape" : "legs", () => withYahooTimeout(
         yahooFinance.quote(quoteSymbols, {
           fields: ["regularMarketPrice", "regularMarketPreviousClose", "regularMarketTime", "marketState"],
         // yahoo-finance2's current runtime schema rejects otherwise-valid
@@ -247,9 +250,9 @@ async function handler(req, res) {
         // is checked for type/finite value, so bypass the brittle SDK shape gate.
         }, { validateResult: false }),
         "macro-live",
-      ),
-      wantFng ? fetchFearGreedLive() : Promise.resolve(null),
-      fetchTreasuryTwoYear(),
+      )),
+      wantFng ? joinLive("fear", fetchFearGreedLive) : Promise.resolve(null),
+      joinLive("treasury", () => fetchTreasuryTwoYear()),
     ]);
     if (quoteR.status !== "fulfilled") throw quoteR.reason || new Error("quote failed");
     const r = quoteR.value;

@@ -183,6 +183,8 @@ const wait1 = gradeDistributions({ frozen: f2.rec, sport: 'nba', games, rows: bo
 ok(wait1.added === 0 && wait1.waiting === 1, 'not final: waits');
 const wait2 = gradeDistributions({ frozen: f2.rec, sport: 'nba', games: final, rows: past, now: NOW + 86400000 });
 ok(wait2.added === 0 && wait2.waiting === 1, 'final but no box rows stored yet: waits');
+const snapsOnly = gradeDistributions({ frozen: f2.rec, sport: 'nfl', games: final, rows: [{ game_id: 'g1', player_id: 'p1', team: 'a', date: '2026-12-11', played: true, source: 'snaps', snaps: 40, stats: { points: 0 } }, ...past], now: NOW + 86400000 });
+ok(snapsOnly.added === 0 && snapsOnly.waiting === 1, 'NFL snap counts in before the stats: waits, never graded as 0');
 const G1 = gradeDistributions({ frozen: f2.rec, sport: 'nba', games: final, rows: boxed, now: NOW + 86400000 });
 ok(G1.added === 1 && G1.voided === 1 && G1.changed === 1, 'graded; a player who did not play is voided');
 const e = G1.record.rows[0];

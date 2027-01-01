@@ -28,30 +28,34 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
       (src ? '<img alt="" referrerpolicy="no-referrer" decoding="async" loading="' + (size === 'nb-hero' ? 'eager' : 'lazy') + '" src="' + src + '">' : '') +
       (size ? logo(p.team) : '') + '</span>';
   }
-  function board(games, plays) {
-    const l = L(), players = new Map();
-    for (const g of games) {
-      const snapshot = l.props?.games?.find(x => x.game_id === g.game_id);
-      const scan = l.nbaStatPicker === 'opportunity' ? snapshot?.opportunity : snapshot;
-      if (!scan || g.status !== 'scheduled' || Date.parse(g.start_utc) <= Date.now()) continue;
-      for (const pick of scan.picks || []) {
-        if (!pick.player_id || !n(pick.threshold) || players.has(pick.player_id)) continue;
-        players.set(pick.player_id,pick);
-      }
-    }
-    if (plays) {
-      const visible = new Set(games.map(g => g.game_id));
-      for (const day of ['today','tomorrow']) for (const pick of plays.poolFor(day)) {
-        if (visible.has(pick.game_id) && !players.has(pick.player_id)) players.set(pick.player_id,pick);
-      }
-    }
-    if (!players.size) return '';
-    return '<section class="nb-board"><div class="nb-board-title"><b>Player lines</b><span>Tap a player for game history</span></div>' +
-      '<div class="nb-cards">' + [...players.values()].slice(0,16).map(p =>
-        '<button type="button" data-sp-player="' + esc(p.player_id) + '" data-nb-stat="' + esc(p.stat) + '" data-nb-side="' + esc(p.side) +
-        '" data-nb-quote="' + fmt(p.threshold) + '">' + photo(p,'nb-mini') + '<span><small>' + esc(cap(p.team) + ' vs ' + cap(p.opponent)) +
-        '</small><b>' + esc(p.player_name) + '</b><strong>' + (p.side === 'under' ? 'Under ' : 'Over ') + fmt(p.threshold) + ' ' +
-        esc(statName[p.stat] || label(p.stat)) + '</strong></span></button>').join('') + '</div></section>';
+  // The scan and manual refresh carry the ordered PrizePicks rows from
+  // Rankings. Reuse a newer Rankings visit, never tomorrow's or another market.
+  function board(games, today) {
+    const l = L(), saved = l.props?.rankings, now = Date.now();
+    if (saved?.state === 'off' || l.best?.state === 'off') return '';
+    const source = [saved, l.best].filter(b => b?.date === today && Array.isArray(b.lists?.player))
+      .sort((a, b) => Date.parse(b.generated_utc) - Date.parse(a.generated_utc))[0];
+    if (!source) return '';
+    const visible = new Map(games.filter(g => g.status === 'scheduled' && Date.parse(g.start_utc) > now)
+      .map(g => [String(g.game_id), g]));
+    const top = source.lists.player.filter(p => visible.has(String(p.game_id)) && Date.parse(p.start_utc) > now &&
+      p.player_id && p.stat && n(p.line) && (p.side === 'over' || p.side === 'under') &&
+      (l.nbaStatPicker !== 'opportunity' || ['rebounds', 'assists'].includes(p.stat))).slice(0, 3);
+    if (!top.length) return '';
+    const count = top.filter(p => p.tier === 'clears').length;
+    const verdict = !count ? 'Pass · None qualify' : count === top.length ? ['','Qualifies','Both qualify','All three qualify'][count] :
+      count === 1 ? 'First pick qualifies' : 'First two qualify';
+    const note = source.injuries && source.injuries !== 'ok' ? ' · Injuries unavailable' : '';
+    return '<section class="nb-board"><div class="nb-board-title"><b>Top ranked props</b><span>' + verdict + note + '</span></div>' +
+      '<div class="nb-cards">' + top.map(p => {
+        const g = visible.get(String(p.game_id)), team = cap(p.team), home = cap(g.home_team), away = cap(g.away_team);
+        const matchup = team && (team === home || team === away) ? team + ' vs ' + (team === home ? away : home) : away + ' @ ' + home;
+        return '<button type="button" data-sp-player="' + esc(p.player_id) + '" data-nb-stat="' + esc(p.stat) + '" data-nb-side="' + p.side +
+          '" data-nb-quote="' + fmt(p.line) + '">' + photo(p,'nb-mini') + '<span><small>' + esc(matchup) +
+          '</small><b>' + esc(p.player_name) + (p.injury?.status ? ' · ' + esc(p.injury.status) : '') +
+          '</b><strong>' + (p.side === 'under' ? 'Under ' : 'Over ') + fmt(p.line) + ' ' +
+          esc(statName[p.stat] || label(p.stat)) + '</strong></span></button>';
+      }).join('') + '</div></section>';
   }
   function start(id, from) {
     const l = L();

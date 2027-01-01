@@ -16,7 +16,7 @@
 .ap-jump { float:right; font-size:13px; font-weight:600; letter-spacing:0; padding:4px 0; min-height:28px }
 .ap-notes { max-width:95ch }
 .ap-list { list-style:none; margin:0; padding:0; border-top:1px solid var(--border) }
-.ap-row { display:grid; grid-template-columns:minmax(0,1fr) 62px 210px; gap:4px 14px; align-items:center; padding:10px 2px; border-bottom:1px solid var(--border) }
+.ap-row { display:grid; grid-template-columns:minmax(0,1fr) 84px 210px; gap:4px 14px; align-items:center; padding:10px 2px; border-bottom:1px solid var(--border) }
 .ap-row small { display:block; font-size:12px; color:var(--muted-strong); font-weight:400; line-height:1.4 }
 .ap-bet a { color:var(--text); font-weight:600; text-decoration:underline; text-decoration-color:var(--border-strong); text-underline-offset:3px }
 .ap-bet a:hover { color:var(--accent) }
@@ -25,25 +25,46 @@
 .ap-bet small b { color:var(--text); font-weight:650 }
 .ap-over { color:var(--pos) }
 .ap-under { color:var(--neg) }
-.ap-tags { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px }
+.ap-tags { display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; margin-top:2px }
 .ap-tag { font-style:normal; font-size:11.5px; font-weight:650; line-height:1.3; padding:2px 7px; border-radius:20px; border:1px solid var(--border-strong); color:var(--muted-strong) }
-.ap-clears,.ap-good { border-color:transparent; background:var(--accent-soft); color:var(--accent) }
+.ap-agree { border-color:transparent; background:var(--accent-soft); color:var(--accent) }
 .ap-hurt { border-color:var(--warn); color:var(--warn) }
+.ap-row[data-ap-row] { cursor:pointer }
+.ap-ask { font:inherit; font-size:12px; font-weight:600; color:var(--accent); background:none; border:0; padding:4px 2px; margin:-2px 0; min-height:24px; min-width:24px; cursor:pointer }
+.ap-ask::after { content:'\25BE'; margin-left:3px }
+.ap-ask[aria-expanded="true"]::after { content:'\25B4' }
+.ap-ask:hover { text-decoration:underline }
+.ap-why { grid-column:1 / -1; margin:4px 0 6px; padding:10px 14px; border:1px solid var(--border); border-radius:9px; background:var(--surface-2); font-size:13.5px; line-height:1.5; cursor:auto }
+.ap-why p { margin:0; max-width:75ch }
+.ap-why ul { list-style:none; margin:8px 0 0; padding:0 }
+.ap-why h4 { margin:12px 0 0; font-size:12.5px; font-weight:650; color:var(--muted-strong) }
+.ap-why .ap-places { margin-top:2px }
+.ap-reasons li { display:grid; grid-template-columns:56px minmax(0,1fr); gap:8px; padding:2px 0 }
+.ap-reasons b { font-size:12.5px; line-height:1.65; color:var(--muted-strong) }
+.ap-places li { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr); gap:8px; padding:4px 0; border-bottom:1px solid var(--border); font-variant-numeric:tabular-nums }
+.ap-places li:last-child { border-bottom:0 }
+.ap-places b { font-weight:600 }
+.ap-places span { color:var(--muted-strong) }
+.ap-why .ap-yes { color:var(--pos); font-weight:600 }
+.ap-why .ap-no { color:var(--neg) }
 .ap-chance { text-align:center; font-variant-numeric:tabular-nums }
+.ap-chance span small { display:block }
 .ap-chance b { font-size:16px; font-weight:650 }
 .ap-use { padding:8px 12px; border-radius:9px; background:var(--accent-soft); font-variant-numeric:tabular-nums }
 .ap-use > b { display:block; color:var(--accent); font-size:15px; font-weight:700; line-height:1.3 }
+.ap-poor { background:var(--surface-2) }
+.ap-poor > b { color:var(--muted-strong) }
 .ap-price { white-space:nowrap }
-.ap-weak { margin:22px 0 4px; font-size:14px; font-weight:650; color:var(--muted-strong) }
-.ap-weak small { font-size:12.5px; font-weight:400; color:var(--muted) }
+.ap-score { margin:0 0 10px; font-size:13.5px; line-height:1.5; max-width:95ch }
+.ap-none { margin:0; padding:16px; border:1px solid var(--border); border-radius:9px; background:var(--surface-2); line-height:1.5 }
 .ap-more { margin-top:10px; font-size:13px; font-weight:600; padding:9px 14px }
-.ap-rest { margin-top:4px }
+.ap-rest { margin-top:20px; border-top:1px solid var(--border) }
 .ap-rest summary { cursor:pointer; padding:10px 2px; font-size:14px; font-weight:600; color:var(--muted-strong) }
 .ap-notes { margin-top:20px; font-size:12.5px; line-height:1.55; color:var(--muted-strong) }
 .ap-notes p { margin:6px 0 }
 @media(min-width:1100px) {
   .ap-cols { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 40px }
-  .ap-row { grid-template-columns:minmax(0,1fr) 56px 190px }
+  .ap-row { grid-template-columns:minmax(0,1fr) 84px 180px }
   .ap-jump { display:none }
 }
 @media(max-width:620px) {
@@ -58,8 +79,11 @@
   .ap-use { grid-area:1 / 2; padding:7px }
   .ap-use > b { font-size:14px }
   .ap-word { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
-  .ap-chance { grid-area:2 / 2; display:flex; gap:4px; justify-content:center; align-items:baseline }
+  .ap-chance { grid-area:2 / 2 }
   .ap-chance b { font-size:13px }
+  .ap-chance span small { display:inline }
+  .ap-why { padding:10px 12px }
+  .ap-places li { gap:6px }
 }
 /* The phone tab row on the NBA page is a fixed grid (nba.css): one more tab. */
 @media(max-width:720px) {

@@ -211,8 +211,10 @@ ok(V.players[0].pickem_apps?.length === 3, 'the slate view carries the app lines
   eq([nr.find((r) => r.book === 'sleeper').line_checked, nr.find((r) => r.book === 'dabble').line_checked], [false, undefined], 'a row with no last_seen_at on either side is marked line_checked: false');
   eq(appLinesFor(nr, { player_name: 'Jalen Brunson', stat: 'points', start_utc: START, threshold: 25.5 }).find((x) => x.app === 'sleeper').line_checked, false, 'and the board line carries it');
   // An app line unchanged 2+ hours while the books moved lags them.
-  const s = { bk: { draftkings: [[T(1), 26.5, -110, -110, 0.5], [T(1 + PICKEM_LAG_MIN + 10), 26.5, -115, -105, 0.52]], fanduel: [[T(1), 26.5, -110, -110, 0.5]], betmgm: [[T(1), 26.5, -110, -110, 0.5]] },
+  const s = { bk: { draftkings: [[T(1), 26.5, -110, -110, 0.5], [T(1 + PICKEM_LAG_MIN + 10), 26.5, -120, -101, 0.53]], fanduel: [[T(1), 26.5, -110, -110, 0.5]], betmgm: [[T(1), 26.5, -110, -110, 0.5]] },
     pk: { sleeper: [[T(1), 22.5, -125, 100]], dabble: [[T(PICKEM_LAG_MIN), 22.5, -120, 120]] }, md: [[T(1), 27.5, 27]] };
+  const drift = { ...s, bk: { ...s.bk, draftkings: [[T(1), 26.5, -110, -110, 0.5], [T(1 + PICKEM_LAG_MIN + 10), 26.5, -115, -106, 0.52]] } };
+  eq(appRowsFromSeries(drift).map((a) => !!a.lags_books), [false, false], 'a book’s 2-point price drift (a stored step since 2026-12-28) is not a move the app missed');
   const ar = appRowsFromSeries(s);
   eq(ar.map((a) => [a.book, a.changed_utc, !!a.lags_books]), [['sleeper', T(1), true], ['dabble', T(PICKEM_LAG_MIN), false]], 'the app that last moved 2h+ before the books lags them; the one that moved since does not');
   const g = buildBookGrid({ stat: 'points', rows: [26.5, 26.5, 26.5].map((line, i) => ({ book: ['draftkings', 'fanduel', 'betmgm'][i], line, over_price: -110, under_price: -110, over_no_vig: 0.5 })), sd: { sd: 6, sd_source: 'model' }, apps: ar });
