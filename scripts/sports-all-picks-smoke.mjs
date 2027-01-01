@@ -199,6 +199,8 @@ ok(decimalAfterFee('fanduel', null) === null, 'no price, no return');
   const nfl = (box, now = after) => stepRecord({ ...first.record, sport: 'nfl' }, { games: final, box, now }).record.rows[0].result;
   const snaps = { ...stats(0), source: 'snaps', snaps: 40 };
   eq([nfl([snaps]), nfl([snaps, mate]), nfl([mate]), nfl([mate, { ...snaps, player_id: 'p8' }])], [undefined, 'loss', undefined, 'void'], 'NFL: snap counts alone are not stats, and a missing player waits for them');
+  const blank = { ...stats(8), stats: { points: null } };
+  eq([nfl([mate, blank]), nfl([mate, blank], late), nfl([mate], late)], [undefined, 'loss', 'void'], 'NFL: a blank stat waits 3 days, then counts as 0; no row after 3 days is void');
   ok(!grade({ games: new Map(), now: after }) && grade({ games: new Map(), now: after + 8 * 86400000 }) === 'void' && !grade({ games: new Map(), now: after + 8 * 86400000, sure: { games: false } }), 'the same for a game with no final score, after seven days');
   ok(grade({ games: new Map([['g1', { ...games[0], status: 'postponed' }]]) }) === 'void', 'a game called off is void');
   // The read: by game, and never "proven" early.
