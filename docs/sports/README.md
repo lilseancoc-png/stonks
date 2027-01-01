@@ -392,19 +392,46 @@ that takes that exact bet (another number is a different bet) and what it
 returns per $1 at the fair chance: the median no-vig chance of the *other*
 books, so no book grades its own price. The best one is named first.
 PrizePicks has no price, so it counts as a bet that must win 57.7% (a 2-pick
-power play pays 3x). Exchange fees are counted: Novig 0.03 x price x
-(1 - price) a contract, ProphetX 2% of winnings, Kalshi and Polymarket US from
-the venue records. The price shown is the one in the app, before the fee. A
+power play pays 3x). Exchange fees are counted: Novig 0.03 and
+ProphetX 0.025, each x price x (1 - price) a contract, Kalshi and Polymarket US
+from the venue records. The price shown is the one in the app, before the fee. A
 price that stood still for two hours while other books moved is never named
 first, and neither is one that beats the other books by 8 or more points of
 chance (`far`: a wrong price far more often than a gift). A sportsbook prop
 listed only for its price drops off when that price does not hold up here.
+Unibet (left the US) and Pinnacle (takes no US bets) are never named as a place
+to bet (`NOT_IN_US`, 2027-01-01); their prices still count in the chance.
 
-**Tags.** Clears 57.7%: the lowest of three or more books' no-vig chances is at
-or above it. Good price: the place named pays 1% or more over fair. Our model
-likes it: Best bets' `model_lean`. Player picks with neither of the first two
-sit under "Weaker picks". Moneylines with no tag are folded as "best price
-only". The page says no list has a proven edge.
+**One percent (2027-01-01).** The percent on a line is the chance its first
+place was judged on (`fair` of that offer), and "needs" is what that price has
+to win to break even after the fee (`need`), so the percent, the price and the
+tag always agree. Until then the page showed the lowest book's chance beside a
+price judged on the median, which read as a losing bet on good lines. The
+lowest book (`low`) now only decides "Clears". A second place is named only
+when it pays at least its need too, and a first place that pays less than its
+need is shown without the word "Use".
+
+**Tags.** Clears 57.7% on PrizePicks: PrizePicks takes this exact bet and the
+lowest of three or more books' no-vig chances is at or above 57.7%. Good price:
+the place named pays 1% or more over fair (a player line also needs three
+books). Our model likes it: Best bets' `model_lean`. Player picks with neither
+of the first two sit under "Weaker picks". Within a tag, the line that pays the
+most for its chance comes first. Moneylines with no tag are folded as "best
+price only". The page says no list has a proven edge.
+
+**Why? (2027-01-01).** Owner ask: "expand or click to see an explanation as to
+why it's recommended". A tap on a line (or its Why? button) opens: the price in
+words, from the line's own numbers; reasons marked For, Against or Note; and
+every place that takes the bet with what it needs. The reasons (`why`, written
+by the props scan, `lib/sports/all-picks-why.mjs`) come from stored records
+only: the last 10 games with his team against the line (60% for, 40% against, a
+tie left out and named), our forecast (never counted on a stat that did no
+better than a coin flip at real lines), Kalshi's traders at the same number,
+books that moved after PrizePicks set its line, the injury report and the
+weather; for a moneyline the team model (counted only where it leans and has
+earned it), the books' move since the first read and both teams' last 10. A
+reason never moves a percent, a tag or the order. No AI. If the reasons fail,
+the list is saved without them and the scan log says so.
 
 **Cost.** Each full props scan saves `<sport>/all-picks.json` from what it has
 just stored (no PropLine request, no AI). The page (route op `picks`) and the
@@ -837,7 +864,7 @@ else related". Read-only public data: no account, key or order. No AI call.
 
 - **Read (`lib/sports/venue-games.mjs`, `readVenueGames`).** The hourly props
   scan reads three free, keyless feeds for every game in the next 48 hours,
-  in parallel inside 25 seconds, and writes `<sport>/venue-games.json` (only
+  in parallel inside 40 seconds (25 until 2027-01-01), and writes `<sport>/venue-games.json` (only
   when a venue answered): Kalshi (`KX<league>GAME`, `SPREAD`, `TOTAL`,
   `TEAMTOTAL`; soccer per competition), Polymarket US
   (`gateway.polymarket.us/v1/sports/<id>/events`: moneyline, full alt
@@ -846,7 +873,10 @@ else related". Read-only public data: no account, key or order. No AI call.
   never in "best price" or "value"). Since 2026-12-11 Polymarket US NFL reads
   10 events a page and gamma 10 a page; a reply over the 24 MB cap halves the
   page (`venuePages`, `gammaEvents`, error label `too_large`). NFL events
-  carry about 300 markets each, so 100 a page came to 37 MB. Events are matched to stored games by
+  carry about 300 markets each, so 100 a page came to 37 MB. Since 2027-01-01
+  Kalshi's game lines and player props share one paced queue (400 ms apart, a
+  429 asked again: `pacedFetch`), because a burst lost 7 of soccer's 28
+  game-line series to HTTP 429. Events are matched to stored games by
   team (nickname, abbreviation, soccer name) and a start within 12 hours.
 - **Prices.** Tight contracts only (10c wide at most, 3c to 97c). Each bet
   keeps bid, ask, the mid as the chance and the **cost of a $1 payout after
