@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { ALL_PICKS, ALL_PICKS_VERSION, EXCHANGE_FEES, decimalAfterFee, byOffer, playerOffers, moneylineOffers, playerTier, dayPicks, pickDates, buildAllPicks, writeAllPicks, allPicksLine, allPicksView, allPicksOn, NOT_IN_US, isBest, seenIn, bestPlayerLines } from '../lib/sports/all-picks.mjs';
-import { formReason, playerWhy, moneylineWhy, recentGames, teamForm } from '../lib/sports/all-picks-why.mjs';
+import { fewGames, formReason, playerWhy, moneylineWhy, recentGames, teamForm } from '../lib/sports/all-picks-why.mjs';
 import { CLOSING_FIELDS } from '../lib/sports/closing-prices.mjs';
 import { LATE_STATS_MS } from '../lib/sports/late-stats.mjs';
 import { RECORD, emptySums, addSums, sumsOf, recordRead, stepRecord, updateAllPicksRecord, recordLine } from '../lib/sports/all-picks-record.mjs';
@@ -256,6 +256,10 @@ ok(decimalAfterFee('fanduel', null) === null, 'no price, no return');
   eq(form([20, 20, 20, 5, 5, 5, 5, 5, 5, 5]).at(0), '-', 'recent games against it');
   eq(form([13, 13, 14, 15, 10, 9], 'under', 13), null, 'four games without a tie are too few to say');
   eq(form([13, 14, 15, 10, 9, 8], 'under', 13), ['+', 'Stayed under 13 in 3 of the last 5 games (1 tie left out), averaging 11.5.'], 'a tie is left out and named');
+  const short = (values, sport = 'nba') => fewGames({ sport, rows: log(values), stat: 'points' })?.[1];
+  eq([short([20, 20, 20]), short([20], 'soccer'), short([]), short([1, 2, 3, 4, 5])], ['We have only 3 stored games with this team, too few to judge recent form.', 'We have only 1 stored match with this team, too few to judge recent form.', 'We have no stored games with this team, so there is no recent form to judge.', undefined], 'too few games to judge is said');
+  const bare = { sport: 'nba', s: null, stat: 'points', side: 'over', line: 12.5, rows: log([20, 20]), now: NOW };
+  ok(playerWhy({ ...bare, known: true }).length === 1 && !playerWhy(bare).length, 'and only when every stored season was read');
   const mixed = [...log([20, 20, 20]), ...log([5, 5, 5], 'ny').map((r) => ({ ...r, date: '2026-10-01' }))];
   ok(recentGames(mixed, { playerId: 'p1', team: 'bos', date: DATE }).length === 3 && !recentGames(mixed, { playerId: 'p1', team: 'lal', date: DATE }).length, 'only games with his team today count');
   const s = { pp: [[T(5), 12.5]], xb: { kalshi: [[T(1), 12.5, null, null, 0.66]] }, bk: { draftkings: [[T(6), 12.5, -110, -110, 0.5], [T(1), 13.5, -110, -110, 0.5]], fanduel: [[T(6), 12.5, -110, -110, 0.5], [T(1), 13.5, -110, -110, 0.5]], betmgm: [[T(6), 12.5, -110, -110, 0.5], [T(1), 13.5, -110, -110, 0.5]] } };
@@ -289,6 +293,17 @@ const build = (injuries) => buildAllPicks({ sport: 'nba', now: NOW, store: mem, 
 const rec = await build({ state: 'ok', reports: [] });
 ok(rec.version === ALL_PICKS_VERSION && rec.dates.length === 1 && rec.players[0].player === 'Alpha One' && isBest(rec.players[0]) && rec.players.at(-1).player === 'Gamma Three' && !isBest(rec.players.at(-1)) && rec.moneylines.length === 2, 'built from the stored day and the board\'s own picks');
 ok(rec.players[0].why.some(([d, t]) => d === '+' && t === 'Went over 12.5 in 5 of the last 6 games, averaging 17.5.') && rec.moneylines.every((m) => Array.isArray(m.why)) && !rec.why_failed, 'the scan saves the reasons, with the stored games read for the listed players');
+// Every listed line says something, also a player with no stored game and a
+// scan that could not read the stored games.
+const told = (r) => [...r.players, ...r.moneylines].every((x) => x.why.length && x.why.every(([d, t]) => ['+', '-', ''].includes(d) && /\.$/.test(t)));
+ok(told(rec) && /^We have no stored games with this team/.test(rec.players.at(-1).why[0][1]), 'every listed line has a reason, also for a player with no stored game');
+{
+  const key = sportsKey('player-games', { sport: 'nba', season: 2026 }), kept = objects.get(key);
+  objects.delete(key);
+  const blind = await build({ state: 'ok', reports: [] });
+  ok(told(blind) && /nothing else on record/.test(blind.players.at(-1).why[0][1]) && ![...blind.players].some((x) => x.why.some(([, t]) => /stored games/.test(t))), 'games that could not be read are never called "no games"');
+  objects.set(key, kept);
+}
 const saved = await writeAllPicks(mem, 'nba', rec);
 const line = allPicksLine('nba', rec, saved);
 ok(/3 player lines, 2 moneylines on 1 day\(s\), 2 best, \d explained/.test(line) && !/Alpha|Gamma|fanduel|over/i.test(line), 'the public log prints counts only');

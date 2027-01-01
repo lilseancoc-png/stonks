@@ -470,13 +470,14 @@ words, from the line's own numbers; reasons marked For, Against or Note; and
 every place that takes the bet with what it needs. The reasons (`why`, written
 by the props scan, `lib/sports/all-picks-why.mjs`) come from stored records
 only: the last 10 games with his team against the line (60% for, 40% against, a
-tie left out and named), our forecast (never counted on a stat that did no
-better than a coin flip at real lines), Kalshi's traders at the same number,
-books that moved after PrizePicks set its line, the injury report and the
-weather; for a moneyline the team model (counted only where it leans and has
+tie left out and named; a note says so when fewer than five are stored), our
+forecast (never counted on a stat that did no better than a coin flip at real
+lines), Kalshi's traders at the same number, books that moved after PrizePicks
+set its line, the injury report and the weather; for a moneyline the team model (counted only where it leans and has
 earned it), the books' move since the first read and both teams' last 10. A
-reason never moves a percent, a tag or the order. No AI. If the reasons fail,
-the list is saved without them and the scan log says so.
+reason never moves a percent, a tag or the order. A line with nothing else on
+record says that the price is all there is to go on. No AI. If the reasons
+fail, the list is saved without them and the scan log says so.
 
 **Cost.** Each full props scan saves `<sport>/all-picks.json` from what it has
 just stored (no PropLine request, no AI). The page (route op `picks`) and the
