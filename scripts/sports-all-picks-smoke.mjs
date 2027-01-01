@@ -6,8 +6,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { ALL_PICKS, ALL_PICKS_VERSION, EXCHANGE_FEES, decimalAfterFee, byOffer, playerOffers, moneylineOffers, playerTier, dayPicks, pickDates, buildAllPicks, writeAllPicks, allPicksLine, allPicksView, allPicksOn, NOT_IN_US, isBest, seenIn, bestPlayerLines } from '../lib/sports/all-picks.mjs';
-import { formReason, playerWhy, moneylineWhy, recentGames, teamForm } from '../lib/sports/all-picks-why.mjs';
+import { fewGames, formReason, playerWhy, moneylineWhy, recentGames, teamForm } from '../lib/sports/all-picks-why.mjs';
 import { CLOSING_FIELDS } from '../lib/sports/closing-prices.mjs';
+import { LATE_STATS_MS } from '../lib/sports/late-stats.mjs';
 import { RECORD, emptySums, addSums, sumsOf, recordRead, stepRecord, updateAllPicksRecord, recordLine } from '../lib/sports/all-picks-record.mjs';
 import { packRows } from '../lib/sports/rows.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
@@ -113,12 +114,20 @@ ok(decimalAfterFee('fanduel', null) === null, 'no price, no return');
   moneyline: [{ game_id: 'g1', team: 'ny', tier: 'better_than_fair' }, { game_id: 'g2', team: 'gs', tier: 'best_price' }] } };
   const issued = [{ from: 'board', game_id: 'g1', player_id: 'p1', player: 'Alpha One', team: 'bos', stat: 'points', side: 'over', line: 12.5, probability: 0.6 },
     { from: 'board', game_id: 'g2', player_id: 'p3', player: 'Gamma Three', team: 'gs', stat: 'points', side: 'under', line: 20.5, probability: 0.49 }];
-  const d = dayPicks({ sport: 'nba', date: DATE, games, file, best, issued, now: NOW });
+  const d = dayPicks({ sport: 'nba', date: DATE, games, file, best, issued, reports: [], now: NOW });
   const [beta, alpha] = d.players;
   eq(d.players.map((p) => p.player), ['Beta Two', 'Alpha One', 'Gamma Three'], 'the best pick, then a good price, then the app-only pick; a started game and a fair-only price are out');
   eq(alpha.from, ['board', 'best_bets'], 'one line for a bet that two lists name');
   ok(alpha.injury === 'Questionable' && alpha.stat_label === 'Points' && alpha.matchup === 'NY @ BOS', 'the injury status, stat name and game ride along');
   ok(isBest(beta) && !isBest(alpha) && alpha.offers[0].miss === 'hurt' && alpha.offers[0].edge > beta.offers[0].edge, 'a player on the injury report is never a best pick, however good the price');
+  // The report is checked for a pick that carries no status of its own, and a
+  // sport with no report at all names no player; its moneylines still can.
+  const clean = structuredClone(best); delete clean.lists.player[0].injury;
+  const people = new Map([['p1', { player_id: 'p1', name: 'Alpha One', team: 'bos' }], ['p2', { player_id: 'p2', name: 'Beta Two', team: 'lal' }]]);
+  const listed = (reports) => dayPicks({ sport: 'nba', date: DATE, games, file, best: clean, issued, people, reports, now: NOW }).players.filter((p) => p.tier !== 'app_only').map((p) => [p.player, isBest(p), p.injury || null, p.offers[0].miss || null]);
+  eq(listed([{ name: 'Alpha One', player_name: 'Alpha One', player: 'Alpha One', team: 'bos', code: 'bos', status: 'Questionable' }]), [['Beta Two', true, null, null], ['Alpha One', false, 'Questionable', 'hurt']], 'a saved pick is checked against the injury report too');
+  eq(listed([]).map((p) => p[1]), [true, true], 'a report that names neither leaves both');
+  eq(listed(null).map((p) => [p[1], p[3]]), [[false, 'report'], [false, 'report']], 'no report was read: no player is a best pick, and the reason says so');
   ok(d.players[2].tier === 'app_only' && d.players[2].offers[0].book === 'prizepicks' && d.players[2].chance === 0.49, 'a pick with no book names PrizePicks and keeps the board\'s chance');
   ok(d.moneylines[0].team === 'ny' && d.moneylines[0].team_name === 'New York Knicks' && d.moneylines[0].tier === 'good_price' && d.moneylines[1].tier === 'best_price', 'moneylines: the good price first, with the full team name');
 }
@@ -138,21 +147,32 @@ ok(decimalAfterFee('fanduel', null) === null, 'no price, no return');
   const closing = { games: { g1: { players: { 'p1|points': { bk: { fanduel: [T(0.1), 0, 0, 0, 0, 0], betmgm: [T(2), 0, 0, 0, 0, 0] } } }, lines: {} } } };
   const rows = ['fanduel', 'betmgm', 'betrivers'].map((book) => ({ book }));
   eq(rows.map(seenIn(closing, NOW).player('g1', 'p1', 'points')), [true, false, false], 'seen: a row stamped in the last 30 minutes');
+  const xb = { games: { g1: { players: { 'p1|points': { bk: {}, xb: { novig: [T(0.1), 0, 0, 0, 0, 0], prophetx: [T(2), 0, 0, 0, 0, 0] } } }, lines: { fanduel: [T(0.1)], betmgm: [T(2)] } } } };
+  eq(['novig', 'prophetx'].map((book) => seenIn(xb, NOW).player('g1', 'p1', 'points')({ book, extra: true })), [true, false], 'an extra book is looked up among the extra books');
+  ok(!seenIn(xb, NOW).player('g1', 'p1', 'points')({ book: 'novig' }), 'and never stands in for a regular one');
+  eq(['fanduel', 'betmgm', 'betrivers'].map((book) => seenIn(xb, NOW).game('g1')({ book })), [true, false, false], 'the same for a game\u2019s prices');
   closing.games.g1.players['p1|points'].bk.fanduel[CLOSING_FIELDS.player_row.length - 1] = T(0.1);
   ok(!seenIn(closing, NOW).player('g1', 'p1', 'points')(rows[0]) && seenIn(null, NOW).player('g1', 'p1', 'points')(rows[2]), 'a pulled price is not; with no such file the line history decides');
   // Every posted line is checked, on both sides, and the best one a player and game is kept.
   const people = new Map([['p1', { player_id: 'p1', name: 'Alpha One', team: 'bos' }], ['p5', { player_id: 'p5', name: 'Traded Away', team: 'den' }]]);
   const ahead = new Map([['g1', games[0]]]), better = { ...good, fanduel: at(118, 0.5) };
-  const every = (extra = {}) => bestPlayerLines({ sport: 'nba', file: { series: { 'g1|p1|assists': { bk: good }, 'g1|p1|rebounds': { bk: better }, 'g1|p5|assists': { bk: better }, 'g9|p1|assists': { bk: better }, 'g1|p1|made_up': { bk: better } } }, ahead, people, ...extra });
+  const every = (extra = {}) => bestPlayerLines({ sport: 'nba', file: { series: { 'g1|p1|assists': { bk: good }, 'g1|p1|rebounds': { bk: better }, 'g1|p5|assists': { bk: better }, 'g9|p1|assists': { bk: better }, 'g1|p1|made_up': { bk: better } } }, ahead, people, reports: [], ...extra });
   eq(every().map((p) => [p.player, p.stat, p.side, p.line]), [['Alpha One', 'rebounds', 'over', 7.5]], 'one a player and game, the one that pays most; not a player who changed teams, a game not ahead or an unknown stat');
   ok(!every({ reports: [{ player: 'Alpha One', player_name: 'Alpha One', name: 'Alpha One', team: 'bos', code: 'bos', status: 'Questionable' }] }).length, 'nor a player on the injury report');
+  ok(!every({ reports: null }).length, 'nor anyone when no report was read');
   const flip = Object.fromEntries(Object.entries(better).map(([b, [[t, line, over, under, p]]]) => [b, [[t, line, under, over, 1 - p]]]));
-  eq(bestPlayerLines({ sport: 'nba', file: { series: { 'g1|p1|assists': { bk: flip } } }, ahead, people }).map((p) => [p.side, p.edge]), [['under', every()[0].edge]], 'the same prices on the under side give the under, at the same return');
+  eq(bestPlayerLines({ sport: 'nba', file: { series: { 'g1|p1|assists': { bk: flip } } }, ahead, people, reports: [] }).map((p) => [p.side, p.edge]), [['under', every()[0].edge]], 'the same prices on the under side give the under, at the same return');
   // A moneyline is checked on both sides, also the one Best bets did not name.
   const ml = (h, a, p) => [[T(0.5), 220.5, 0.5, 4.5, 0.5, p, h, a, null]];
   const gbBest = { g1: { draftkings: ml(-120, 100, 0.53), fanduel: ml(-118, 100, 0.53), betrivers: ml(-120, 102, 0.53), betmgm: ml(-120, 122, 0.53) } };
   const d = dayPicks({ sport: 'nba', date: DATE, games, file: { series: {}, game_books: gbBest }, best: { lists: { moneyline: [{ game_id: 'g1', team: 'bos', tier: 'best_price' }] } }, now: NOW });
   ok(d.moneylines.length === 1 && d.moneylines[0].team === 'ny' && isBest(d.moneylines[0]) && d.moneylines[0].offers[0].book === 'betmgm', 'the side that is a best pick is the one listed');
+  const noList = (gbAll) => dayPicks({ sport: 'nba', date: DATE, games, file: { series: {}, game_books: gbAll }, now: NOW }).moneylines.map((r) => r.game_id + ' ' + r.team);
+  eq([noList(gbBest), noList({ ...gbBest, g2: gb.g2 })], [['g1 ny'], ['g1 ny']], 'a game no list named shows up only with a best pick');
+  const mlLead = (seen) => moneylineOffers({ gb: gbBest.g1, team: 'ny', game: games[0], now: NOW, seen: (r) => !seen.includes(r.book) }).offers.find((o) => o.book === 'betmgm');
+  eq([mlLead([]), mlLead(['draftkings']), mlLead(['betmgm'])].map((o) => [o.best, o.miss, o.others]), [[true, undefined, 3], [undefined, 'few', 2], [undefined, 'old', 3]], 'moneyline: another place the newest read did not have does not vouch, and its own price must be there');
+  const kalshi = (h) => moneylineOffers({ gb: gbBest.g1, team: 'ny', game: games[0], now: NOW, venueRow: { venues: { kalshi: { tradable: true, bets: [{ market: 'moneyline', team: 'ny', ask: 0.44, cost: 0.45 }] } } }, venueRec: { fetched_utc: T(h) } }).offers.find((o) => o.book === 'kalshi');
+  eq([kalshi(0.2), kalshi(0.75)].map((o) => [o.best, o.miss]), [[true, undefined], [undefined, 'old']], 'a Kalshi price from an older read is listed, never a best pick');
 }
 // ---- the best picks' own score
 {
@@ -165,14 +185,22 @@ ok(decimalAfterFee('fanduel', null) === null, 'no price, no return');
   ok(stepRecord(null, { picks: [pick()], now: Date.parse(START) + 1 }).added === 0, 'nothing is added once its game has started');
   const final = new Map([['g1', { ...games[0], status: 'final', home_score: 100, away_score: 104 }]]), after = Date.parse(START) + 4 * 3600000;
   const stats = (points) => ({ player_id: 'p1', game_id: 'g1', played: true, stats: { points } });
-  const won = stepRecord(first.record, { games: final, statRow: () => stats(15), now: after }).record;
+  const won = stepRecord(first.record, { games: final, box: [stats(15)], now: after }).record;
   eq(won.rows.map((r) => r.result), ['win', 'win'], 'graded from the stored score');
   near(won.rows[0].profit, 1 / 0.4717 - 1, 'a win pays what the price paid after fees');
-  ok(stepRecord(first.record, { games: final, statRow: () => stats(9), now: after }).record.rows[0].profit === -1, 'a loss costs the stake');
-  const tied = stepRecord(stepRecord(null, { picks: [pick({ line: 12 })], now: NOW }).record, { games: final, statRow: () => stats(12), now: after }).record;
+  ok(stepRecord(first.record, { games: final, box: [stats(9)], now: after }).record.rows[0].profit === -1, 'a loss costs the stake');
+  const tied = stepRecord(stepRecord(null, { picks: [pick({ line: 12 })], now: NOW }).record, { games: final, box: [stats(12)], now: after }).record;
   ok(tied.rows[0].result === 'push' && tied.rows[0].profit === 0 && tied.sums.all.tie === 1, 'a tie returns it');
   const grade = (opts) => stepRecord(first.record, { games: final, now: after, ...opts }).record.rows[0].result;
-  ok(!grade({}) && grade({ now: after + 48 * 3600000 }) === 'void' && !grade({ now: after + 48 * 3600000, sure: { rows: false } }), 'a missing box line waits 48 hours, then is void; never when the file did not load');
+  const mate = { ...stats(8), player_id: 'p9' }, late = after + LATE_STATS_MS;
+  ok(!grade({}) && grade({ now: late }) === 'void' && !grade({ now: late, sure: { rows: false } }), 'a game with no box score waits 3 days, then is void; never when the file did not load');
+  ok(grade({ box: [mate] }) === 'void', 'NBA: the box score is in and he is not: he did not play');
+  // NFL: snap counts first (every stat 0), the stats hours later.
+  const nfl = (box, now = after) => stepRecord({ ...first.record, sport: 'nfl' }, { games: final, box, now }).record.rows[0].result;
+  const snaps = { ...stats(0), source: 'snaps', snaps: 40 };
+  eq([nfl([snaps]), nfl([snaps, mate]), nfl([mate]), nfl([mate, { ...snaps, player_id: 'p8' }])], [undefined, 'loss', undefined, 'void'], 'NFL: snap counts alone are not stats, and a missing player waits for them');
+  const blank = { ...stats(8), stats: { points: null } };
+  eq([nfl([mate, blank]), nfl([mate, blank], late), nfl([mate], late)], [undefined, 'loss', 'void'], 'NFL: a blank stat waits 3 days, then counts as 0; no row after 3 days is void');
   ok(!grade({ games: new Map(), now: after }) && grade({ games: new Map(), now: after + 8 * 86400000 }) === 'void' && !grade({ games: new Map(), now: after + 8 * 86400000, sure: { games: false } }), 'the same for a game with no final score, after seven days');
   ok(grade({ games: new Map([['g1', { ...games[0], status: 'postponed' }]]) }) === 'void', 'a game called off is void');
   // The read: by game, and never "proven" early.
@@ -180,6 +208,9 @@ ok(decimalAfterFee('fanduel', null) === null, 'no price, no return');
   eq([[], many(20, 0.9), many(40, 0.5), many(40, 0.9), many(400, 0.7), many(40, 0.1), many(40, 0.9, 5)].map((r) => recordRead(sumsOf(r)).state), ['none', 'few', 'open', 'ahead', 'proven', 'behind', 'few'], 'the states');
   const rd = recordRead(sumsOf(many(100, 0.6)));
   near(rd.return, 0.2, 'return per $1'); near(rd.high - rd.return, 1.984 * Math.sqrt(0.96 * 100 / 99) / 10, 'with one bet a game its range is the plain 95% range');
+  // Ten games, five won: profit sd 1, so a half width of 2.262 x sqrt(10 / 9) / sqrt(10).
+  const ten = recordRead(sumsOf(many(10, 0.5)));
+  near(ten.high - ten.return, 2.262 * Math.sqrt(1 / 9), 'few games make the range wider (G / (G - 1))', 0.005);
   ok(recordRead(sumsOf(many(100, 0.6, 20))).games === 20 && addSums(sumsOf(many(10, 0.5)), sumsOf(many(20, 0.5))).n === 30 && sumsOf([{ result: 'void' }]).n === 0 && emptySums().n === 0, 'sums add up; a void bet is no bet');
   // Old days fold into sums; the score keeps them.
   const old = [...Array.from({ length: RECORD.keep }, (_, i) => ({ ...many(1, 1)[0], date: '2026-11-01', game_id: 'o' + i, start_utc: T(900) })), { ...won.rows[0], date: '2026-11-02' }];
@@ -193,8 +224,16 @@ ok(decimalAfterFee('fanduel', null) === null, 'no price, no return');
   ok(one.added === 2 && one.summary.open === 2 && /2 added, 0 graded, 2 waiting$/.test(recordLine('nba', one)), 'only best picks are kept; counts only in the log');
   const two = await updateAllPicksRecord({ store: file, load, sport: 'nba', now: after });
   ok(two.graded === 2 && two.summary.sums.all.won === 2 && two.summary.sums.player.n === 1 && two.summary.sums.moneyline.n === 1 && JSON.parse(disk.get(key)).rows.length === 2, 'a scan with no new list still grades');
+  // The whole game's box lines are read, not only his: a teammate's stats say they have landed.
+  const nflDisk = new Map(), nflStore = { rawGet: async (k) => nflDisk.get(k) ?? null, rawPut: async (k, v) => { nflDisk.set(k, Buffer.from(v)); } };
+  const nflStep = (rows, now) => updateAllPicksRecord({ store: nflStore, load: async (kind) => (kind === 'player-games' ? packRows(rows) : files[kind] ?? null), sport: 'nfl', rec: now ? null : { players: [pick()], moneylines: [] }, best: isBest, now: now || NOW });
+  eq([(await nflStep([])).added, (await nflStep([snaps], after)).graded, (await nflStep([snaps, mate], after)).graded], [1, 0, 1], 'NFL on a store: waits on snap counts alone, graded once the stats are in');
   disk.set(key, Buffer.from('{"rows":"?"}'));
   await assert.rejects(updateAllPicksRecord({ store: file, load, sport: 'nba', rec: list, best: isBest, now: NOW }), /invalid/); passed++;
+  const old1 = JSON.stringify({ version: 'all-picks-record-0', rows: [], sums: {} });
+  disk.set(key, Buffer.from(old1));
+  await assert.rejects(updateAllPicksRecord({ store: file, load, sport: 'nba', rec: list, best: isBest, now: NOW }), /invalid/); passed++;
+  ok(String(disk.get(key)) === old1, 'a score kept under another version is an error and is left as it was');
 }
 // ---- a price far from every other book is a wrong price until checked
 {
@@ -217,6 +256,10 @@ ok(decimalAfterFee('fanduel', null) === null, 'no price, no return');
   eq(form([20, 20, 20, 5, 5, 5, 5, 5, 5, 5]).at(0), '-', 'recent games against it');
   eq(form([13, 13, 14, 15, 10, 9], 'under', 13), null, 'four games without a tie are too few to say');
   eq(form([13, 14, 15, 10, 9, 8], 'under', 13), ['+', 'Stayed under 13 in 3 of the last 5 games (1 tie left out), averaging 11.5.'], 'a tie is left out and named');
+  const short = (values, sport = 'nba') => fewGames({ sport, rows: log(values), stat: 'points' })?.[1];
+  eq([short([20, 20, 20]), short([20], 'soccer'), short([]), short([1, 2, 3, 4, 5])], ['We have only 3 stored games with this team, too few to judge recent form.', 'We have only 1 stored match with this team, too few to judge recent form.', 'We have no stored games with this team, so there is no recent form to judge.', undefined], 'too few games to judge is said');
+  const bare = { sport: 'nba', s: null, stat: 'points', side: 'over', line: 12.5, rows: log([20, 20]), now: NOW };
+  ok(playerWhy({ ...bare, known: true }).length === 1 && !playerWhy(bare).length, 'and only when every stored season was read');
   const mixed = [...log([20, 20, 20]), ...log([5, 5, 5], 'ny').map((r) => ({ ...r, date: '2026-10-01' }))];
   ok(recentGames(mixed, { playerId: 'p1', team: 'bos', date: DATE }).length === 3 && !recentGames(mixed, { playerId: 'p1', team: 'lal', date: DATE }).length, 'only games with his team today count');
   const s = { pp: [[T(5), 12.5]], xb: { kalshi: [[T(1), 12.5, null, null, 0.66]] }, bk: { draftkings: [[T(6), 12.5, -110, -110, 0.5], [T(1), 13.5, -110, -110, 0.5]], fanduel: [[T(6), 12.5, -110, -110, 0.5], [T(1), 13.5, -110, -110, 0.5]], betmgm: [[T(6), 12.5, -110, -110, 0.5], [T(1), 13.5, -110, -110, 0.5]] } };
@@ -246,18 +289,39 @@ put('players', { sport: 'nba' }, { schema_version: 1, players: [{ player_id: 'p1
 put('player-games', { sport: 'nba', season: 2026 }, { schema_version: 1, sport: 'nba', season: 2026, ...packRows([20, 20, 20, 5, 20, 20].map((v, i) => ({ player_id: 'p1', game_id: 'x' + i, team: 'bos', played: true, date: '2026-12-0' + (i + 1), stats: { points: v } }))) });
 objects.set(sportsKey('line-history', { sport: 'nba', date: DATE }), gzipSync(JSON.stringify({ schema_version: 1, sport: 'nba', date: DATE, ...file })));
 const board = { games: [{ game_id: 'g2', start_utc: LATE, picks: [{ game_id: 'g2', player_id: 'p3', player_name: 'Gamma Three', team: 'gs', stat: 'points', side: 'under', threshold: 20.5, market: { probability: 0.49 } }] }, { game_id: 'g3', start_utc: games[2].start_utc, picks: [{ player_id: 'p1' }] }] };
-const rec = await buildAllPicks({ sport: 'nba', now: NOW, store: mem, load: recordLoader(mem), env: {}, view: board });
+const build = (injuries) => buildAllPicks({ sport: 'nba', now: NOW, store: mem, load: recordLoader(mem), env: {}, view: board, injuries });
+const rec = await build({ state: 'ok', reports: [] });
 ok(rec.version === ALL_PICKS_VERSION && rec.dates.length === 1 && rec.players[0].player === 'Alpha One' && isBest(rec.players[0]) && rec.players.at(-1).player === 'Gamma Three' && !isBest(rec.players.at(-1)) && rec.moneylines.length === 2, 'built from the stored day and the board\'s own picks');
 ok(rec.players[0].why.some(([d, t]) => d === '+' && t === 'Went over 12.5 in 5 of the last 6 games, averaging 17.5.') && rec.moneylines.every((m) => Array.isArray(m.why)) && !rec.why_failed, 'the scan saves the reasons, with the stored games read for the listed players');
+// Every listed line says something, also a player with no stored game and a
+// scan that could not read the stored games.
+const told = (r) => [...r.players, ...r.moneylines].every((x) => x.why.length && x.why.every(([d, t]) => ['+', '-', ''].includes(d) && /\.$/.test(t)));
+ok(told(rec) && /^We have no stored games with this team/.test(rec.players.at(-1).why[0][1]), 'every listed line has a reason, also for a player with no stored game');
+{
+  const key = sportsKey('player-games', { sport: 'nba', season: 2026 }), kept = objects.get(key);
+  objects.delete(key);
+  const blind = await build({ state: 'ok', reports: [] });
+  ok(told(blind) && /nothing else on record/.test(blind.players.at(-1).why[0][1]) && ![...blind.players].some((x) => x.why.some(([, t]) => /stored games/.test(t))), 'games that could not be read are never called "no games"');
+  objects.set(key, kept);
+}
 const saved = await writeAllPicks(mem, 'nba', rec);
 const line = allPicksLine('nba', rec, saved);
 ok(/3 player lines, 2 moneylines on 1 day\(s\), 2 best, \d explained/.test(line) && !/Alpha|Gamma|fanduel|over/i.test(line), 'the public log prints counts only');
+// A failed injury read, and a sport that has no report (soccer's read says `none`).
+for (const injuries of [null, { state: 'ok', none: true, reports: [] }]) {
+  const blind = await build(injuries);
+  ok(!rec.no_report && blind.no_report === true && !blind.players.some(isBest) && blind.players.some((p) => p.offers[0].miss === 'report') && blind.moneylines.length === rec.moneylines.length && /no injury report: no player can be best/.test(allPicksLine('nba', blind, saved)), 'no injury report: no player is a best pick, and the record and the log say so');
+}
 {
   reads = 0;
   const v = await allPicksView(mem, { now: NOW + 10 * 60000, env: {} });
   ok(reads === 4 && v.state === 'ok' && v.players.length === 3 && v.sports.nba.age_minutes === 10 && !v.sports.nba.old && v.sports.mlb.state === 'none', 'four store reads for every sport');
   const later = await allPicksView(mem, { now: Date.parse(START) + 60000, env: {} });
   ok(later.players.every((p) => p.game_id === 'g2') && later.sports.nba.old, 'a game that started is gone, an old record says so');
+  const from = async (over) => { const was = objects.get(sportsKey('all-picks', { sport: 'nba' })); put('all-picks', { sport: 'nba' }, { ...rec, ...over }); const x = await allPicksView(mem, { now: NOW, env: {} }); objects.set(sportsKey('all-picks', { sport: 'nba' }), was); return x; };
+  const other = await from({ version: 'all-picks-1' }), blind = await from({ no_report: true });
+  ok(other.state === 'none' && !other.players.length && !other.moneylines.length, 'a list saved under another version is not shown');
+  ok(blind.sports.nba.no_report === true && !('no_report' in v.sports.nba), 'the view passes on that no injury report was read');
   ok((await allPicksView(mem, { now: NOW + 40 * 3600000, env: {} })).state === 'none', 'a record past 36 hours is not shown');
   ok((await allPicksView(mem, { now: NOW, env: { SPORTS_ALL_PICKS: '0' } })).state === 'off' && !allPicksOn({ SPORTS_ALL_PICKS: ' 0 ' }) && allPicksOn({}), 'the switch turns it off');
   ok((await allPicksView({ rawGet: async () => { throw new Error('down'); } }, { now: NOW, env: {} })).state === 'unavailable', 'a failed read says unavailable, never "no picks"');
@@ -309,12 +373,16 @@ ok(/3 player lines, 2 moneylines on 1 day\(s\), 2 best, \d explained/.test(line)
     ok(/We left it out of the best picks because only 2 other places price this exact bet\./.test(row('New York Knicks')) && /you lose about \d+¢ per \$1/.test(row('Golden State')), 'a line that fell short says why');
     ok(!/undefined|NaN|\[object/.test(h.replace(/data-[a-z-]+="[^"]*"/g, '')), 'no broken value in any explanation');
     // Every other reason a place can fall short has its own words.
-    for (const [miss, tag, words] of [['old', 'Price may be gone', /may be gone\./], ['low', 'Not all agree', /do not all agree: the lowest says 50\.0%\./], ['chance', 'Long shot', /less than 40% of the time\./], ['hurt', 'Injury report', /on the injury report\./], ['edge', 'About even', /too little to matter\./]]) {
+    for (const [miss, tag, words] of [['old', 'Price may be gone', /may be gone\./], ['low', 'Not all agree', /do not all agree: the lowest says 50\.0%\./], ['chance', 'Long shot', /less than 40% of the time\./], ['hurt', 'Injury report', /on the injury report\./], ['report', 'Injuries not checked', /no injury report to check the player against\./], ['edge', 'About even', /too little to matter\./]]) {
       const was = beta.offers; beta.offers = [{ ...was[0], best: undefined, miss }];
       h = page.html(); const x = row('Beta Two');
       ok(x.includes('<i class="ap-tag">' + tag + '</i>') && words.test(x) && !/Use </.test(x), 'not a best pick: ' + miss);
       beta.offers = was;
     }
+    ok(!/We have no injury report/.test(h), 'a sport whose report was read says nothing about it');
+    data.sports.nba.no_report = true; data.sports.nfl.no_report = true; h = page.html();
+    ok(/is not on the injury report\. We have no injury report for NBA right now, so no player there can be one\.</.test(h), 'one with no report says so, and a sport with only moneylines is left out');
+    delete data.sports.nba.no_report; delete data.sports.nfl.no_report;
     page.state.open.clear();
     // Our own score, good or bad, in one line.
     ok(/Our score:<\/b> none graded yet/.test(page.html()), 'no graded pick yet says so');

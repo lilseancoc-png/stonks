@@ -52,7 +52,7 @@ export function sportsAllPicks(host, doc, { escape, team, api, fmtTime, zone, se
     if (o.far) return 'Too good, check it';
     if (!isNum(o.edge)) return 'Nothing to compare';
     if (o.edge < 0) return o.kind === 'pickem' ? 'Chance too low' : 'Pays too little';
-    return { old: 'Price may be gone', few: few(o), low: 'Not all agree', chance: 'Long shot', hurt: 'Injury report' }[o.miss] || 'About even';
+    return { old: 'Price may be gone', few: few(o), low: 'Not all agree', chance: 'Long shot', hurt: 'Injury report', report: 'Injuries not checked' }[o.miss] || 'About even';
   }
   const price = (o) => (isNum(o.cents) ? String(o.cents).replace(/\.0$/, '') + '¢' : o.price == null ? '' : (o.price > 0 ? '+' : '−') + Math.abs(o.price));
   const place = (o) => escape(o.name) + (price(o) ? ' ' + price(o) : '');
@@ -96,7 +96,7 @@ export function sportsAllPicks(host, doc, { escape, team, api, fmtTime, zone, se
     else if (o.best) out.push('It is a best pick because all ' + o.others + ' others at this ' + (r.player ? 'line' : 'game') + ' agree: even the lowest says ' + pc(o.low, true) + '.');
     else if (o.edge >= 0) {
       const miss = { old: 'the price was not in our newest read and may be gone', few: (o.others ? 'only ' + o.others + ' other' + (o.others === 1 ? ' place prices' : ' places price') : 'nobody else prices') + ' this exact ' + (r.player ? 'line' : 'bet'),
-        low: 'the others do not all agree: the lowest says ' + pc(o.low ?? 0, true), chance: 'it wins less than 40% of the time', hurt: 'the player is on the injury report' }[o.miss] || 'it pays back too little to matter';
+        low: 'the others do not all agree: the lowest says ' + pc(o.low ?? 0, true), chance: 'it wins less than 40% of the time', hurt: 'the player is on the injury report', report: 'we had no injury report to check the player against' }[o.miss] || 'it pays back too little to matter';
       out.push('We left it out of the best picks because ' + miss + '.');
     }
     return out.join(' ');
@@ -179,6 +179,7 @@ export function sportsAllPicks(host, doc, { escape, team, api, fmtTime, zone, se
     const show = (r) => inSport(r) && (S.day === 'all' || dayWord(r.start_utc) === S.day), books = myBooks();
     const rows = both.filter(show), all = mine(rows, books), best = all.filter((r) => r.best), rest = all.filter((r) => !r.best), players = rest.filter((r) => r.player), money = rest.filter((r) => !r.player);
     const hidden = rows.length - all.length, elsewhere = rows.filter((r) => r.offers[0].best).length - best.length, cut = S.all ? best : best.slice(0, FIRST);
+    const unread = has.filter(([s]) => data.sports[s]?.no_report && P.some((r) => r.sport === s));
     // A list past its time holds no best pick (allPicksView), so say that instead.
     const old = !best.length && !elsewhere && has.filter(([s]) => S.sport === 'all' || s === S.sport).every(([s]) => data.sports[s]?.old);
     return '<div class="ap-top">' + (has.length > 1 ? seg('data-ap-sport', [['all', 'All']].concat(has), S.sport, 'Sport') : '') +
@@ -192,7 +193,7 @@ export function sportsAllPicks(host, doc, { escape, team, api, fmtTime, zone, se
         (players.length ? '<section><h2>Player picks <span>' + players.length + '</span>' + (players.length > 3 && money.length ? '<button type="button" class="sp-link ap-jump" data-ap="jump">Moneylines \u2193</button>' : '') + '</h2>' + list(players) + '</section>' : '') +
         (money.length ? '<section><h2 id="ap-money" tabindex="-1">Moneylines <span>' + money.length + '</span></h2>' + list(money) + '</section>' : '') + '</div></details>' : '') +
       '<div class="ap-notes"><p><b>No list has a proven edge yet.</b> Research and paper picks only. Tap a line to see why it is here.</p>' +
-      '<p>A <b>best pick</b> has to pass all of this: the price pays 2% or more going by the middle of the other prices; at least 3 other places price the same bet, and even the lowest of them says it pays; it wins 40% of the time or more; the price was in our newest read; and the player is not on the injury report.</p>' +
+      '<p>A <b>best pick</b> has to pass all of this: the price pays 2% or more going by the middle of the other prices; at least 3 other places price the same bet, and even the lowest of them says it pays; it wins 40% of the time or more; the price was in our newest read; and the player is not on the injury report.' + (unread.length ? ' We have no injury report for ' + unread.map(([, n]) => n).join(' or ') + ' right now, so no player there can be one.' : '') + '</p>' +
       '<p>We chose that bar on player lines from December 3 to 19, 2026, almost all of them NBA: 286 bets at closing prices returned 12\u00a2 per $1, likely between 1\u00a2 and 24\u00a2. We found it on those same games, so it is promising and not proof. There were too few NFL lines and moneylines to check.</p>' +
       '<p><b>Chance</b> is the middle of the other sportsbooks\u2019 prices with their cut taken out. <b>Needs</b> is how often the bet has to win at the price shown to break even, fees included. PrizePicks needs two or more picks in an entry, and each has to win 57.7% of the time.</p>' +
       (none.length ? '<p>No picks right now: ' + none.map(([, n]) => n).join(', ') + '.</p>' : '') + '</div>';

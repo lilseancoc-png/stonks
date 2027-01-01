@@ -425,14 +425,16 @@ of this holds (`judge`, at the place named first):
 - its price, and each price that vouches for it, was in the newest read
   (`seenIn`, from the closing-prices file), is not old and is not far from the
   others;
-- a player is not on the injury report.
+- a player is not on the injury report. When no report was read for a sport, or
+  it has none (soccer), no player there is a best pick (`no_report` on that
+  sport); its moneylines still can be.
 
 Every posted line of every player is checked on both sides (`bestPlayerLines`),
 and both sides of every moneyline, not only what other lists named. One best
 pick a player and game, one a game for moneylines. Best picks lead the page, the
 one that pays most for its chance first; only they say "Use". Everything else is
 folded as "other picks we do not recommend", each with what it lacked (`miss`:
-few, old, edge, low, chance, hurt). A list past 90 minutes holds no best pick.
+few, old, edge, low, chance, hurt, report). A list past 90 minutes holds no best pick.
 On a day with none, the page says so.
 
 **What supports the bar, and what does not.** Replayed on the stored closing
@@ -447,12 +449,14 @@ figure of 483 bets left Polymarket US's fee out and is not used.
 **Its own score (`lib/sports/all-picks-record.mjs`).** Each best pick is kept in
 `<sport>/all-picks-record.json` at its first listing, at that price and place,
 and graded after the game by the Best bets rules (a player who did not play is
-void, a tie returns the stake). Profit per $1 is 1 / `need` - 1, fees paid. A box
-line may come up to 48 hours late; a file that did not load never voids a bet.
-The page shows the score in one line, good or bad: too few to judge under 30
-bets or 10 games, "ahead so far, not proven" from 30 when the whole 95% range is
-above zero, "ahead over N bets" from 300, "these have lost so far" when the
-whole range is below zero. Graded rows past 4,000 fold into sums by whole dates.
+void, a tie returns the stake). Profit per $1 is 1 / `need` - 1, fees paid. A
+player's stats may come up to 3 days late (`late-stats.mjs`, the one rule every
+Sports record uses: NFL snap counts can land before the stats, and every player
+then reads 0); a file that did not load never voids a bet. The page shows the
+score in one line, good or bad: too few to judge under 30 bets or 10 games,
+"ahead so far, not proven" from 30 when the whole 95% range is above zero,
+"ahead over N bets" from 300, "these have lost so far" when the whole range is
+below zero. Graded rows past 4,000 fold into sums by whole dates.
 
 **Tags (`tier`, before best picks).** clears: PrizePicks takes this exact bet and
 the lowest of three or more books' no-vig chances is at or above 57.7%.
@@ -466,13 +470,14 @@ words, from the line's own numbers; reasons marked For, Against or Note; and
 every place that takes the bet with what it needs. The reasons (`why`, written
 by the props scan, `lib/sports/all-picks-why.mjs`) come from stored records
 only: the last 10 games with his team against the line (60% for, 40% against, a
-tie left out and named), our forecast (never counted on a stat that did no
-better than a coin flip at real lines), Kalshi's traders at the same number,
-books that moved after PrizePicks set its line, the injury report and the
-weather; for a moneyline the team model (counted only where it leans and has
+tie left out and named; a note says so when fewer than five are stored), our
+forecast (never counted on a stat that did no better than a coin flip at real
+lines), Kalshi's traders at the same number, books that moved after PrizePicks
+set its line, the injury report and the weather; for a moneyline the team model (counted only where it leans and has
 earned it), the books' move since the first read and both teams' last 10. A
-reason never moves a percent, a tag or the order. No AI. If the reasons fail,
-the list is saved without them and the scan log says so.
+reason never moves a percent, a tag or the order. A line with nothing else on
+record says that the price is all there is to go on. No AI. If the reasons
+fail, the list is saved without them and the scan log says so.
 
 **Cost.** Each full props scan saves `<sport>/all-picks.json` from what it has
 just stored (no PropLine request, no AI). The page (route op `picks`) and the
