@@ -353,7 +353,7 @@ for (const injuries of [null, { state: 'ok', none: true, reports: [] }]) {
     ok(/Over 12\.5 Points/.test(row('Alpha One')) && /Use <\/span>FanDuel <span class="ap-price">−125</.test(row('Alpha One')) && /All 3 others agree/.test(row('Alpha One')), 'a pick reads: player, bet, the sportsbook to use, its price and who agrees');
     ok(/New York Knicks to win/.test(h) && /FanDuel <span class="ap-price">\+185/.test(h) && /Only 2 to compare/.test(row('New York Knicks')), 'a moneyline names the team and the book, and says what it lacked');
     ok(/href="\/\?tab=sports-nba&player=p1"/.test(h) && /data-ap-sport="nfl"/.test(h) && !/data-ap-sport="mlb"/.test(h) && /No picks right now: MLB, Soccer\./.test(h), 'player links; only sports with picks get a button');
-    ok(/No list has a proven edge yet/.test(h) && /promising and not proof/.test(h) && /too few NFL lines and moneylines to check/.test(h) && /PrizePicks needs two or more picks/.test(h), 'the honest lines and the PrizePicks rule are on the page');
+    ok(/No list has a proven edge yet/.test(h) && /This bar is not proven/.test(h) && /286 bets at closing prices, \+12¢ per \$1/.test(h) && /187 bets came to −4¢ per \$1/.test(h) && !/promising/.test(h) && /too few NFL lines and moneylines to check/.test(h) && /PrizePicks needs two or more picks/.test(h), 'the honest lines and the PrizePicks rule are on the page');
     ok(/data-ap-day="Today"/.test(h) && /Sun, Dec 13/.test(h), 'days are offered when there is more than one');
     // The percent, the price and the words agree on every line, and a second
     // place is offered only when it is a best pick too (the faults of Dec 31).
