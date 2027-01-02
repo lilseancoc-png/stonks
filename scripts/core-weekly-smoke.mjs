@@ -299,6 +299,9 @@ ok("a fund with no history at all: the part waits a day, never longer, and one t
   assert.deepEqual(moves(go(b, "2027-01-13")), [1, 0, 0]); assert.deepEqual(b.state.engines.trend.core.parts[1].hold, ["TLT"]); assert.match(b.record.open.find((t) => t.symbol === "TLT").tradeId, /-P2$/);
   const c = book(); go(c, "2027-01-04"); go(c, "2027-01-11", { views: without(weak("2027-01-11"), "TLT") }); go(c, "2027-01-12", { views: without(weak("2027-01-12"), "TLT") });
   go(c, "2027-02-08", { views: without(weak("2027-02-08"), "TLT") }); assert.equal(c.state.engines.trend.core.parts[1].asOf, "2027-02-05", "missing last time too: no wait");
+  // Not launched yet and never asked for: the last reading did not name it, and still nothing waits.
+  const e = book(); for (const d of ["2027-01-04", "2027-01-11"]) run(e, d, { engines: ["trend"], views: without(funds(d, {}, NEVER), "TLT") }); const pe = () => e.state.engines.trend.core.parts[1]; assert.equal(pe().asOf, "2027-01-08"); assert.equal(pe().reads.missing, undefined); assert.ok(!pe().had.includes("TLT") && pe().had.includes("QQQ"));
+  go(e, "2027-02-08", { views: without(weak("2027-02-08"), "TLT") }); assert.equal(pe().asOf, "2027-02-05"); assert.deepEqual(pe().reads.missing, ["TLT"]); assert.equal(e.state.engines.trend.core.had, undefined);
 });
 
 ok("SPY's own month-end close is late: the month-end part waits, and a check is never logged twice", () => {
@@ -359,6 +362,11 @@ ok("the site's history test: a lot sold in part counts for what is left, and one
   const go = (weekly) => runBacktest({ series, isEtf: (s) => ["SPY", "QQQ", "TLT"].includes(s), from: DAYS[300], engines: ["momentum"], control: 0, fred: { DFF: { t: DAYS, v: DAYS.map(() => 0) } }, specs: { ...ENGINES, momentum: { ...ENGINES.momentum, sectorSwitch: false, volTarget: null, resize: null, weekly } } }).engines.momentum;
   const month = go(null), one = go({ from: CORE_WEEKLY.from, days: [0] }), four = go(CORE_WEEKLY);
   assert.deepEqual(one.core, month.core); assert.ok(month.core.swaps > 10 && four.core.swaps > month.core.swaps, `${month.core.swaps} ${four.core.swaps}`);
+  // Years the exchange calendar does not cover (the long history tests): no check is taken for a late one, so part 1 alone is still the monthly rule, trade for trade.
+  const OLD = []; for (let d = Date.parse("2010-01-01T12:00:00Z"); OLD.length < DAYS.length; d += 864e5) if (![0, 6].includes(new Date(d).getUTCDay())) OLD.push(new Date(d).toISOString().slice(0, 10));
+  assert.equal(previousTradingDate("2010-03-01"), null); const past = Object.fromEntries(Object.entries(series).map(([k, v]) => [k, v.map((b, i) => ({ ...b, t: OLD[i] }))]));
+  const old = (weekly) => runBacktest({ series: past, isEtf: (x) => ["SPY", "QQQ", "TLT"].includes(x), from: OLD[300], engines: ["momentum"], control: 0, fred: { DFF: { t: OLD, v: OLD.map(() => 0) } }, specs: { ...ENGINES, momentum: { ...ENGINES.momentum, sectorSwitch: false, volTarget: null, resize: null, weekly } } }).engines.momentum;
+  assert.deepEqual(old({ from: "2011-01-03", days: [0] }).core, old(null).core);
   // Counted at its first size, a lot its parts left one by one would read as more money than the engine has.
   assert.ok(four.core.invested > 85 && four.core.invested <= month.core.invested, `${four.core.invested}% invested, ${month.core.invested}% monthly`);
 });
