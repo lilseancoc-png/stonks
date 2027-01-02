@@ -547,8 +547,12 @@ await ok("an expired hand option Webull never priced on its last day closes at i
   }
   // The day's price counts only once the day is over in the stock's file.
   const day = { t: ["2027-01-14", EXP_YMD], c: [1, 103] }, w = await gone();
-  for (const f of [null, "down", file(103, { priceSeries: day, quoteAsOf: `${EXP_YMD}T20:30:00.000Z` }), file(103, { priceSeries: { t: ["2027-01-14", "2027-01-19"], c: [1, 2] } }), file(null), { AAA: {} }]) { w.files = f; await w.run(AFTER[0], [], [sold(FLO)]); assert.equal(view(w).open.length, 1); assert.equal(w.record.expired, undefined); }
-  w.files = file(103, { priceSeries: day, quoteAsOf: `${EXP_YMD}T21:00:00.000Z` }); await w.run(AFTER[1], [], [sold(FLO)]); assert.equal(view(w).closed[0].atClose, true);
+  let rounds = 0; const next = () => new Date(Date.parse(AFTER[0]) + rounds * 180000).toISOString();
+  for (const f of [null, "down", file(103, { priceSeries: day, quoteAsOf: `${EXP_YMD}T20:30:00.000Z` }), file(103, { priceSeries: { t: ["2027-01-14", "2027-01-19"], c: [1, 2] } }), file(null), { AAA: {} }]) {
+    // Each round gets its own time: a run under a minute after the last one is skipped and would read no file.
+    w.files = f; await w.run(next(), [], [sold(FLO)]); assert.equal(w.reads.files, ++rounds, "every round reads the file"); assert.equal(view(w).open.length, 1); assert.equal(w.record.expired, undefined);
+  }
+  w.files = file(103, { priceSeries: day, quoteAsOf: `${EXP_YMD}T21:00:00.000Z` }); await w.run(next(), [], [sold(FLO)]); assert.equal(w.reads.files, rounds + 1); assert.equal(view(w).closed[0].atClose, true);
   // Two weeks later a split could have moved the stock's saved prices: not used, not read.
   const x = await gone(), n = x.reads.files; x.files = file(103); await x.run("2027-02-01T15:12:00Z", [], [sold(FLO)]); assert.equal(view(x).open.length, 1); assert.equal(x.reads.files, n);
   // A put, and a spread with one leg sold short; a contract that still trades is left alone.
