@@ -1666,9 +1666,16 @@ async function webullMirror(req, res) {
       // left over. The run is done: a lost lease only means it is not written.
       const found = known ? ownerSells?.updates() || [] : [];
       // An option the Owner held to its expiry leaves Webull without an order:
-      // its last price there closes it in their record (2026-12-29).
+      // its last price there closes it in their record (2026-12-29), or its
+      // worth at the stock's closing price when Webull never showed one (one
+      // store read per such stock, 2027-01-02).
       let aged = known;
-      try { if (known) aged = ot.noteOwnerExpiries(known, marks, Date.now()); } catch { aged = known; }
+      try {
+        if (known) {
+          const readStock = async (s) => { const b = /^[A-Z][A-Z0-9.]{0,5}$/.test(s) ? await store.get(`${s}.json`) : null; return b == null ? null : JSON.parse(b.toString("utf8")); };
+          aged = ot.noteOwnerExpiries(known, marks, Date.now(), await ot.expiryCloses(known, marks, Date.now(), readStock));
+        }
+      } catch { aged = known; }
       if (found.length || handReads || aged !== known) {
         try {
           const late = found.length ? ot.applyOrderUpdates(aged, found) : aged;
