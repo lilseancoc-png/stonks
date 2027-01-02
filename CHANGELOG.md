@@ -61,6 +61,12 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - Compare and the stock page no longer call a price saved during the session a close, and the volume calendar drops the old stock's numbers while a new one loads.
 - Capital markets no longer lists shares already bought back, or what is left of an old program, as a new buyback (Intuit $1.5B and Sandisk $10.5B on December 31). Display only, $0 AI: grades, picks and trades read the same rows as before.
 
+## 2027-01-02
+
+### Fixed
+
+- **The day's first Sports scan now knows last night's results** ($0, no AI call, no new price request): the results refresh and the first props scan started in the same second, at 9:00 AM ET on weekdays and 9:37 AM at weekends, so the first board was saved before the night's games were stored (5 NBA games on January 2) and only the next scan put it right. In winter the refresh now starts 30 to 60 minutes earlier, and on weekend evenings at 5:37 PM ET instead of whenever GitHub's timer comes.
+
 ## 2027-01-01
 
 ### Added

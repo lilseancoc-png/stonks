@@ -48,9 +48,43 @@ check("the data refresh slot is dispatched once until a run lands", () => {
   assert.match(missed["sports-data.yml"].reason, /13:20 UTC slot/);
   const ran = byFile(sportsDispatchPlan({ nowMs: now, runs: { "sports-data.yml": ["2026-11-20T14:01:00Z"] } }));
   assert.equal(ran["sports-data.yml"].due, false);
-  // 13 hours after the 22:30 slot nothing is due (window 12 h) before the next slot is ready.
-  const stale = byFile(sportsDispatchPlan({ nowMs: at("2026-11-21T13:35:00Z"), runs: { "sports-data.yml": [] } }));
+  // 15 hours after the 22:30 slot nothing is due (window 12 h) before the next slot is ready.
+  const stale = byFile(sportsDispatchPlan({ nowMs: at("2026-11-21T13:24:00Z"), runs: { "sports-data.yml": [] } }));
   assert.equal(stale["sports-data.yml"].due, false);
+});
+
+// The day's checks in order; each starts what is due, as the script does.
+function playChecks(isos, before = {}) {
+  const runs = { "sports-data.yml": [], "sports-props.yml": [], "nba-prop-research.yml": [], ...before };
+  const started = {};
+  for (const iso of isos) {
+    for (const row of sportsDispatchPlan({ nowMs: at(iso), runs })) {
+      if (!row.due) continue;
+      runs[row.file] = [iso, ...runs[row.file]];
+      (started[row.file] ||= []).push(iso);
+    }
+  }
+  return started;
+}
+
+check("last night's results are refreshed before the day's first props scan", () => {
+  const lastNight = { "sports-data.yml": ["2027-01-02T02:45:53Z"], "sports-props.yml": ["2027-01-02T09:34:13Z"] };
+  // Winter weekend: the keeper's hourly checks, seconds after the minute.
+  const weekend = Array.from({ length: 10 }, (_, i) => `2027-01-02T${13 + i}:37:00Z`);
+  const sat = playChecks(weekend, lastNight);
+  assert.equal(sat["sports-data.yml"][0], "2027-01-02T13:37:00Z");
+  assert.equal(sat["sports-props.yml"][0], "2027-01-02T14:37:00Z");
+  assert.deepEqual(sat["sports-data.yml"], ["2027-01-02T13:37:00Z", "2027-01-02T22:37:00Z"], "once a slot, morning and evening");
+  assert.equal(sat["sports-props.yml"].length, 9);
+  // Winter weekday: the 8:30, 9:00 and 10:00 AM ET builds.
+  const mon = playChecks(["2027-01-04T13:30:10Z", "2027-01-04T14:00:15Z", "2027-01-04T15:00:15Z"], { "sports-data.yml": ["2027-01-04T02:45:53Z"], "sports-props.yml": ["2027-01-04T04:35:05Z"] });
+  assert.deepEqual(mon["sports-data.yml"], ["2027-01-04T13:30:10Z"]);
+  assert.equal(mon["sports-props.yml"][0], "2027-01-04T14:00:15Z");
+});
+
+check("a refresh GitHub's own timer started on time is not repeated", () => {
+  const day = playChecks(["2027-01-04T13:30:10Z", "2027-01-04T14:00:15Z"], { "sports-data.yml": ["2027-01-04T13:22:00Z"] });
+  assert.equal(day["sports-data.yml"], undefined);
 });
 
 console.log(`${passed} passed`);
