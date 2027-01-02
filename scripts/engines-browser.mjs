@@ -633,7 +633,7 @@ try {
       assert.ok(t && first && h.log.length, id + ': the fixture has a holding to put in parts');
       t.slices = [t.contract.shares - 2 * q, 0, q, q]; slicesText[id] = t.slices.map((x) => x.toLocaleString('en-US')).join(' / ');
       e.weekly = { from: '2027-01-11', days: [0, 5, 10, 15], on: true };
-      h.parts = e.weekly.days.map((day, k) => ({ day, asOf: asOf[k], hold: k === 1 ? ['XLE'] : h.hold, sized: k === 2 ? { [first]: { act: 'add', shares: 12, heldUsd: 150000, lotUsd: 212500 } } : {}, next: { check: next[k][0], trade: next[k][1] } }));
+      h.parts = e.weekly.days.map((day, k) => ({ day, asOf: asOf[k], hold: k === 1 ? ['XLE'] : h.hold, sized: k === 2 ? { [first]: { act: 'add', shares: 12, heldUsd: 150000, lotUsd: 212500 } } : {}, next: { check: next[k][0], trade: next[k][1] }, ...(k === 3 ? { wait: ['QQQ'] } : {}) }));
       h.log = [...asOf.keys()].reverse().map((k) => ({ ...h.log[0], part: k, asOf: asOf[k], since: since[k], hold: h.parts[k].hold, in: k === 1 ? ['XLE'] : [], out: k === 1 ? [first] : [] }));
     }
     for (const [width, height, theme] of [[1440, 1000, 'light'], [390, 844, 'dark']]) for (const id of ['trend', 'momentum']) {
@@ -642,6 +642,7 @@ try {
       const parts = await s.page.locator('#eng-core-parts').innerText();
       check((await s.page.locator('#eng-core-parts tbody tr').count()) === 4 && /The four quarters/.test(parts), at + ': one row a quarter');
       check(/15 sessions after month-end/.test(parts) && /XLE/.test(parts) && /topped up to \$212,500/.test(parts) && /Feb 24, 2027/.test(parts), at + ': what each quarter holds, its size change and its next trade');
+      check((parts.match(/waiting for QQQ prices/g) || []).length === 1, at + ': the quarter that waits for prices says so');
       check((await s.page.locator('#eng-open').textContent()).includes('shares by quarter: ' + slicesText[id]), at + ': a lot says whose shares it holds');
       check((await s.page.locator('#eng-core-log tbody tr').count()) === 4 && /quarter 2/.test(await s.page.locator('#eng-core-log').innerText()), at + ': one check a quarter in the log');
       check(/Next quarter/i.test(await paneText(s)) && /In four quarters\./.test(await s.page.locator('.eng-rules').first().innerText()), at + ': the next quarter and the rule');
