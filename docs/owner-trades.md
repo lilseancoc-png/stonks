@@ -236,8 +236,14 @@ its loss was missing, and the engines' account value carried it. From the
 expiry day on the record keeps the last price Webull showed for each leg
 (`expired`). Once that day is over and the contract is gone, the trade closes
 at that price with an "expired" chip. An exercised option closes the same way.
-With no price seen on the expiry day nothing is guessed: the trade stays open,
-marked expired.
+With no price seen from the expiry day on (no mirror run reached it, or it
+expired before 2027-01-02) the contract closes at what it was worth at the
+stock's own closing price that day (`expiryCloses`): the close comes from the
+build's saved daily prices (`<SYM>.json`), only once that file holds a later
+session or a quote from after the close, and only for two weeks after the
+expiry, because saved prices are adjusted for later splits and a strike is not.
+The chip then says so. Without either price nothing is guessed: the trade stays
+open, marked expired.
 
 ## Kill switch
 

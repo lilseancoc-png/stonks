@@ -32,7 +32,7 @@ const legKey = (l) => `${l.symbol}|${l.option_expire_date}|${l.option_type}|${Nu
 
 // The pretend Webull. `list` / `detail` / `history` = false makes that read fail.
 function world({ on = true } = {}) {
-  const orders = new Map(), sent = [], cancelled = [], reads = { openOrders: 0, detail: 0, hand: 0 };
+  const orders = new Map(), sent = [], cancelled = [], reads = { openOrders: 0, detail: 0, hand: 0, files: 0 };
   const w = { orders, sent, cancelled, reads, ledger: null, record: OT.emptyOwnerRecord("2026-12-14T15:00:00Z"), list: true, detail: true, history: true, now: null, refuseAll: null, pages: 1, hideOwner: false, last: "0.02", lost: null };
   const working = (o) => ["SUBMITTED", "PARTIAL_FILLED"].includes(o.status);
   const mine = (id) => id.startsWith("hand-");
@@ -94,7 +94,7 @@ function world({ on = true } = {}) {
         quoteFn: async (t) => { const m = t.engineExitPrice || t.engineEntryPrice; return { bid: m - 0.05, ask: m + 0.05, spot: m }; }, ...extra });
       assert.equal(JSON.stringify([...orders].filter(([id]) => mine(id))), before, "no Owner order was touched");
       w.ledger = JSON.parse(JSON.stringify(r.ledger));
-      const found = reader?.updates() || []; w.record = OT.noteOwnerExpiries(w.record, r.marks, nowMs); if (found.length) w.record = OT.applyOrderUpdates(w.record, found, iso);
+      const found = reader?.updates() || []; w.record = OT.noteOwnerExpiries(w.record, r.marks, nowMs, await OT.expiryCloses(w.record, r.marks, nowMs, async (x) => { w.reads.files++; if (w.files === "down") throw new Error("store"); return w.files?.[x] ?? null; })); if (found.length) w.record = OT.applyOrderUpdates(w.record, found, iso);
       if (reads && !r.summary.skipped) w.record = (await OT.followOldOrders({ client: reads.client, accountId: ACCOUNT, record: w.record, ledger: w.ledger, nowMs, list: false, spare: reads.left, clock: () => 0 })).record;
       w.record = JSON.parse(JSON.stringify(w.record));
       return r.summary;
@@ -532,8 +532,35 @@ await ok("an option the Owner holds to its expiry closes in My trades at Webull'
     const v = view(w), pnl = 90 * 100 * (Number(last) - 4.9); assert.equal(v.open.length, 0, how); assert.equal(v.closed.length, 1); assert.equal(v.closed[0].atExpiry, true); assert.ok(Math.abs(v.closed[0].pnlUsd - pnl) < 0.01, `${v.closed[0].pnlUsd} ${pnl}`);
     assert.equal(v.closed[0].closedIso.slice(0, 10), EXP_YMD); const parts = OT.ownerPnlParts(w.record); assert.equal(parts.open.length, 0); assert.ok(Math.abs(OT.ownerPnlAtMarks(parts, { options: {}, equities: {} }).pnlUsd - pnl) < 0.01);
   }
-  // No price from its last day: nothing is guessed, it stays open and marked expired.
+  // No price from its last day and no closing price of the stock: nothing is guessed, it stays open and marked expired.
   const w = await shared({ order: 0 }); await w.run(D("15:12"), [], [sold(FLO)]); w.fillMirror(D("15:13")); await w.run(D("15:15"), [], [sold(FLO)]); expire(w, EXP_YMD); await w.run(AFTER[0], [], [sold(FLO)]); assert.equal(view(w).open.length, 1); assert.equal(view(w).closed.length, 0);
+});
+
+await ok("an expired hand option Webull never priced on its last day closes at its worth at the stock's closing price", async () => {
+  const file = (close, o = {}) => ({ AAA: { quoteAsOf: null, priceSeries: { t: ["2027-01-14", EXP_YMD, "2027-01-19"], c: [1, close, 2] }, ...o } });
+  const gone = async () => { const w = await shared({ order: 0 }); await w.run(D("15:12"), [], [sold(FLO)]); w.fillMirror(D("15:13")); await w.run(D("15:15"), [], [sold(FLO)]); expire(w, EXP_YMD); assert.equal(w.reads.files, 0, "no file is read while nothing is missing"); return w; };
+  for (const [close, worth] of [[97, 0], [100, 0], [103.25, 3.25]]) {
+    const w = await gone(); w.files = file(close); await w.run(AFTER[0], [], [sold(FLO)]);
+    const v = view(w), pnl = 90 * 100 * (worth - 4.9), c = v.closed[0]; assert.equal(v.open.length, 0, `close ${close}`); assert.ok(Math.abs(c.pnlUsd - pnl) < 0.01, `${c.pnlUsd} ${pnl}`); assert.equal(c.atExpiry, true); assert.equal(c.atClose, true); assert.equal(c.closedIso.slice(0, 10), EXP_YMD);
+    assert.ok(Math.abs(OT.ownerPnlAtMarks(OT.ownerPnlParts(w.record), { options: {}, equities: {} }).pnlUsd - pnl) < 0.01);
+    const saved = JSON.stringify(w.record.expired); w.files = file(150); await w.run(AFTER[1], [], [sold(FLO)]); assert.equal(JSON.stringify(w.record.expired), saved, "settled once"); assert.equal(w.reads.files, 1);
+  }
+  // The day's price counts only once the day is over in the stock's file.
+  const day = { t: ["2027-01-14", EXP_YMD], c: [1, 103] }, w = await gone();
+  let rounds = 0; const next = () => new Date(Date.parse(AFTER[0]) + rounds * 180000).toISOString();
+  for (const f of [null, "down", file(103, { priceSeries: day, quoteAsOf: `${EXP_YMD}T20:30:00.000Z` }), file(103, { priceSeries: { t: ["2027-01-14", "2027-01-19"], c: [1, 2] } }), file(null), { AAA: {} }]) {
+    // Each round gets its own time: a run under a minute after the last one is skipped and would read no file.
+    w.files = f; await w.run(next(), [], [sold(FLO)]); assert.equal(w.reads.files, ++rounds, "every round reads the file"); assert.equal(view(w).open.length, 1); assert.equal(w.record.expired, undefined);
+  }
+  w.files = file(103, { priceSeries: day, quoteAsOf: `${EXP_YMD}T21:00:00.000Z` }); await w.run(next(), [], [sold(FLO)]); assert.equal(w.reads.files, rounds + 1); assert.equal(view(w).closed[0].atClose, true);
+  // Two weeks later a split could have moved the stock's saved prices: not used, not read.
+  const x = await gone(), n = x.reads.files; x.files = file(103); await x.run("2027-02-01T15:12:00Z", [], [sold(FLO)]); assert.equal(view(x).open.length, 1); assert.equal(x.reads.files, n);
+  // A put, and a spread with one leg sold short; a contract that still trades is left alone.
+  const legs = (...l) => l.map(([side, type, strike, expiry = EXP_YMD]) => ({ symbol: "AAA", side, type, strike, expiry, key: OT.contractKeyOf("AAA", expiry, type, strike) }));
+  const worth = async (l, close, filledPrice = 2) => { const record = { version: 1, orders: { o: { coid: "o", symbol: "AAA", instrument: "OPTION", side: "BUY", status: "FILLED", qty: 3, filledQty: 3, filledPrice, filledIso: "2027-01-04T15:00:00Z", placedIso: "2027-01-04T15:00:00Z", legs: l } } }, at = Date.parse(AFTER[0]), none = { options: {}, equities: {} };
+    return OT.ownerPositions(OT.noteOwnerExpiries(record, none, at, await OT.expiryCloses(record, none, at, () => file(close).AAA))); };
+  assert.equal((await worth(legs(["BUY", "PUT", 100]), 92)).closed[0].pnlUsd, 3 * 100 * (8 - 2)); assert.equal((await worth(legs(["BUY", "PUT", 100]), 120)).closed[0].pnlUsd, -600);
+  assert.equal((await worth(legs(["BUY", "CALL", 100], ["SELL", "CALL", 105]), 108)).closed[0].pnlUsd, 3 * 100 * (5 - 2)); assert.equal((await worth(legs(["BUY", "CALL", 100, "2027-02-19"]), 108)).open.length, 1);
 });
 
 await ok("an engine option that expires unsold settles though the engines hold shares of the same stock, and new buys go on", async () => {
@@ -610,7 +637,7 @@ await ok("twenty resting stops use up the call limit's room: a lost buy, a refus
 });
 
 await ok("the server saves the last price of an expiring hand option in the Owner's own record", () => {
-  const api = readFileSync(new URL("../api/auth/[action].js", import.meta.url), "utf8"); assert.match(api, /noteOwnerExpiries\(known, marks, Date\.now\(\)\)/);
+  const api = readFileSync(new URL("../api/auth/[action].js", import.meta.url), "utf8"); assert.match(api, /noteOwnerExpiries\(known, marks, Date\.now\(\), await ot\.expiryCloses\(known, marks, Date\.now\(\), readStock\)\)/); assert.match(api, /store\.get\(`\$\{s\}\.json`\)/);
 });
 
 await ok("the server follows old orders with the same switch, before the run and after it", () => {
