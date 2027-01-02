@@ -71,6 +71,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Changed
 
+- All picks shows how its best-pick bar did on the days it was found on and on seven later days it had never seen, where the good result did not hold up, and says the bar is not proven. The connector's `sports_all_picks` warning says the same. Words only: no pick, rule or number on a line changes ($0, no AI call, no new request) (#1223).
 - All picks: no player is a best pick when that sport's injury report could not be read or the sport has none, and the page says so ($0, no AI call, no new request); moneylines are not affected (#1222).
 - All picks: a best pick on a player waits for his stats, 3 days at most, before it counts, so an NFL game whose snap counts land first is no longer scored as if he had 0 ($0) (#1222).
 - All picks: every line opens with at least one plain reason: a player with fewer than five stored games with this team gets a note that says so, and a line with nothing else on record says the price is all there is to go on ($0) (#1222).

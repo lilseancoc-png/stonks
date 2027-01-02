@@ -443,8 +443,20 @@ prices of December 3 to 19, 2026, every fee counted, one line a player and game:
 +23.8%), won 55.2% needing 49.4%. Lines that paid as much but where the others
 did not all agree: 643 bets, +1.1% (-6.1% to +8.2%). 278 of the 286 were NBA;
 8 NFL lines and no moneyline are too few to say. The bar was found on those same
-games, so this is promising and not proof, and the page says so. An earlier
-figure of 483 bets left Polymarket US's fee out and is not used.
+games. An earlier figure of 483 bets left Polymarket US's fee out and is not used.
+
+**It did not hold up on new days.** The same rule, unchanged, was run once on
+December 20 to 26, 2026, games it had never seen, with the measure and the pass
+mark written down first (January 1, 2027): 187 best picks in 60 games returned
+-4.0% a bet (-17.5% to +9.4%), won 46.0% needing 48.2%. NBA: 176 bets, -4.2%
+(-18.3% to +9.8%); 11 NFL lines are too few to say. Lines that paid as much but
+where the others did not all agree: 386 bets, +4.9% (-6.1% to +16.5%), so "all
+agree" did not help either. The range tops out below 12.3%, so that size did not
+hold up; whether the bar makes or loses a little is not known. The prices
+themselves claim about 5% for these bets, and seeing a true 5% takes about 1,500
+to 3,000 graded picks. The page shows both results, and `sports_all_picks` says
+both in its `NOT_PROVEN` warning. Not in that test: the price at first listing,
+the injury report, moneylines.
 
 **Its own score (`lib/sports/all-picks-record.mjs`).** Each best pick is kept in
 `<sport>/all-picks-record.json` at its first listing, at that price and place,

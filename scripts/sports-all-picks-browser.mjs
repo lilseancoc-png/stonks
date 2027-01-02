@@ -119,7 +119,7 @@ try {
     good((await rows.first().innerText()).includes('LeBron James') && /Over 6\.5 Rebounds/.test(await rows.first().innerText()), at + ': the strongest pick leads');
     good(/Boston Celtics to win/.test(text) && /Kalshi\s*45¢/.test(text) && /or FanDuel \+112/.test(text), at + ': a moneyline with Kalshi in cents and the best sportsbook beside it');
     good(/Our score since Oct 28: 7 won, 4 lost, 1 tied, \+20¢ per \$1 bet \(likely between −\d+¢ and \+\d+¢\)\. Too few to judge\./.test(text), at + ': the score so far, with its range and no claim: ' + text.slice(0, 600));
-    good(/11 other picks we do not recommend/.test(text) && /No list has a proven edge yet\./.test(text) && /it is promising and not proof/.test(text) && /No picks right now: MLB\./.test(text), at + ': the rest counted, the evidence in plain words, a sport with nothing named');
+    good(/11 other picks we do not recommend/.test(text) && /No list has a proven edge yet\./.test(text) && /This bar is not proven\./.test(text) && /December 3 to 19, 2026: 286 bets/.test(text) && /December 20 to 26, days it had never seen, 187 bets/.test(text) && /No picks right now: MLB\./.test(text), at + ': the rest counted, the evidence in plain words, a sport with nothing named');
     // Every row names a place, nothing runs off the screen or over its neighbor.
     const layoutOf = () => page.evaluate((sel) => {
       const wide = document.documentElement.scrollWidth - innerWidth, bad = [];
