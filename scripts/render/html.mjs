@@ -59,11 +59,6 @@ function docPanesHtml() {
 const SIDE_NAV_ICONS = {
   'update-checker': '<path d="M4 4h16v16H4zM7 12h3l2-5 2 10 2-5h2"/>',
   'owner-settings': '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
-  'sports-nba': '<circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5v19"/><path d="M5.3 5.3c2.6 2.4 2.6 11 0 13.4M18.7 5.3c-2.6 2.4-2.6 11 0 13.4"/>',
-  'sports-nfl': '<path d="M20.5 3.5c-6-1-12.6.9-15.7 4S2.5 17.5 3.5 20.5c3 1 10-.2 13.2-3.3s4.8-9.7 3.8-13.7z"/><path d="m9 15 6-6M10.5 10.5l3 3M12.5 8.5l3 3M8.5 12.5l3 3"/>',
-  'sports-mlb': '<circle cx="12" cy="12" r="9.5"/><path d="M6.2 4.6c2.3 2.2 2.3 12.6 0 14.8M17.8 4.6c-2.3 2.2-2.3 12.6 0 14.8"/><path d="m7.6 8 1.6-.4M7.9 12h1.6M7.6 16l1.6.4M16.4 8l-1.6-.4M16.1 12h-1.6M16.4 16l-1.6.4"/>',
-  'sports-soccer': '<circle cx="12" cy="12" r="9.5"/><path d="m12 7.5 4.3 3.1-1.6 5h-5.4l-1.6-5z"/><path d="M12 2.5v5M16.3 10.6l4.6-1.4M14.7 15.6l2.8 4M9.3 15.6l-2.8 4M7.7 10.6 3.1 9.2"/>',
-  'sports-pick-builder': '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/><path d="m15 16 1.5 1.5L19 15"/>',
   'mission-control': '<rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="13" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/>',
   'owner-market-brief': '<path d="M4 3h16v18H4zM8 7h8M8 11h8M8 15h4"/>',
   'nightly-analyst': '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/><path d="M15 3.5v3M13.5 5h3"/>',
@@ -102,6 +97,7 @@ const SIDE_NAV_ICONS = {
   spillover: '<circle cx="12" cy="12" r="2.5"/><path d="M12 5.5a6.5 6.5 0 0 1 6.5 6.5"/><path d="M12 2a10 10 0 0 1 10 10"/>',
   quant: '<path d="M18 6.5V4H6l6.5 8L6 20h12v-2.5"/>',
   'valuation-lab': '<path d="M12 3v18"/><path d="M5 7h14"/><path d="M5 7l-3 6a3 3 0 0 0 6 0z"/><path d="M19 7l-3 6a3 3 0 0 0 6 0z"/><path d="M8 21h8"/>',
+  'stock-drivers': '<path d="M4 20V4"/><path d="M4 6h9"/><path d="M4 12h15"/><path d="M4 18h6"/>',
   'quant-labs': '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/><path d="M7.5 15h9"/>',
   'historical-data': '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
   'party-tracker': '<path d="M4 20h16M6 20V9M10 20V9M14 20V9M18 20V9M3 9h18M12 3l8 6H4z"/>',
@@ -1114,6 +1110,18 @@ function valuationLabSection() {
     <div class="owner-lab-intro"><div><h3>What is it worth, and what is the market seeing?</h3><p>A price is what the last buyer was willing to pay. This page values a stock eight ways (cash flow, an earnings path, peer multiples, its own past multiples, growth-adjusted P/E, rate-justified earnings power, book value plus excess returns and the analysts' target), blends them with weights you set, and compares the answer with the market price. Move any input (rates, growth, margins, multiples, the market, the dollar, oil, taxes, tariffs, which party holds power) or pick one of 28 environments, and every number updates. Then it works backwards: what today's price assumes, which input matters most, the range of outcomes, how the company compares with last year and with the analysts, and what the analysts or the model may be missing. No AI. Nothing here changes a pick or a grade.</p></div></div>
     <p class="hint" id="valuation-lab-status" role="status" aria-live="polite">The lab loads on first open.</p>
     <div id="valuation-lab-root" class="vl-root"></div>
+  </section>`;
+}
+
+// What drives each stock (2026-12-28, Owner · Research): every stock by the
+// force that put it where it is against its 200-day average. Rendered by
+// scripts/render/stock-drivers-client.mjs from stock-drivers.json.
+function stockDriversSection() {
+  return `<section class="card" id="stock-drivers-section">
+    <header class="card-header"><h2 class="card-title">What drives each stock</h2><span class="card-eyebrow">Owner · which force is in charge</span></header>
+    <div class="owner-lab-intro"><div><h3>One main driver usually sets the price. Which one is it now?</h3><p>Every stock’s distance from its 200-day average is split into four parts that add up: the market, its sector, fundamentals, and the part where the stock was re-priced by itself. The biggest one is in charge until another takes over. This explains a price; it does not forecast one, and no pick, grade or engine reads it.</p></div></div>
+    <p class="hint" id="stock-drivers-status" role="status" aria-live="polite">Loads on first open.</p>
+    <div id="stock-drivers-root"></div>
   </section>`;
 }
 
@@ -2706,45 +2714,13 @@ ${i18nHeadScript()}
   <div class="page-pane" id="page-pane-valuation-lab" role="region" aria-labelledby="page-tab-valuation-lab" hidden>
   ${valuationLabSection()}
   </div>
+  <div class="page-pane" id="page-pane-stock-drivers" role="region" aria-labelledby="page-tab-stock-drivers" hidden>
+  ${stockDriversSection()}
+  </div>
   <div class="page-pane" id="page-pane-quant-labs" role="region" aria-labelledby="page-tab-quant-labs" hidden>
   ${quantLabsSection()}
   ${irregularityRadarSection()}
   ${brokerVolSection()}
-  </div>
-  <div class="page-pane" id="page-pane-sports-nba" role="region" aria-labelledby="page-tab-sports-nba" hidden>
-    <section class="card sp-section" id="sports-nba-section">
-      <header class="card-header"><h2 class="card-title">NBA</h2><span class="card-eyebrow">Owner · sports research</span></header>
-      <p class="use-intro">Compare two-player PrizePicks combinations across the NBA slate, plus per-game analysis and a win/bust track record. Private research and paper picks only.</p>
-      <div id="sports-nba-root" aria-live="polite">Open this view to load the NBA board.</div>
-    </section>
-  </div>
-  <div class="page-pane" id="page-pane-sports-nfl" role="region" aria-labelledby="page-tab-sports-nfl" hidden>
-    <section class="card sp-section" id="sports-nfl-section">
-      <header class="card-header"><h2 class="card-title">NFL</h2><span class="card-eyebrow">Owner · sports research</span></header>
-      <p class="use-intro">One PrizePicks prop from each team per game, player analysis and a win/bust track record. Private research and paper picks only.</p>
-      <div id="sports-nfl-root" aria-live="polite">Open this view to load the NFL board.</div>
-    </section>
-  </div>
-  <div class="page-pane" id="page-pane-sports-mlb" role="region" aria-labelledby="page-tab-sports-mlb" hidden>
-    <section class="card sp-section" id="sports-mlb-section">
-      <header class="card-header"><h2 class="card-title">MLB</h2><span class="card-eyebrow">Owner · sports research</span></header>
-      <p class="use-intro">The best PrizePicks props per game, hitter and pitcher analysis, team bets and a win/bust track record. Private research and paper picks only.</p>
-      <div id="sports-mlb-root" aria-live="polite">Open this view to load the MLB board.</div>
-    </section>
-  </div>
-  <div class="page-pane" id="page-pane-sports-soccer" role="region" aria-labelledby="page-tab-sports-soccer" hidden>
-    <section class="card sp-section" id="sports-soccer-section">
-      <header class="card-header"><h2 class="card-title">Soccer</h2><span class="card-eyebrow">Owner · sports research</span></header>
-      <p class="use-intro">Premier League, LaLiga, Bundesliga, Serie A, Ligue 1, MLS and the Champions League: player props, team bets with the draw, player analysis and a win/bust track record. Private research and paper picks only.</p>
-      <div id="sports-soccer-root" aria-live="polite">Open this view to load the soccer board.</div>
-    </section>
-  </div>
-  <div class="page-pane" id="page-pane-sports-pick-builder" role="region" aria-labelledby="page-tab-sports-pick-builder" hidden>
-    <section class="card sp-section" id="sports-pick-builder-section">
-      <header class="card-header"><h2 class="card-title">Pick Builder</h2><span class="card-eyebrow">Owner · paper picks</span></header>
-      <p class="use-intro">Put 1 to 6 picks together with the payout your app shows, see the chance it hits and what it is worth, and save it as a paper pick. Nothing is ever placed with a sportsbook.</p>
-      <div id="sports-pick-builder-root" aria-live="polite">Open this view to load the Pick Builder.</div>
-    </section>
   </div>
   <div class="page-pane" id="page-pane-unified-signal-engine" role="region" aria-labelledby="page-tab-unified-signal-engine" hidden>
     <section class="card" id="unified-signal-section">

@@ -238,23 +238,34 @@ ok(summ.edge === 'none' && /^No proven edge/.test(summ.verdict) && summ.first_co
 // 2026-12-13: the rules and the stated chance ride on each frozen and graded pick.
 {
   const lp = f1.rec.days[DATE].first.picks;
-  ok(lp.every((p) => p.rules === BEST_BETS_RULES) && BEST_BETS_RULES === 'best-bets-3', 'every frozen pick carries the rules it was made under');
+  ok(lp.every((p) => p.rules === BEST_BETS_RULES) && BEST_BETS_RULES === 'best-bets-4', 'every frozen pick carries the rules it was made under');
   ok(lp.filter((p) => ['moneyline', 'spread', 'total'].includes(p.list)).every((p) => typeof p.chance === 'number'), 'every frozen game pick carries its stated chance');
   ok(lp.some((p) => p.list === 'total' && p.paused_tier === 'better_than_fair'), 'a paused total keeps its paused tier on the frozen copy');
   const ge = g.record.entries.filter((e) => ['moneyline', 'spread', 'total'].includes(e.list));
-  ok(ge.length && ge.every((e) => e.rules === 'best-bets-3' && typeof e.chance === 'number' && e.book), 'graded game picks keep rules, stated chance and book');
+  ok(ge.length && ge.every((e) => e.rules === 'best-bets-4' && typeof e.chance === 'number' && e.book), 'graded game picks keep rules, stated chance and book');
   ok(g.record.entries.some((e) => e.paused_tier === 'better_than_fair'), 'graded paused totals are kept apart');
   const cc = g.record.summary.chance_check;
   ok(cc?.by_list?.total?.n >= 1 && typeof cc.by_list.total.stated === 'number' && typeof cc.by_list.total.won === 'number', 'summary: stated vs won per list');
   ok(Object.keys(cc.by_tier).every((k) => k.split(':').length === 3), 'summary: stated vs won per list, tier and rules');
-  ok(Object.keys(g.record.summary.by_rules).some((k) => k.endsWith(':best-bets-3')) && g.record.summary.paused['total:better_than_fair'], 'summary: by rules and the paused tally');
+  ok(Object.keys(g.record.summary.by_rules).some((k) => k.endsWith(':best-bets-4')) && g.record.summary.paused['total:better_than_fair'], 'summary: by rules and the paused tally');
   const oldRec = { entries: [{ id: 'o1', date: DATE, copy: 'last', list: 'total', tier: 'better_than_fair', result: 'loss' }, { id: 'o2', date: DATE, copy: 'last', list: 'total', tier: 'better_than_fair', result: 'win', chance: 0.55 }] };
   const os = recordSummary(oldRec);
   ok(os.by_rules['total:better_than_fair:best-bets-1'].picks === 2 && os.chance_check.by_list.total.n === 1, 'an old entry reads as best-bets-1; no stated chance, left out of the check');
   ok(compactPick({ list: 'total', tier: 'best_price', game_id: 'x', chance: 0.5, push: 0.02 }).push === 0.02, 'the push is kept on the frozen copy');
 }
-const fake = { entries: Array.from({ length: 40 }, (_, i) => ({ id: 'x' + i, date: DATE, copy: 'last', list: 'player', tier: 'clears', result: i < 34 ? 'win' : 'loss' })) };
-ok(recordSummary(fake).edge === 'proven', 'proven only with 30+ and the whole range above 57.7%');
+// Ahead from 30 graded, proven only from 300, each with the whole range above
+// 57.7% (2026-12-29: a list with no edge passed the old 30-bet rule at some
+// point in about 1 of 8 seasons).
+const clearsRec = (wins, n) => recordSummary({ entries: Array.from({ length: n }, (_, i) => ({ id: 'x' + i, date: DATE, copy: 'last', list: 'player', tier: 'clears', result: i < wins ? 'win' : 'loss' })) });
+const few = clearsRec(25, 29), ahead = clearsRec(34, 40), almost = clearsRec(254, 299), many = clearsRec(255, 300), flat = clearsRec(180, 300);
+ok(few.edge === 'none' && /^No proven edge:/.test(few.verdict), '25 of 29: too few to say anything');
+ok(ahead.edge === 'ahead' && /^Ahead so far, not proven: .* won 85% of 40, .*Luck alone can do this over a short run; a verdict needs 300\+\.$/.test(ahead.verdict), '34 of 40 reads ahead so far, not proven');
+ok(almost.edge === 'ahead' && many.edge === 'proven' && /^Proven: /.test(many.verdict), 'the 300th graded pick makes it a verdict, not the 299th');
+ok(flat.edge === 'none' && /a verdict needs 300\+/.test(flat.verdict), '180 of 300 (60%): the range still reaches 57.7%, no verdict');
+{
+  const text = (record) => bestBetsText({ sport: 'nba', date: DATE, lists: {}, record });
+  ok(/No list has a proven edge yet/.test(text(ahead)) && !/No list has a proven edge yet/.test(text(many)), 'the shared text says no proven edge until there is one');
+}
 
 // ---- end to end: the scan's freeze and the data job's grading on a store
 {
@@ -304,7 +315,7 @@ const mcp = read('../lib/mcp/sports-books-tools.mjs');
 ok(/name: "sports_best_bets"/.test(mcp) && /sports_best_bets/.test(read('../docs/mcp.md')), 'MCP tool and its docs row');
 ok(/best-bets\|best-bets-record/.test(read('../lib/mcp/read-only-store.mjs')), 'the MCP reader may read both records');
 const settings = read('../lib/owner-settings.mjs');
-ok(/key: "SPORTS_BEST_BETS", scope: "site"/.test(settings) && /SPORTS_BEST_BETS: "0"/.test(settings) && /"SPORTS_BEST_BETS"/.test(read('../api/auth/[action].js')), 'Owner Settings site switch');
+ok(/key: "SPORTS_BEST_BETS", scope: "site"/.test(settings) && /SPORTS_BEST_BETS: "0"/.test(settings) && /"SPORTS_BEST_BETS"/.test(read('../sports/api/auth/[action].js')), 'Owner Settings site switch');
 const scan = read('./refresh-sports-props.mjs');
 ok(/SITE_KEYS = \[[^\]]*'SPORTS_BEST_BETS'/.test(scan) && /freezeBestBets\(/.test(scan), 'the props scan freezes the summary');
 const ingest = read('../lib/sports/ingest.mjs');
@@ -317,3 +328,5 @@ await import('./sports-outlier-book-smoke.mjs');
 await import('./sports-weather-smoke.mjs');
 await import('./sports-grade-board-smoke.mjs');
 await import('./sports-best-bets-clv-smoke.mjs');
+await import('./sports-all-picks-smoke.mjs');
+await import('./sports-fees-late-stats-smoke.mjs');

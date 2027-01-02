@@ -74,83 +74,17 @@ import {
   signSession,
   verifySessionToken,
   getSession,
-  SESSION_COOKIE,
-  STATE_COOKIE,
-  SESSION_TTL_SEC,
 } from "../../lib/session.mjs";
+import { login, callback, logout, proto, baseUrl, isSameOriginRequest, redirect } from "../../lib/discord-auth.mjs";
+import { mcpRouteOf, serveMcp } from "../../lib/mcp/routes.mjs";
+import { siteSettings } from "../../lib/owner-settings-http.mjs";
+export { mcpRouteOf };
 import { metered } from "../../lib/cpu-meter.mjs";
-
-const DISCORD_AUTHORIZE = "https://discord.com/api/oauth2/authorize";
-const TOKEN_URL = "https://discord.com/api/oauth2/token";
-const memberUrl = (guildId) => `https://discord.com/api/users/@me/guilds/${guildId}/member`;
-
-function proto(req) {
-  return String(req.headers["x-forwarded-proto"] || "https").split(",")[0].trim();
-}
-function baseUrl(req) {
-  const host = req.headers["x-forwarded-host"] || req.headers.host;
-  return `${proto(req)}://${host}`;
-}
-function isSameOriginRequest(req) {
-  const origin = req.headers.origin;
-  if (origin) {
-    try {
-      return new URL(origin).origin === new URL(baseUrl(req)).origin;
-    } catch {
-      return false;
-    }
-  }
-  // Browsers set Sec-Fetch-Site even in the uncommon cases where Origin is
-  // omitted. Cross-site pages cannot forge this forbidden request header.
-  return String(req.headers["sec-fetch-site"] || "").toLowerCase() === "same-origin";
-}
-function redirect(res, location, cookies) {
-  if (cookies) res.setHeader("Set-Cookie", cookies);
-  res.statusCode = 302;
-  res.setHeader("Location", location);
-  res.end();
-}
-// Union of a single role ID + an optional comma-separated list.
-function parseRoleIds(single, list) {
-  return new Set(
-    [single, ...String(list || "").split(",")]
-      .map((s) => String(s || "").trim())
-      .filter(Boolean),
-  );
-}
-
-// The MCP routes arrive through vercel.json rewrites. Read the action (and
-// the metadata kind / OAuth step) from the query when Vercel fills it in, and
-// from the request path otherwise, whether that is the original public path
-// (/mcp, /.well-known/..., /oauth/...) or the /api/auth/... destination.
-export function mcpRouteOf(req) {
-  let path = "", sp = new URLSearchParams();
-  try { const u = new URL(req.url || "/", "http://x"); path = u.pathname; sp = u.searchParams; } catch { path = ""; }
-  const q = { kind: sp.get("kind") || undefined, step: sp.get("step") || undefined, scope: sp.get("scope") || undefined, ...(req.query || {}) };
-  path = path.replace(/\/+$/, "") || "/";
-  // /mcp/sports (2026-12-23) is the same server with the Sports tools only;
-  // the rewrite adds scope=sports, the original path ends in /sports.
-  const sportsScope = q.scope === "sports" ? { scope: "sports" } : {};
-  if (q.action === "mcp" || path === "/mcp" || path === "/api/auth/mcp") return { action: "mcp", ...sportsScope };
-  if (path === "/mcp/sports") return { action: "mcp", scope: "sports" };
-  // RFC 8414 / RFC 9728 paths, plus OpenID discovery (some clients only try that).
-  if (/^\/\.well-known\/mcp(\.json|\/server-card\.json)$/.test(path)) return { action: "mcp-meta", kind: "card" };
-  const meta = /^(?:\/mcp(\/sports)?)?\/\.well-known\/(oauth-protected-resource|oauth-authorization-server|openid-configuration)(\/mcp(\/sports)?)?$/.exec(path);
-  if (q.action === "mcp-meta" || meta || path === "/api/auth/mcp-meta") {
-    const kind = q.kind || (meta ? (meta[2] === "oauth-protected-resource" ? "resource" : "as") : "as");
-    // Only the protected-resource document differs per address.
-    const sports = kind === "resource" && (q.scope === "sports" || !!meta?.[1] || !!meta?.[4]);
-    return { action: "mcp-meta", kind, ...(sports ? { scope: "sports" } : {}) };
-  }
-  const step = /^\/oauth\/(register|authorize|token)$/.exec(path);
-  if (q.action === "mcp-oauth" || step || path === "/api/auth/mcp-oauth") return { action: "mcp-oauth", step: q.step || step?.[1] || "" };
-  return null;
-}
 
 // Owner Settings "Live site" switches (lib/owner-settings.mjs) can only turn
 // a feature OFF on top of the Vercel env. Read for the few actions they gate,
 // cached for 30 seconds per warm instance; a failed read keeps the Vercel env.
-const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "SPORTS_SAVED_BOARD", "SPORTS_REFRESH_ONLY", "SPORTS_MCP_SLATE", "SPORTS_LINE_HISTORY", "SPORTS_KALSHI_PROPS", "SPORTS_STALE_LINE", "SPORTS_NBA_LOOSE_FLOOR", "SPORTS_NBA_LINEUP_FALLBACK", "SPORTS_NBA_OFFICIAL_INJURIES", "SPORTS_BOOK_GRID", "SPORTS_UNDERDOG", "SPORTS_PICKEM_APPS", "SPORTS_PROPLINE_BUDGET", "SPORTS_PM_GAMES", "SPORTS_PM_PROPS", "SPORTS_PM_FUTURES", "SPORTS_PM_SIGNALS", "SPORTS_SLEEPER", "SPORTS_WEATHER", "SPORTS_BEST_BETS", "SPORTS_OUTLIER_BOOK", "SPORTS_DISTRIBUTIONS", "SPORTS_PLAYER_WIDTH", "SPORTS_AI_NOTES", "SPORTS_PAYOUT_COMPARE", "SPORTS_BOOK_STUDY", "MCP_ENABLED", "MCP_PUBLIC_ACCESS", "WEBULL_MIRROR", "WEBULL_SHARES", "WEBULL_QTY", "WEBULL_PICKS_SIZING",
+const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "MCP_ENABLED", "MCP_PUBLIC_ACCESS", "WEBULL_MIRROR", "WEBULL_SHARES", "WEBULL_QTY", "WEBULL_PICKS_SIZING",
   // The core catch-up (2026-12-02, lib/webull-mirror.mjs coreCatchUpOk).
   "WEBULL_CORE_CATCHUP",
   "WEBULL_CONTRACT_CHECK", "WEBULL_REAL_FEES", "WEBULL_STOCK_QUOTES",
@@ -167,6 +101,9 @@ const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "SPORTS_SAVED_BOA
   // A sale Webull keeps refusing holds only its own stock (2026-12-22,
   // lib/webull-mirror.mjs saleReviewOnly).
   "WEBULL_SALE_HOLD",
+  // A review mark left by one odd answer clears after two good looks
+  // (2026-12-30, lib/webull-mirror.mjs checkReview).
+  "WEBULL_REVIEW_CLEAR",
   // The Owner's own open sell orders looked at before an engine's sale
   // (2026-12-24, lib/owner-trades.mjs ownerSellReader).
   "WEBULL_OWNER_ORDERS",
@@ -188,56 +125,18 @@ const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "SPORTS_SAVED_BOA
   "MCP_POSITION_EVAL",
   // The MCP answer cards (2026-12-22, lib/mcp/apps.mjs).
   "MCP_APPS",
-  // Sports on its own MCP address, /mcp/sports (2026-12-23, lib/mcp/tools.mjs).
-  "MCP_SPLIT_SPORTS"];
-// Keys this module forced off, with the value they had before. The forced
-// values stay in place between requests and change only when the saved
-// settings change, so two requests running at once on one warm instance can
-// never see each other's half-restored env (a switch the Owner turned off
-// stays off for every request on the instance).
-const siteSwitchForced = new Map();
-function syncSiteSwitches(overrides) {
-  for (const k of SITE_SWITCH_KEYS) {
-    const v = overrides?.[k];
-    if (v !== undefined) {
-      if (!siteSwitchForced.has(k)) siteSwitchForced.set(k, process.env[k]);
-      process.env[k] = v;
-    } else if (siteSwitchForced.has(k)) {
-      const prev = siteSwitchForced.get(k);
-      if (prev === undefined) delete process.env[k]; else process.env[k] = prev;
-      siteSwitchForced.delete(k);
-    }
-  }
-}
-// The Vercel value of each switch, without this page's overrides.
-const siteSwitchBase = () => Object.fromEntries(SITE_SWITCH_KEYS.map((k) => [k, siteSwitchForced.has(k) ? siteSwitchForced.get(k) : process.env[k]]));
+];
+const stockSettings = siteSettings("stocks", SITE_SWITCH_KEYS);
 const SITE_SWITCH_ACTIONS = new Set(["contact", "contact-inbox", "journal", "journal-shot", "owner-trades", "webull-mirror", "webull-data", "mcp", "mcp-meta", "mcp-oauth"]);
-let siteSwitchCache = { at: 0, overrides: {} };
-async function applySiteSwitches(req, action) {
-  if (!SITE_SWITCH_ACTIONS.has(action) && !(action === "me" && req.query?.sports)) return;
-  if (process.env.PRIVATE_DATA_ENABLED !== "1") { syncSiteSwitches({}); return; }
-  if (Date.now() - siteSwitchCache.at > 30_000) {
-    try {
-      const [{ store }, settings] = await Promise.all([import("../../lib/datastore.mjs"), import("../../lib/owner-settings.mjs")]);
-      siteSwitchCache = { at: Date.now(), overrides: settings.runtimeEnvOverrides(await store.get(settings.OWNER_SETTINGS_KEY)) };
-    } catch (err) {
-      console.warn("owner settings read failed", { message: String(err?.message || err) });
-      siteSwitchCache = { at: Date.now(), overrides: siteSwitchCache.overrides };
-    }
-  }
-  syncSiteSwitches(siteSwitchCache.overrides);
-}
 
 // The part of the site a request belongs to, for the server time meter. The
 // address is a visitor's own text, so only names listed here are kept; the
 // rest count as "other" (cpu-meter-smoke compares the lists with the code).
-const METER_ACTIONS = new Set(["discord-login", "discord-callback", "logout", "picks-feed", "picks-fills", "webull-mirror", "webull-data", "track-record-reset", "track-record-data", "owner-watchlist", "top-picks-mode", "owner-controls", "ai-disruption-review", "picks-loop", "event-desk", "data-archive", "owner-settings", "calendar-ics", "contact", "contact-inbox", "journal", "journal-shot", "owner-trades", "top-picks", "schwab-login", "schwab-callback", "schwab-status", "mcp", "mcp-meta", "mcp-oauth"]);
-const METER_SPORTS = new Set(["status", "board", "game", "players", "player", "leaders", "teams", "journal", "props", "props-record", "nba-research", "line-history", "book-grid", "book-accuracy", "book-study", "futures", "best-bets", "distribution", "weather", "lines", "evaluate", "save-entry", "revise-entry", "nba-pair", "nba-slate-payout", "compare-payouts"]);
+const METER_ACTIONS = new Set(["discord-verify", "discord-login", "discord-callback", "logout", "picks-feed", "picks-fills", "webull-mirror", "webull-data", "track-record-reset", "track-record-data", "owner-watchlist", "top-picks-mode", "owner-controls", "ai-disruption-review", "picks-loop", "event-desk", "data-archive", "owner-settings", "calendar-ics", "contact", "contact-inbox", "journal", "journal-shot", "owner-trades", "top-picks", "schwab-login", "schwab-callback", "schwab-status", "mcp", "mcp-meta", "mcp-oauth"]);
 export function meterPart(req) {
   const q = req.query || {}, action = mcpRouteOf(req)?.action || q.action;
   if (action !== "me") return METER_ACTIONS.has(action) ? action : "other";
   if (q.checker != null) return "update checker";
-  if (q.sports != null) return METER_SPORTS.has(q.sports) ? `sports ${q.sports}` : "sports other";
   return q.data != null ? "site data" : "sign-in check";
 }
 
@@ -245,8 +144,14 @@ export default metered(meterPart, handler);
 
 async function handler(req, res) {
   const mcpRoute = mcpRouteOf(req);
-  await applySiteSwitches(req, mcpRoute?.action || req.query?.action);
+  if (req.query?.sports != null || req.query?.scope === "sports") {
+    res.setHeader("Cache-Control", "private, no-store");
+    return res.status(404).json({ error: "not found" });
+  }
+  if (SITE_SWITCH_ACTIONS.has(mcpRoute?.action || req.query?.action)) await stockSettings.refresh();
   switch (mcpRoute?.action || req.query?.action) {
+    case "discord-verify":
+      return (await import("../../lib/discord-verifier.mjs")).verifyDiscord(req, res);
     case "discord-login":
       return login(req, res);
     case "discord-callback":
@@ -282,7 +187,7 @@ async function handler(req, res) {
     case "data-archive":
       return dataArchiveReceipt(req, res);
     case "owner-settings":
-      return ownerSettingsRoute(req, res);
+      return stockSettings.handle(req, res);
     case "calendar-ics":
       return calendarIcs(req, res);
     case "contact":
@@ -306,169 +211,12 @@ async function handler(req, res) {
     // Mingstreet MCP server (lib/mcp/). vercel.json rewrites /mcp,
     // /.well-known/oauth-* and /oauth/* here so it costs no extra function.
     case "mcp":
-      return (await import("../../lib/mcp/server.mjs")).handleMcpRequest(req, res, mcpRoute.scope ? { scope: mcpRoute.scope } : {});
-    case "mcp-meta": {
-      if (mcpRoute.kind === "card") return (await import("../../lib/mcp/server.mjs")).serverCard(req, res);
-      const oauth = await import("../../lib/mcp/oauth.mjs");
-      return mcpRoute.kind === "resource"
-        ? oauth.protectedResourceMetadata(req, res, { scope: mcpRoute.scope || "stocks" })
-        : oauth.authorizationServerMetadata(req, res);
-    }
-    case "mcp-oauth": {
-      const oauth = await import("../../lib/mcp/oauth.mjs");
-      const step = mcpRoute.step;
-      if (step === "register") return oauth.register(req, res);
-      if (step === "authorize") return oauth.authorize(req, res);
-      if (step === "token") return oauth.token(req, res);
-      return res.status(404).json({ error: "not found" });
-    }
+    case "mcp-meta":
+    case "mcp-oauth":
+      return serveMcp(req, res, mcpRoute, "stocks");
     default:
       return res.status(404).json({ error: "not found" });
   }
-}
-
-// --- start OAuth -------------------------------------------------------------
-function login(req, res) {
-  const clientId = process.env.DISCORD_CLIENT_ID;
-  if (!clientId) return res.status(503).json({ error: "discord auth not configured" });
-  const redirectUri =
-    process.env.DISCORD_REDIRECT_URI || `${baseUrl(req)}/api/auth/discord-callback`;
-  const state = randomBytes(16).toString("hex");
-  const secure = proto(req) === "https";
-  res.setHeader(
-    "Set-Cookie",
-    serializeCookie(STATE_COOKIE, state, { maxAge: 600, secure, sameSite: "Lax" }),
-  );
-  const params = new URLSearchParams({
-    response_type: "code",
-    client_id: clientId,
-    scope: "identify guilds.members.read",
-    state,
-    redirect_uri: redirectUri,
-    prompt: "consent",
-  });
-  res.statusCode = 302;
-  res.setHeader("Location", `${DISCORD_AUTHORIZE}?${params.toString()}`);
-  res.end();
-}
-
-// --- OAuth callback: role-check + mint session -------------------------------
-async function callback(req, res) {
-  const {
-    DISCORD_CLIENT_ID,
-    DISCORD_CLIENT_SECRET,
-    DISCORD_GUILD_ID,
-    DISCORD_TOPPICKS_ROLE_ID,
-    DISCORD_TOPPICKS_ROLE_IDS,
-    SESSION_SECRET,
-  } = process.env;
-  const topPicksRoleIds = parseRoleIds(DISCORD_TOPPICKS_ROLE_ID, DISCORD_TOPPICKS_ROLE_IDS);
-  const ownerRoleConfigured = topPicksRoleIds.size > 0;
-  if (
-    !DISCORD_CLIENT_ID ||
-    !DISCORD_CLIENT_SECRET ||
-    !DISCORD_GUILD_ID ||
-    !ownerRoleConfigured ||
-    !SESSION_SECRET
-  ) {
-    return res.status(503).json({ error: "owner auth not configured" });
-  }
-
-  const secure = proto(req) === "https";
-  const clearState = serializeCookie(STATE_COOKIE, "", { maxAge: 0, secure });
-  const cookies = parseCookies(req.headers.cookie || "");
-  const code = req.query?.code;
-  const state = req.query?.state;
-
-  // CSRF: returned state must match the one we set pre-redirect.
-  if (!code || !state || !cookies[STATE_COOKIE] || state !== cookies[STATE_COOKIE]) {
-    return redirect(res, "/welcome.html?denied=state", clearState);
-  }
-
-  const redirectUri =
-    process.env.DISCORD_REDIRECT_URI || `${baseUrl(req)}/api/auth/discord-callback`;
-
-  try {
-    // 1) code -> access token (server-side; client secret never leaves here).
-    const tokenRes = await fetch(TOKEN_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        client_id: DISCORD_CLIENT_ID,
-        client_secret: DISCORD_CLIENT_SECRET,
-        grant_type: "authorization_code",
-        code,
-        redirect_uri: redirectUri,
-      }).toString(),
-    });
-    if (!tokenRes.ok) return redirect(res, "/welcome.html?denied=token", clearState);
-    const token = await tokenRes.json();
-
-    // 2) read the user's membership + roles in OUR guild.
-    const memRes = await fetch(memberUrl(DISCORD_GUILD_ID), {
-      headers: { Authorization: `Bearer ${token.access_token}` },
-    });
-    if (memRes.status === 404) return redirect(res, "/welcome.html?denied=guild", clearState);
-    if (!memRes.ok) return redirect(res, "/welcome.html?denied=member", clearState);
-    const member = await memRes.json();
-    const roles = Array.isArray(member.roles) ? member.roles : [];
-
-    // 3) INTERNAL OWNER GATE. Reuse the pre-existing Top Picks Discord role as
-    // the single source of Owner entitlement; it was already owner-only.
-    const hasOwnerRole = roles.some((r) => topPicksRoleIds.has(r));
-    if (!hasOwnerRole) {
-      return redirect(res, "/welcome.html?denied=role", clearState);
-    }
-
-    // 3b) An MCP client (ChatGPT, Claude, ...) started this login from
-    // /oauth/authorize: answer it with an authorization code instead of a
-    // site session. Only reached after the same owner role check above.
-    const user0 = member.user || {};
-    if (user0.id) {
-      const { completeMcpAuthorization } = await import("../../lib/mcp/oauth.mjs");
-      const handled = await completeMcpAuthorization(req, res, {
-        discordToken: token,
-        user: { id: String(user0.id), name: user0.global_name || user0.username || "owner" },
-        clearCookies: [clearState],
-      });
-      if (handled) return;
-    }
-
-    // 4) Mint the session cookie and enter the app. Owner endpoints still
-    // require the combined `tr` + `tp` compatibility claims, so the verified
-    // owner role mints both explicitly inside the signed, tamper-proof JWT.
-    const user = member.user || {};
-    const jwt = await signSession({
-      sub: user.id || null,
-      name: user.global_name || user.username || "owner",
-      tr: true,
-      tp: true,
-    });
-    const sessionCookie = serializeCookie(SESSION_COOKIE, jwt, {
-      maxAge: SESSION_TTL_SEC,
-      secure,
-      sameSite: "Lax",
-    });
-    return redirect(res, "/?tab=quant", [clearState, sessionCookie]);
-  } catch (err) {
-    console.error("discord-callback failed", { message: String(err?.message || err) });
-    return redirect(res, "/welcome.html?denied=error", clearState);
-  }
-}
-
-// --- logout ------------------------------------------------------------------
-function logout(req, res) {
-  res.setHeader("Cache-Control", "private, no-store");
-  if (req.method !== "POST") {
-    res.setHeader("Allow", "POST");
-    return res.status(405).json({ error: "method not allowed" });
-  }
-  if (!isSameOriginRequest(req)) {
-    return res.status(403).json({ error: "origin denied" });
-  }
-  const secure = proto(req) === "https";
-  res.setHeader("Set-Cookie", serializeCookie(SESSION_COOKIE, "", { maxAge: 0, secure }));
-  return res.status(204).end();
 }
 
 // --- session probe -----------------------------------------------------------
@@ -476,10 +224,6 @@ async function me(req, res) {
   res.setHeader("Cache-Control", "private, no-store");
   if (req.query?.checker != null) {
     return (await import('../../lib/update-checker-http.mjs')).handleUpdateChecker(req,res);
-  }
-  // Owner Sports section (lib/sports/). Same signed Owner session, no new function.
-  if (req.query?.sports != null) {
-    return (await import('../../lib/sports/http.mjs')).handleSportsRequest(req, res);
   }
   // Authenticated data compatibility mode. Production has delivered the
   // session cookie to this exact /api/auth/me function while a near-simultaneous
@@ -1056,66 +800,6 @@ async function aiDisruptionReview(req, res) {
   } catch (err) {
     console.error("ai disruption review failed", { message: String(err?.message || err) });
     return res.status(502).json({ error: "review unavailable" });
-  }
-}
-
-// --- Owner Settings page --------------------------------------------------------
-// GET  /api/auth/owner-settings -> { settings, history, applied, ... }
-// POST /api/auth/owner-settings { act: set, values: { KEY: value }, confirm? }
-//                               { act: reset, key } | { act: reset-all }
-//                               { act: undo }        (same-origin only)
-// Saves owner-settings.json (Owner-only, request-time: no workflow pushes or
-// deletes it). Build settings reach the next bake through
-// scripts/owner-settings-env.mjs; site switches apply here within 30 seconds.
-async function ownerSettingsRoute(req, res) {
-  res.setHeader("Cache-Control", "private, no-store");
-  if (process.env.PRIVATE_DATA_ENABLED !== "1") return res.status(404).json({ error: "not found" });
-  const session = await getSession(req).catch(() => null);
-  if (!session) return res.status(401).json({ error: "auth required" });
-  if (session.tr !== true || session.tp !== true) return res.status(401).json({ error: "role required" });
-  if (req.method !== "GET" && req.method !== "POST") {
-    res.setHeader("Allow", "GET, POST");
-    return res.status(405).json({ error: "method not allowed" });
-  }
-  if (req.method === "POST" && !isSameOriginRequest(req)) return res.status(403).json({ error: "forbidden" });
-  const S = await import("../../lib/owner-settings.mjs");
-  const body = req.method === "POST" ? (typeof req.body === "string" ? (() => { try { return JSON.parse(req.body); } catch { return null; } })() : req.body) : null;
-  if (req.method === "POST") {
-    const check = S.applyOwnerSettingsRequest(null, body);
-    if (check.error && body?.act !== "undo") return res.status(400).json({ error: check.error, ...(check.needsConfirm ? { needsConfirm: true } : {}) });
-  }
-  try {
-    const { store } = await import("../../lib/datastore.mjs");
-    const readApplied = async () => { try { const raw = await store.get(S.OWNER_SETTINGS_APPLIED_KEY); return raw == null ? null : JSON.parse(raw.toString("utf8")); } catch { return null; } };
-    const view = async (doc) => S.ownerSettingsView(doc, { applied: await readApplied(), env: siteSwitchBase() });
-    if (req.method === "GET") return res.status(200).json(await view(S.readOwnerSettingsDoc(await store.get(S.OWNER_SETTINGS_KEY))));
-    // Read, change and save under the store's lease so two quick clicks (or
-    // both owners at once) can't drop each other's change.
-    const save = async (guard) => {
-      const current = S.readOwnerSettingsDoc(await store.get(S.OWNER_SETTINGS_KEY));
-      const out = S.applyOwnerSettingsRequest(current, body, { at: new Date().toISOString(), by: session.name || null });
-      if (out.error) return out;
-      if (!out.unchanged) {
-        if (guard) guard();
-        await store.put(S.OWNER_SETTINGS_KEY, JSON.stringify(out.doc));
-      }
-      return { doc: out.doc };
-    };
-    let out;
-    if (store.backend === "r2" && typeof store.withLease === "function") {
-      let leased;
-      try { leased = await store.withLease("owner-settings", save); }
-      catch (err) { if (err?.code === "LEASE_CONFLICT") return res.status(409).json({ error: "busy, try again" }); throw err; }
-      if (leased?.busy) return res.status(409).json({ error: "busy, try again" });
-      out = leased.result;
-    } else out = await save(null);
-    if (out.error) return res.status(400).json({ error: out.error, ...(out.needsConfirm ? { needsConfirm: true } : {}) });
-    siteSwitchCache = { at: Date.now(), overrides: S.runtimeEnvOverrides(out.doc) };
-    syncSiteSwitches(siteSwitchCache.overrides);
-    return res.status(200).json(await view(out.doc));
-  } catch (err) {
-    console.error("owner settings failed", { message: String(err?.message || err) });
-    return res.status(502).json({ error: "settings unavailable" });
   }
 }
 
@@ -1791,6 +1475,7 @@ async function webullMirror(req, res) {
       import("../../lib/extended-hours.mjs"),
     ]);
     const lease = await store.withLease("webull-paper", async (guard) => {
+      const leaseAt = Date.now();
       const [accBuf, ledgerBuf] = await Promise.all([store.get("picks-accuracy.json"), store.get(mirror.LEDGER_KEY)]);
       if (accBuf == null) return { ran: false, reason: "track record unavailable" };
       let acc = JSON.parse(accBuf.toString("utf8"));
@@ -1924,7 +1609,7 @@ async function webullMirror(req, res) {
       // leaves `owner` null: the mirror then runs exactly as before.
       // If this run's read or save fails, the last saved record still
       // explains what the Owner was already known to hold.
-      let owner = null, ownerScan = null, ownerParts = null, ot = null, known = null, ownerSells = null;
+      let owner = null, ownerScan = null, ownerParts = null, ot = null, known = null, ownerSells = null, handReads = null;
       if (envOn(process.env.OWNER_TRADES)) {
         try {
           ot = await import("../../lib/owner-trades.mjs");
@@ -1932,7 +1617,10 @@ async function webullMirror(req, res) {
           if (prev.unreadable) ownerScan = "record unreadable";
           else {
             known = prev;
-            const scan = await ot.scanOwnerOrders({ client, accountId: WEBULL_PAPER_ACCOUNT_ID, record: prev, ledger, nowMs, check: guard,
+            // Hand orders older than the scan's window are followed until they
+            // fill or end (2026-12-28, with WEBULL_OWNER_ORDERS).
+            if (envOn(process.env.WEBULL_OWNER_ORDERS)) handReads = mirror.handOrderReads(client, ledger);
+            const scan = await ot.scanOwnerOrders({ client, accountId: WEBULL_PAPER_ACCOUNT_ID, record: prev, ledger, nowMs, check: guard, follow: handReads,
               topSets: ot.topPicksLegSets(acc, nowMs, mirror.mirrorLegs), context: ot.entryContext(acc, new Date(nowMs).toISOString()) });
             known = scan.record;
             ownerScan = scan.ok ? "read" : "partial";
@@ -1952,7 +1640,7 @@ async function webullMirror(req, res) {
         // is about to sell (2026-12-24, Owner Settings WEBULL_OWNER_ORDERS)?
         if (ot && envOn(process.env.WEBULL_OWNER_ORDERS)) ownerSells = ot.ownerSellReader({ accountId: WEBULL_PAPER_ACCOUNT_ID, record: known });
       }
-      const { summary } = await mirror.runWebullMirror({ client, accountId: WEBULL_PAPER_ACCOUNT_ID, acc, ledger, quoteFn, checkpoint, guard, endOfDayOnly: req.query?.mode === "eod", enginesUnavailable, openGate,
+      const { summary, marks } = await mirror.runWebullMirror({ client, accountId: WEBULL_PAPER_ACCOUNT_ID, acc, ledger, quoteFn, checkpoint, guard, endOfDayOnly: req.query?.mode === "eod", enginesUnavailable, openGate,
         sizing: mirror.navMirrorSizing({ ...sizing, riskUsd: sizing.riskUsd ?? mirror.DEFAULT_RISK_USD }, ledger, Date.now()), contractCheck: data.contractCheck ? makeContractCheck(client) : null, owner, ownerSells,
         // Exit chase and resting stops (built 2026-12-02, live 2026-12-04): on
         // unless Vercel or the Owner Settings "Live site" tab turns them off.
@@ -1962,7 +1650,10 @@ async function webullMirror(req, res) {
           handCloses: envOn(process.env.WEBULL_HAND_CLOSE),
           // A sale Webull keeps refusing holds new buys in its own stock, not
           // in the whole account (2026-12-22).
-          saleHold: envOn(process.env.WEBULL_SALE_HOLD) },
+          saleHold: envOn(process.env.WEBULL_SALE_HOLD),
+          // A review mark left by one odd answer from Webull clears after two
+          // good looks at the orders and the holdings (2026-12-30).
+          reviewClear: envOn(process.env.WEBULL_REVIEW_CLEAR) },
         // Extended hours (2026-12-07): share orders in the pre-market,
         // after-hours and overnight sessions (Owner Settings ENGINES_EXTENDED).
         extended: { mode: sizing.extended },
@@ -1971,11 +1662,20 @@ async function webullMirror(req, res) {
         ownerNav: { on: envOn(process.env.NAV_WITHOUT_OWNER), parts: ownerParts } });
       if (ownerScan) summary.ownerScan = ownerScan;
       // An old order of the Owner's found filled or ended goes into their
-      // record. The run is done: a lost lease only means it is not written.
+      // record, and the old orders not read yet are read with the calls the run
+      // left over. The run is done: a lost lease only means it is not written.
       const found = known ? ownerSells?.updates() || [] : [];
-      if (found.length) {
-        try { guard(); await store.rawPut(ot.OWNER_TRADES_KEY, JSON.stringify(ot.applyOrderUpdates(known, found))); }
-        catch (err) { console.error("owner trades update failed", { message: String(err?.message || err) }); }
+      // An option the Owner held to its expiry leaves Webull without an order:
+      // its last price there closes it in their record (2026-12-29).
+      let aged = known;
+      try { if (known) aged = ot.noteOwnerExpiries(known, marks, Date.now()); } catch { aged = known; }
+      if (found.length || handReads || aged !== known) {
+        try {
+          const late = found.length ? ot.applyOrderUpdates(aged, found) : aged;
+          // Not after a slow run: the function stops at 60 seconds.
+          const rest = handReads && !summary.skipped && Date.now() - leaseAt < 40000 ? await ot.followOldOrders({ client: handReads.client, accountId: WEBULL_PAPER_ACCOUNT_ID, record: late, ledger, list: false, spare: handReads.left, check: guard }) : { record: late, asked: 0 };
+          if (found.length || rest.asked || aged !== known) { guard(); await store.rawPut(ot.OWNER_TRADES_KEY, JSON.stringify(rest.record)); }
+        } catch (err) { console.error("owner trades update failed", { message: String(err?.message || err) }); }
       }
       // Counts and the session name only (this reply reaches a public log).
       if (sessionPass) summary.enginesSession = sessionPass;

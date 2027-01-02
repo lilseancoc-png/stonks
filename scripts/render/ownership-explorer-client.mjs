@@ -42,7 +42,7 @@ export function mountOwnershipExplorer(root, data, model, state, books) {
   let currentRows = [], disclosureRows = [], downloadBusy = false;
   function sourceStatus(f) {
     let html = '';
-    if (f.reportingScope === 'parent-book') html += '<small class="own-source-status">Parent portfolio reported by ' + esc(f.reportingName || f.reportingCik) + ' · CIK ' + esc(f.reportingCik) + '. Includes the tracked manager; holdings are not attributed exclusively to it. ' + (f.sourceChain?.[0]?.noticeUrl ? link(f.sourceChain[0].noticeUrl, 'SEC reporting-manager notice') : '') + '</small>';
+    if (f.reportingScope === 'parent-book') html += '<small class="own-source-status">Parent portfolio reported by ' + esc(f.reportingName || f.reportingCik) + ' · CIK ' + esc(f.reportingCik) + '. Includes the tracked manager; holdings are not attributed exclusively to it. ' + (f.sourceChain?.[0]?.noticeUrl ? link(model.filingPage(f.sourceChain[0].noticeUrl), 'SEC reporting-manager notice') : '') + '</small>';
     if (f.collectionStatus === 'retained') html += '<small class="own-source-status">Retained book · last collected ' + esc(f.collectedAtIso || 'date unavailable') + '. Latest collection failed.</small>';
     return html;
   }
@@ -71,7 +71,7 @@ export function mountOwnershipExplorer(root, data, model, state, books) {
       rows.map(r => '<tr><td><button type="button" class="own-link" data-own-stock="' + esc(r.ticker || r.cusip) + '">' + esc(r.ticker || r.cusip) + '</button><small>' + esc(r.name) + '</small><small>' + esc(r.titleOfClass) + ' · ' + esc(types[r.type] || r.type) + (r.isExit ? ' · Exited' : r.isNew ? ' · New' : '') + '</small>' + disclosures(r) + '</td>' +
       '<td><button type="button" class="own-link" data-own-fund="' + esc(r.firm) + '">' + esc(r.firm) + '</button>' + sourceStatus(r) + '<small>AUM est. ' + esc(money(r.aum)) + '</small>' + (model.finite(r.performancePct) ? '<small>Quarter price proxy ' + esc(pct(r.performancePct)) + '</small>' : '') + '</td>' +
       '<td class="f13-num">' + esc(numeric(r.sharesNow)) + '<small>Prior ' + esc(numeric(r.sharesPrior)) + '</small></td><td class="f13-num">' + esc(money(r.valueNow)) + '<small>' + (r.type === 'call' || r.type === 'put' ? 'Underlying notional, not premium' : 'Quarter-end USD') + '</small><small>Prior ' + esc(money(r.valuePrior)) + '</small></td>' +
-      '<td class="f13-num">' + esc(pct(r.weightPct)) + '</td><td class="f13-num">' + esc(numeric(r.shareChange)) + '<small>Value ' + esc(money(r.valueChange)) + '</small></td><td>' + esc(r.reportDate || '') + '<small>Filed ' + esc(r.filingDate || 'unavailable') + '</small>' + link(r.filingUrl, 'SEC filing') + '</td></tr>').join('') + '</tbody></table></div>';
+      '<td class="f13-num">' + esc(pct(r.weightPct)) + '</td><td class="f13-num">' + esc(numeric(r.shareChange)) + '<small>Value ' + esc(money(r.valueChange)) + '</small></td><td>' + esc(r.reportDate || '') + '<small>Filed ' + esc(r.filingDate || 'unavailable') + '</small>' + link(model.filingPage(r.filingUrl), 'SEC filing') + '</td></tr>').join('') + '</tbody></table></div>';
   }
   function fundTable(rows) {
     return '<div class="f13-table-scroll" tabindex="0" role="region" aria-label="Tracked funds"><table class="f13-table own-table" data-nosort><thead><tr><th>Fund</th><th>AUM estimate</th><th>Reported 13F value</th><th>Quarter price proxy</th><th>Positions</th><th>Top 10 stock weight</th><th>Filing</th></tr></thead><tbody>' +

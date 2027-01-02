@@ -15,7 +15,7 @@ name: Sports prop picks
 # writes short reason paragraphs from the numbers each best bet, issued pick,
 # game-day card, book study and Sleeper flag already shows, only when those
 # numbers change (lib/sports/ai-notes.mjs). Hard cap $0.25 an ET day
-# (SPORTS_AI_MAX_USD), inside the site's daily AI budget; off with the Owner
+# (SPORTS_AI_MAX_USD), on the separate Sports ledger; off with the Owner
 # Settings switch SPORTS_AI_NOTES. No key = template reasons only.
 on:
   schedule:
@@ -30,6 +30,39 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Weekend backup (2026-12-28, lib/sports-sunday.mjs seedKeeper): a scan that
+  # starts from 10 PM ET on Friday or Saturday also starts the next day's
+  # game-day keeper (sports-sunday.yml), because GitHub's own morning timer
+  # came more than five hours late on Dec 26 and 27. Any other scan does
+  # nothing here. GitHub API only; no AI, no odds request, no private store.
+  # Off with the keeper: repo variable SPORTS_SUNDAY=off. A fault here never
+  # marks the scan itself as failed.
+  weekend-keeper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/sports-sunday.mjs
+            lib/sports-sunday.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Start the next day's weekend keeper
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SPORTS_SUNDAY: ${{ vars.SPORTS_SUNDAY || 'on' }}
+          SPORTS_ON_TIME_REF: ${{ github.event.repository.default_branch }}
+          SPORTS_SUNDAY_LEG: seed
+        run: node scripts/sports-sunday.mjs
+
   picks:
     if: ${{ vars.PRIVATE_DATA_ENABLED == '1' }}
     runs-on: ubuntu-latest
@@ -46,10 +79,10 @@ jobs:
       - run: npm run test:sports-props
       - name: Record pregame picks
         env:
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCOUNT_ID: ${{ secrets.SPORTS_R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.SPORTS_R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.SPORTS_R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.SPORTS_R2_BUCKET }}
           PROPLINE_API_KEY: ${{ secrets.PROPLINE_API_KEY }}
           SPORTS_NBA_SLIM: ${{ vars.SPORTS_NBA_SLIM }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

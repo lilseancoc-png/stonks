@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import * as MC from "../lib/macro-context.mjs";
+import { HOUSE_CONTROL, PRESIDENT_CONTROL, SENATE_CONTROL, partyOn } from "../lib/party-tracker.mjs";
 
 const ON = process.argv.some((a) => a === "--on" || a === "--on-points");
 let failures = 0, passes = 0;
@@ -79,6 +80,20 @@ if (!ON) {
   ok("candidates: not in the learned feature list", MC.MACRO_CANDIDATES.every((k) => !MC.FACTORS.includes(k)) && !MC.MACRO_FEATS.some((f) => /baa|recession/.test(f)) && !withBaa.missing.includes("BAA10Y"));
   const lateDate = MC.buildMacroContext({ series, calendar: cal, date: cal[300], stocks, weights });
   ok("context: a past date sees only data through that date", lateDate.asOf === cal[300]);
+  {
+    // One set of dates in two files: every day of the Party tracker's tables.
+    const off = [];
+    for (let t = Date.parse("2001-01-20T00:00:00Z"); t < Date.parse(`${HOUSE_CONTROL.at(-1).end}T00:00:00Z`); t += 864e5) {
+      const d = new Date(t).toISOString().slice(0, 10), p = MC.partyOnDate(d);
+      if (p.president !== partyOn(PRESIDENT_CONTROL, d)?.party || p.house !== partyOn(HOUSE_CONTROL, d)?.party || p.senate !== partyOn(SENATE_CONTROL, d)?.party) off.push(d);
+    }
+    ok("party: same control as the Party tracker on every date", off.length === 0);
+    ok("party: Democratic House and Senate from January 3, 2027", MC.partyOnDate("2027-01-02").key === "RRR" && MC.partyOnDate("2027-01-03").key === "RDD" && MC.partyOnDate("2027-01-03").alignment === "divided");
+    const at = (controlDate) => MC.buildMacroContext({ series, calendar: cal, stocks, weights, partyRows, breadthPct200: 60, controlDate });
+    ok("party: a live build uses the day of the build, a replay the last session", at("2027-01-04").cycles.politics.key === "RDD" && at("2027-01-02").cycles.politics.key === "RRR" && at("2001-02-01").cycles.politics.key === MC.partyOnDate(cal.at(-1)).key
+      && MC.buildMacroContext({ series, calendar: cal, date: "2025-01-02", stocks, weights, partyRows }).cycles.politics.key === "DRD");
+    ok("party: the date moves the party part only", JSON.stringify({ ...at("2027-01-04"), cycles: null, fits: null }) === JSON.stringify({ ...at("2027-01-02"), cycles: null, fits: null }));
+  }
   ok("party: tilt from the Party tracker rows", MC.partyTiltFor("XLF", { president: "R", house: "R", senate: "R" }, partyRows) === 2.25 && MC.partyTiltFor("XLK", { president: "R" }, partyRows) === null);
 
   // ---- engine hooks with the switch OFF -------------------------------------------

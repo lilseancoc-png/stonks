@@ -164,7 +164,7 @@ ok(!m.evaluation.rebounds.player_width.applied && !m.context.player_width.reboun
 
 // ---- wiring -------------------------------------------------------------------------
 const settings = read('../lib/owner-settings.mjs');
-ok(/key: "SPORTS_PLAYER_WIDTH", scope: "site"/.test(settings) && /SPORTS_PLAYER_WIDTH: "0"/.test(settings) && /"SPORTS_PLAYER_WIDTH"/.test(read('../api/auth/[action].js')), 'Owner Settings site switch');
+ok(/key: "SPORTS_PLAYER_WIDTH", scope: "site"/.test(settings) && /SPORTS_PLAYER_WIDTH: "0"/.test(settings) && /"SPORTS_PLAYER_WIDTH"/.test(read('../sports/api/auth/[action].js')), 'Owner Settings site switch');
 ok(/SITE_KEYS = \[[^\]]*'SPORTS_PLAYER_WIDTH'/.test(read('./refresh-sports-props.mjs')), 'the props scan reads the switch');
 const ingest = read('../lib/sports/ingest.mjs');
 ok(/playerWidthLosing\(/.test(ingest) && /buildModel\(\{[^)]*playerWidthBlocked/.test(ingest) && /player_width_losing/.test(ingest), 'the data job refits without a losing stat and logs it');

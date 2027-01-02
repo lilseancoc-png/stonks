@@ -25,6 +25,8 @@ jobs:
           npm run test:owner-brief
           npm run test:site-catalog
           npm run test:api
+          npm run build:sports
+          npm run test:sites
           npm run test:contact
           npm run test:sports
           npm run test:picks-outcomes
@@ -47,6 +49,7 @@ jobs:
           node scripts/vercel-bundle-check-smoke.mjs
           node scripts/update-checker-endpoints-smoke.mjs
           node scripts/cpu-meter-smoke.mjs
+          node scripts/free-cpu-smoke.mjs
           node scripts/top-picks-real-prices-smoke.mjs
           node scripts/engines-smoke.mjs
           node scripts/engines-mirror-smoke.mjs
@@ -180,11 +183,18 @@ jobs:
         # with made-up answers. Offline, a few seconds.
         run: |
           node scripts/grader-check-smoke.mjs
+      - name: Verify what drives each stock
+        # What drives each stock (2026-12-28): the parts add up, no day reads a
+        # later one, the 10-session rule, the daily record, the switch and a
+        # public log without a stock name, on made-up prices. Offline, seconds.
+        run: |
+          node scripts/stock-drivers-smoke.mjs
       - name: Verify browser behavior
         run: |
           npm install --prefix "$RUNNER_TEMP/checker-browser" --no-audit --no-fund playwright@1.64.1
           "$RUNNER_TEMP/checker-browser/node_modules/.bin/playwright" install --with-deps chromium
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" npm run test:update-checker-browser
+          PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" npm run test:sports-browser
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" npm run test:sports-props-browser
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" npm run test:outage-drill-browser
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" LAYOUT_WIDTHS=390,1440 npm run test:layout-browser

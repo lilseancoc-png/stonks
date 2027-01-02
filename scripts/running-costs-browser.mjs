@@ -14,21 +14,24 @@ import { resolve } from 'node:path';
 import { startSiteServer, launchBrowser, openTab, pageProblems, selfTest, settle } from './browser-harness.mjs';
 import { applyOwnerSettingsRequest, ownerSettingsView, readOwnerSettingsDoc } from '../lib/owner-settings.mjs';
 import { runningCostsConfigFromEnv } from '../lib/running-costs.mjs';
+import { closureTables } from '../lib/us-equity-calendar.mjs';
 
 const output = process.env.RUNNING_COSTS_BROWSER_OUT || resolve(tmpdir(), 'stonks-running-costs-browser');
 await mkdir(output, { recursive: true });
 
-// Thirty Eastern days ending today: $1.50 a trading day, $0.20 on weekends,
+// Thirty Eastern days ending today: $1.50 a trading day, $0.20 on closed days,
 // and the last trading day before today at $6.80, over the $6 budget.
 const etToday = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 const addDays = (d, n) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
-const weekend = (d) => [0, 6].includes(new Date(d + 'T12:00:00Z').getUTCDay());
+// Use the same NYSE closures as the page, including observed holidays.
+const { holidays } = closureTables();
+const marketClosed = (d) => [0, 6].includes(new Date(d + 'T12:00:00Z').getUTCDay()) || Object.hasOwn(holidays, d);
 let lastTrading = addDays(etToday, -1);
-while (weekend(lastTrading)) lastTrading = addDays(lastTrading, -1);
+while (marketClosed(lastTrading)) lastTrading = addDays(lastTrading, -1);
 const etDays = [];
 for (let i = 29; i >= 0; i--) {
   const d = addDays(etToday, -i);
-  const usd = d === lastTrading ? 6.8 : (weekend(d) ? 0.2 : 1.5);
+  const usd = d === lastTrading ? 6.8 : (marketClosed(d) ? 0.2 : 1.5);
   etDays.push({ d, calls: Math.round(usd * 60), usd, providers: { claude: usd * 0.9, gemini: usd * 0.1 },
     models: { 'claude-sonnet-5-5': usd * 0.6, 'claude-haiku-5-5': usd * 0.3, 'gemini-3.6-flash': usd * 0.1 },
     types: { 'pick-thesis': { calls: 6, usd: usd * 0.5 }, 'ticker-judgment': { calls: 50, usd: usd * 0.3 }, 'brief-hourly': { calls: 4, usd: usd * 0.2 } } });

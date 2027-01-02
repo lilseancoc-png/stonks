@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs';
 import {
   readVenueFutures, KALSHI_PACE, venueFuturesOn, venueFuturesLine, futuresView, futuresTeamCode, venueBook, mergeFutures,
-  updateFuturesHistory, futuresMoves, kalshiFutureOutcomes, pmUsFutureOutcomes, FUTURES_MARKETS, normName,
+  updateFuturesHistory, futuresMoves, oneWinnerChances, FAIR_METHOD, kalshiFutureOutcomes, pmUsFutureOutcomes, FUTURES_MARKETS, normName,
 } from '../lib/sports/venue-futures.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
 import { sportsReadOnlyStore } from '../lib/mcp/read-only-store.mjs';
@@ -51,7 +51,17 @@ const okc = champOuts.find((o) => o.team === 'okc');
 ok(near(okc.mid, 0.305) && near(okc.cost, 0.31 + 0.02) && okc.volume === 2451917 && okc.volume_24h === 23432 && okc.open_interest === 2138427, 'Kalshi outcome: mid, cost after the fee, volume and open interest');
 const book = venueBook({ one: true, kind: 'team' }, champOuts);
 const sum = champOuts.reduce((a, o) => a + o.mid, 0);
-ok(near(book.book_sum, sum) && near(book.outcomes.reduce((a, o) => a + o.fair, 0), book.outcomes.filter((o) => o).reduce((a, o) => a + o.mid / sum, 0)) && near(book.outcomes[0].fair, 0.305 / sum), 'a one-winner book is scaled to 100%, the overround kept as book_sum');
+ok(near(book.book_sum, sum) && near(oneWinnerChances(champOuts).reduce((a, x) => a + x, 0), 1), 'a one-winner book adds up to 100%, the overround kept as book_sum');
+{
+  // 2026-12-31: a favorite never reads under its own bid because of longshots.
+  const q = (bid, ask) => ({ bid, ask, mid: (bid + ask) / 2 });
+  const field = [q(0.44, 0.46), q(0.30, 0.32), q(0.20, 0.22), ...Array.from({ length: 30 }, () => q(0, 0.01))];
+  const f = oneWinnerChances(field);
+  ok(f[0] >= 0.44 && f[0] <= 0.46 && f[1] >= 0.3 && f[2] >= 0.2 && near(f.reduce((a, x) => a + x, 0), 1), '30 longshots at 0 to 1 cent no longer pull a 45% favorite to 40%');
+  const low = oneWinnerChances([q(0.48, 0.52), q(0.44, 0.48)]);
+  ok(near(low[0], 0.52) && near(low[1], 0.48), 'a book that adds up to less than 100% moves toward the asks');
+  ok(oneWinnerChances([q(0.5, 0.5), q(0.7, 0.7)]).every((x) => x > 0 && x < 1), 'no spread at all: scaled');
+}
 ok(book.outcomes.every((o) => o.mid >= 0.005) && book.outcomes_quoted === 8, 'half-cent and wider outcomes count in the book; all are listed above half a cent');
 const nonOne = venueBook({ one: false, kind: 'team' }, kalshiFutureOutcomes('nba', { kind: 'team', one: false }, champ));
 ok(near(nonOne.outcomes[0].fair, 0.305), 'a several-winner market keeps each price as it is');
@@ -96,7 +106,7 @@ ok(calls.filter((u) => u.includes('kalshi')).length === FUTURES_MARKETS.nba.redu
 const C = rec.markets.champion;
 ok(C && C.venues.kalshi.event === 'KXNBA-27' && C.venues.polymarket_us.event === 'nba-champ-2027-06-18-w' && C.one_winner === true, 'the champion market from both venues');
 const okcRow = C.outcomes.find((r) => r.team === 'okc');
-ok(okcRow && near(okcRow.chances.kalshi, 0.305 / sum) && okcRow.chances.polymarket_us > 0 && near(okcRow.chance, (okcRow.chances.kalshi + okcRow.chances.polymarket_us) / 2) && okcRow.venue_gap != null, 'merged: one row per team with each venue\'s chance and the average');
+ok(okcRow && near(okcRow.chances.kalshi, oneWinnerChances(champOuts)[0]) && okcRow.chances.polymarket_us > 0 && near(okcRow.chance, (okcRow.chances.kalshi + okcRow.chances.polymarket_us) / 2) && okcRow.venue_gap != null, 'merged: one row per team with each venue\'s chance and the average');
 ok(C.outcomes[0].team === 'okc' && C.outcomes.find((r) => r.team === 'atl')?.chances.polymarket_us == null, 'merged rows sorted by chance; a team one venue lists has one chance');
 // A wide quote (0 to 97 cents) is noise: it leaves the average when another venue quotes tight.
 {
@@ -119,11 +129,13 @@ ok(/futures: kalshi=ok\(http_503\) markets=2 requests=\d+ polymarket_us=ok marke
 
 // ---- history and moves ---------------------------------------------------------------------
 ok(Object.keys(rec.history).length > 0 && Object.values(rec.history).every((p) => p.length === 1 && p[0][0] === '2026-12-10'), 'today\'s point for every outcome');
-const prior = { history: { 'champion|t:okc': [['2026-12-01', 0.2], ['2026-12-03', 0.25], ['2026-12-09', 0.28], ['2026-12-10', 0.99], ['2026-09-01', 0.1]] } };
+const prior = { history: { 'champion|t:okc': [['2026-12-01', 0.2, FAIR_METHOD], ['2026-12-03', 0.25, FAIR_METHOD], ['2026-12-09', 0.28, FAIR_METHOD], ['2026-12-10', 0.99, FAIR_METHOD], ['2026-09-01', 0.1, FAIR_METHOD]] } };
 const H = updateFuturesHistory(prior, rec.markets, NOW);
 ok(H['champion|t:okc'].length === 4 && !H['champion|t:okc'].some((p) => p[0] === '2026-09-01') && H['champion|t:okc'].at(-1)[1] === okcRow.chance, 'history: older than 60 days dropped, today\'s point replaced');
 const mv = futuresMoves(H, 'champion|t:okc', NOW);
 ok(near(mv.move_1d, okcRow.chance - 0.28) && near(mv.move_7d, okcRow.chance - 0.25) && mv.days_kept === 4, 'moves: against yesterday and the point 7+ days back');
+const mixedMv = futuresMoves({ k: [['2026-12-03', 0.25], ['2026-12-09', 0.28], ['2026-12-10', 0.3, FAIR_METHOD]] }, 'k', NOW);
+ok(mixedMv.move_1d === null && mixedMv.move_7d === null && mixedMv.days_kept === 1, 'a move never compares a chance with one worked out the older way');
 const rec2 = await readVenueFutures({ sleep: noSleep, sport: 'nba', now: NOW + 86400000, prior: { history: H }, fetchJson, env: {} });
 ok(rec2.history['champion|t:okc'].length === 5, 'the next day adds a point');
 
@@ -213,7 +225,7 @@ ok(sportsKey('venue-futures', { sport: 'nba' }).endsWith('nba/venue-futures.json
 const store = { rawGet: async (k) => (k.endsWith('venue-futures.json') ? '{}' : null) };
 ok(await sportsReadOnlyStore(store).rawGet(sportsKey('venue-futures', { sport: 'mlb' })) != null, 'the MCP store may read it');
 const settings = read('../lib/owner-settings.mjs');
-ok(/key: "SPORTS_PM_FUTURES", scope: "site"/.test(settings) && /SPORTS_PM_FUTURES: "0"/.test(settings) && /"SPORTS_PM_FUTURES"/.test(read('../api/auth/[action].js')), 'Owner Settings site switch, its off value and the site switch list');
+ok(/key: "SPORTS_PM_FUTURES", scope: "site"/.test(settings) && /SPORTS_PM_FUTURES: "0"/.test(settings) && /"SPORTS_PM_FUTURES"/.test(read('../sports/api/auth/[action].js')), 'Owner Settings site switch, its off value and the site switch list');
 const ingest = read('./sports-ingest.mjs');
 ok(/SITE_KEYS = \[[^\]]*'SPORTS_PM_FUTURES'/.test(ingest) && /readVenueFutures\(\{ sport, teams, prior,/.test(ingest) && /!args\['source-dir'\]\) \{\n\s+try \{\n\s+const \{ readVenueFutures/.test(ingest), 'the data job reads the switch and the futures (never offline)');
 ok(/name: "sports_futures"/.test(read('../lib/mcp/sports-books-tools.mjs')) && /sports_futures/.test(read('../docs/mcp.md')), 'MCP sports_futures and its docs row');

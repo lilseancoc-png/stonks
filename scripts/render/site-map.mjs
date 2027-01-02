@@ -104,7 +104,7 @@ export const SITE_SECTIONS = [
   {
     id: 'industry', label: 'Industry trends', short: 'Industry', desc: 'Real-world data behind the AI and chip trade',
     items: [
-      { id: 'ai-capex', hub: 'ai-hub', label: 'AI spending', alias: 'AI CapEx', blurb: 'How much the biggest tech companies are spending on AI data centers.' },
+      { id: 'ai-capex', hub: 'ai-hub', label: 'AI spending', alias: 'AI CapEx', blurb: 'Capital spending at the companies building most of the AI data centers: all of it, not only AI.' },
       { id: 'ai-disruption', hub: 'ai-hub', label: 'AI disruption', alias: 'AI launches labs OpenAI Anthropic Google Gemini Microsoft Copilot Meta xAI Grok release notes software disruption SaaS capture score', blurb: 'What the AI labs ship, how ready each launch is to take customers from traditional software, and which companies it targets.' },
       { id: 'ram-prices', hub: 'chip-prices', label: 'Memory chip prices', alias: 'RAM prices DRAM', blurb: 'Weekly prices for computer memory, a read on the chip cycle.' },
       { id: 'accelerator-prices', hub: 'chip-prices', label: 'GPU cloud prices', alias: 'Accelerator', blurb: 'What it costs to rent AI chips by the hour, a read on AI demand.' },
@@ -162,6 +162,7 @@ export const SITE_SECTIONS = [
       { id: 'quant', hub: 'research-labs', label: 'Owner Lab', blurb: 'Research screens, stored records, tests and gates, Regime Lab and the loop.' },
       { id: 'earnings-forecast', hub: 'company-models', label: 'Earnings Forecast', alias: 'Quarterly full-year valuation company history revenue EPS industry model', blurb: 'Quarterly forecasts for the top 20 covered companies, company history, full-year valuation and linked industry evidence.' },
       { id: 'valuation-lab', hub: 'company-models', label: 'Valuation lab', alias: 'Valuation DCF discounted cash flow fair value intrinsic value price discovery multiples peers PEG book value residual income rate sensitivity reverse DCF what is priced in scenarios tariffs taxes election analysts', blurb: 'Value a stock eight ways in 28 environments, then see what the price assumes and what analysts may be missing.' },
+      { id: 'stock-drivers', hub: 'company-models', label: 'What drives each stock', alias: 'Main driver market sector fundamentals narrative deal re-priced handoff timeline 200-day average why did it move', blurb: 'Which force put each stock where it is against its 200-day average, since when, and which drivers just changed.' },
       { id: 'historical-data', hub: 'owner-history', label: 'Historical Data', blurb: 'The stored history behind the private research.' },
       { id: 'party-tracker', hub: 'owner-history', label: 'Party tracker', alias: 'Party-Tracker Democrats Republicans president house senate', blurb: 'How the market and each sector did when Democrats or Republicans held the presidency, the House, or the Senate.' },
       { id: 'forced-liquidation', label: 'Forced Liquidation Tracker', alias: 'Pledged shares collateral leverage margin', blurb: 'SEC stock pledges, loan terms and estimated price thresholds, with missing terms kept visible.' },
@@ -174,17 +175,6 @@ export const SITE_SECTIONS = [
       { id: 'running-costs', hub: 'admin', label: 'Running costs', alias: 'Costs budget spend API bill Claude Gemini Anthropic credit who pays Vercel R2 domain subscriptions', blurb: 'What the site costs to run each day against your budget, and who pays for each service.' },
       { id: 'data-archive', hub: 'admin', label: 'Data archive', alias: 'Archive storage backup history saved data Mac drive copy R2 dated files missing days', blurb: 'Every day of collected data kept in the private store, what is missing, and how to copy it to your Mac and a drive.' },
       { id: 'update-checker', hub: 'admin', label: 'Update Checker', alias: 'Build status failures feature health stale missing updates', blurb: 'Build failures and checks of published feature outputs.' },
-    ],
-  },
-  // Private, separate from the market research. Owner-only like the sections above.
-  {
-    id: 'sports', label: 'Sports', short: 'Sports', desc: 'Private NBA, NFL, MLB and soccer research', owner: true,
-    items: [
-      { id: 'sports-nba', label: 'NBA', alias: 'Basketball players props points rebounds games win bust track record PrizePicks', blurb: 'NBA games, two-player PrizePicks combinations across the slate, supporting analysis and the prop track record.' },
-      { id: 'sports-nfl', label: 'NFL', alias: 'Football players props passing yards receptions games win bust track record PrizePicks', blurb: 'NFL games, the best two PrizePicks props per game, supporting analysis and the prop track record.' },
-      { id: 'sports-mlb', label: 'MLB', alias: 'Baseball players props hits total bases pitcher strikeouts games run line track record PrizePicks', blurb: 'MLB games, the best two PrizePicks props per game, hitter and pitcher analysis and the prop track record.' },
-      { id: 'sports-soccer', label: 'Soccer', alias: 'Football soccer Premier League EPL LaLiga Bundesliga Serie A Ligue 1 MLS Champions League shots saves goals draw PrizePicks', blurb: 'Matches in six top leagues and the Champions League, player props, team bets with the draw, and the prop track record.' },
-      { id: 'sports-pick-builder', label: 'Pick Builder', alias: 'Sports picks entry payout paper journal PrizePicks Betr', blurb: 'Build a 1 to 6 pick entry with its real payout, see the odds and save it as a paper pick.' },
     ],
   },
 ];

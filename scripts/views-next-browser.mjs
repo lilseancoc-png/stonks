@@ -459,7 +459,9 @@ try {
     await s.page.waitForFunction(() => /Growth scare/.test(document.querySelector('details.book-risk[open]')?.innerText || ''), null, { timeout: 20000 });
     ok(true, 'an opened panel stays open on the next visit');
     await s.page.locator('details.book-risk > summary').click();
-    await s.page.waitForFunction(() => !document.querySelector('details.book-risk')?.open, null, { timeout: 5000 });
+    // The panel saves its state on the toggle event, which comes a moment after
+    // it folds: wait for the saved choice too, or a quick reload loses it.
+    await s.page.waitForFunction(() => document.querySelector('details.book-risk')?.open === false && !JSON.parse(localStorage.getItem('stonks-views-v1') || '{}')['open-picks.book-open'], null, { timeout: 5000 });
     await s.page.reload({ waitUntil: 'domcontentloaded' });
     await s.page.waitForFunction(() => document.querySelector('details.book-risk[data-book-lazy]') && !document.querySelector('details.book-risk').open, null, { timeout: 20000 });
     ok(true, 'a closed panel stays folded on the next visit');

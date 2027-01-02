@@ -441,6 +441,15 @@ it does not report observed holdings. Details merge accepted quote observations
 with retained build-time trends. Untimestamped or stale quotes are not treated
 as current observations. Source times accept Unix seconds, milliseconds, and
 ISO timestamps; closed markets and official daily series retain their dates.
+An official daily series that carries only a date (the high-yield spread)
+counts while at most one whole session lies between its day and today
+(2027-01-02, `recentDaily` in `lib/market-analysis.mjs`). The plain 96-hour
+limit dropped its vote on the first session after every three-day weekend, for
+the tape and for the engines that read it. In 2026 that was seven sessions; the
+vote would have been +1 on four and 0 on three. It can change which picks open
+on such a day, so new trades carry `marketReadVersion`
+(`2027-01-credit-after-long-weekend`), a dated Track Record divider (key
+`marketread`). It is a repair and has no switch.
 
 Automatic saved-analysis refresh reuses the deployment ID returned by the
 existing quote poll. A changed ID signals a check; returning to Market Analysis
@@ -1264,7 +1273,8 @@ only under `topPicksPolicy` (the shared grade keeps the old waits), and
 `PICKS_EVENT_AWARE=0` turns the whole thing off. The entry-timing version is
 5, with a dated Track Record divider.
 
-**Macro events (FOMC, CPI, PPI, jobs inside two sessions).** The hard wait
+**Macro events (FOMC, CPI, jobs inside two sessions; producer prices too until
+2026-12-30, see "No automatic wait before producer prices" below).** The hard wait
 becomes a trade-through when the tape agrees with the side: calls in a
 risk-on or neutral tape, puts in a risk-off or severe tape, and never when
 the broad regime fights the trade. Otherwise the wait stands.
@@ -1306,6 +1316,44 @@ reason to wait on an event play.
 
 Tests: `npm run test:event-play` (rules, caps, roster wiring, enrollment, both
 exits) and the event checks in `scripts/picks-smoke.mjs`.
+
+### No automatic wait before producer prices (2026-12-30)
+
+Owner decision, 2026-12-22 (build 39 of the December build list). New picks no
+longer wait the two sessions before a producer price (PPI) report. The waits
+before Fed decisions, CPI and jobs reports are unchanged.
+
+**Why.** From May 2022 to December 2026 a producer price report added 2 to 7%
+to what one-day S&P 500 options cost, against 20 to 36% for CPI, Fed and jobs
+days, so the market does not treat it as a big day. In 2026 the old gate held
+new picks in 87 of 244 sessions at 11:00 ET (35.7%); without producer prices it
+is 71 (29.1%). The test says the wait bought little safety there. It does not
+say that picks opened on those days earn more: nothing measured that yet, which
+is why the old rule's answer is logged.
+
+**The rule** (`lib/ppi-wait.mjs`, read in `computeMacroEventRisk`). A producer
+price report is left out of the entry gate on both of its paths (the scheduled
+report list and the prediction-market odds), so it brings no wait, no event
+play tag, no event cap and no post-event review. The gate now looks past it: a
+CPI report the day after still holds. Three other readers of the same event get
+it back through `nearestMacroEvent` and are unchanged: credit spreads stay out
+of a producer price window, an inverted IV curve in one is still not charged to
+the grade, and the market tape's Fed read is as before. No grade moves. The AI
+grader's macro calendar still lists the report, and the grader may still say
+wait.
+
+**What the old rule would have done.** `eventRisk.ppi` is the report it would
+have named. `ppiOldRead` answers per name and side: `wait`, or `through` when
+the tape backed the side; nothing when a CPI, jobs or Fed event sits in the same
+window, because both rules then agree. It is on the pick and the trade
+(`ppiRule`), in the run archive (`timing.ppi`), and as
+`rosterMeta.ppiWaitLifted`, the names the old rule would have held this run.
+
+New trades carry `ppiRuleVersion` (`2026-12-no-ppi-wait`), a dated Track Record
+divider (key `ppiwait`). Owner Settings `PICKS_PPI_WAIT` (Top Picks, Events; off)
+brings the wait back. No new AI call: on the roughly 16 sessions a year the old
+rule covered, the existing grader may now read names it would have skipped, at
+most six a run and inside the daily caps. Test: `npm run test:event-play`.
 
 **Bottom tracker guard (added the same day).** `shockLaneState(macroRegime,
 indexes, bottom)` keeps the post-shock lane shut while the Bottom tracker
@@ -1731,6 +1779,7 @@ legacy commit step) succeeded. Then, at most once per slot:
 | No run 5+ minutes after the slot, or the run failed or was cancelled | one retry: a forced Daily build with the Top Picks refresh on, titled `Top Picks retry <slot> ET <date>`, while the session allows (11:00 until 15:00 ET; 15:30 until 15:45 ET; 15 minutes before an early close) |
 | Still running 45 minutes after the slot | alert only (a retry would queue behind it) |
 | Retry also failed, or the retry window has passed | alert only |
+| No run found, but GitHub's answers do not prove a miss, or today's retry was already sent | nothing: no retry and no new alert; the next check looks again |
 | The latest due slot published (on time or through its retry) | close the alert |
 
 The alert is one GitHub issue labeled `top-picks-run` (creating it emails the
@@ -1741,6 +1790,25 @@ because cron-job.org dispatches those) and from `top-picks-watchdog.yml` on a
 GitHub cron as a backup. `TOP_PICKS_WATCHDOG` (repo variable): `on` (default),
 `alert` (issue only) or `off`. A retry opens and closes record trades exactly
 as the scheduled run would have; it is a later run of the same rules.
+
+*When the list of runs is incomplete.* On 2026-12-30 GitHub answered three
+times without that day's builds, and the check repeated a published 11:00 run
+each time. Since then a missing run counts as missed only after this:
+
+1. Two lists are read (the dispatched builds, and every Daily build) and
+   joined. If neither has a run for a due slot, or the build that is asking is
+   not in them, both are read again 20 seconds later. An answer without a list
+   is a failed read; two failed looks decide nothing.
+2. The build that is asking is read by its own ID.
+3. A "chore: daily refresh" commit on `main` from today that no listed run can
+   have made (from its start to its last update, two hours at most) shows that
+   the list leaves out a build. A run that is only absent is then not repeated;
+   one the list shows as failed still is. The same holds when the commits or
+   the alert issues cannot be read.
+4. A slot whose retry is named in any `top-picks-run` issue, open or closed, is
+   never repeated again that day. Every refresh of the alert keeps the name.
+5. When a run's steps cannot be read, its own result decides whether it
+   published (before, such a run counted as failed and was repeated).
 
 **Similar-setup odds.** Each Top Picks run builds `setupOdds`
 (`lib/setup-odds.mjs`) into `picks-open.json` and `picks-accuracy.json`: for
@@ -1798,7 +1866,7 @@ off path).
 | Credit | junk bonds vs Treasuries, Chicago Fed conditions, bank lending standards, HY spread change | easy, repair, normal, tightening, stress |
 | Market cycle | SPY vs its 200-day, drawdown, 6-month momentum, VIX and its curve | bull, late bull, correction, recovery, bear |
 | Liquidity, dollar, oil | Fed balance sheet minus Treasury cash minus reverse repo, M2; DXY and USO 3-month moves | expanding, steady, draining |
-| Politics | president, House and Senate party (same dates as the Party tracker) | unified, divided |
+| Politics | president, House and Senate party on the day of the build (same dates as the Party tracker) | unified, divided |
 
 It also builds a **rotation map** over the stocks' own groups (one-week,
 one-month, quarter and half-year moves against the equal-weight universe, a

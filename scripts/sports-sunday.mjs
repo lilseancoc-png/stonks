@@ -6,23 +6,27 @@
 // research capture or data refresh. Hands over to a fresh run of
 // sports-sunday.yml (leg "continue") before GitHub's 6-hour job limit.
 //
+// Leg "seed" (sports-props.yml, 2026-12-28) stays up for nothing: late on
+// Friday and Saturday evening it starts the next day's keeper and ends.
+//
 // Never fails the job: every error is a warning and exit 0.
 // Env: GH_TOKEN (or GITHUB_TOKEN), GITHUB_API_URL, GITHUB_REPOSITORY,
 // (set by Actions). SPORTS_SUNDAY = on (default) | off.
-// SPORTS_SUNDAY_LEG = start (default) | continue. SPORTS_SUNDAY_FORCE=1 runs
+// SPORTS_SUNDAY_LEG = start (default) | continue | seed. SPORTS_SUNDAY_FORCE=1 runs
 // on any weekday (manual test). SPORTS_SUNDAY_DRY_RUN=1 prints the plan,
 // sleeps nothing and dispatches nothing. SPORTS_ON_TIME_REF = branch to
 // dispatch (default main). No AI, no market data, no sportsbook call here.
 
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { SPORTS_SUNDAY, keeperStart, nextCheckMs, shouldHandOver } from "../lib/sports-sunday.mjs";
+import { SPORTS_SUNDAY, handOverAtMs, keeperStart, nextCheckMs, seedKeeper, shouldHandOver } from "../lib/sports-sunday.mjs";
 
 const env = process.env;
 const api = (env.GITHUB_API_URL || "https://api.github.com").replace(/\/$/, "");
 const repo = env.GITHUB_REPOSITORY || "";
 const token = env.GH_TOKEN || env.GITHUB_TOKEN || "";
-const leg = String(env.SPORTS_SUNDAY_LEG || "start").trim() === "continue" ? "continue" : "start";
+const legAsked = String(env.SPORTS_SUNDAY_LEG || "start").trim();
+const leg = ["continue", "seed"].includes(legAsked) ? legAsked : "start";
 const force = env.SPORTS_SUNDAY_FORCE === "1";
 const dryRun = env.SPORTS_SUNDAY_DRY_RUN === "1";
 const ref = env.SPORTS_ON_TIME_REF || "main";
@@ -44,7 +48,11 @@ async function gh(path, init = {}) {
   return res.status === 204 ? null : res.json().catch(() => null);
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
+// Sleeps in short steps and re-reads the clock, so an all-night wait can't drift.
+async function sleepUntil(ms) {
+  for (let left = ms - Date.now(); left > 0; left = ms - Date.now()) await new Promise((r) => setTimeout(r, Math.min(left, 10 * 60 * 1000)));
+}
+const startKeeper = (inputs) => gh(`/repos/${repo}/actions/workflows/sports-sunday.yml/dispatches`, { method: "POST", body: JSON.stringify({ ref, inputs }) });
 const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
 
 function runOnTimeCheck() {
@@ -59,6 +67,19 @@ async function main() {
   if (!repo || !token) { console.log("::warning::Sports Sunday keeper: no GitHub token or repository; skipped."); return; }
   const startedMs = Date.now();
 
+  if (leg === "seed") {
+    const seed = seedKeeper({ nowMs: startedMs });
+    if (!seed.go) { console.log(`Sports weekend keeper: not started from this scan (${seed.reason}).`); return; }
+    if (dryRun) { console.log(`Sports weekend keeper: would start ${seed.reason}; dry run, nothing sent.`); return; }
+    try {
+      await startKeeper({ leg: "start" });
+      console.log(`Sports weekend keeper: started ${seed.reason}.`);
+    } catch (err) {
+      console.log(`::warning::Sports weekend keeper: could not be started from this scan (${err.message}); the morning triggers are the backup.`);
+    }
+    return;
+  }
+
   const start = keeperStart({ nowMs: startedMs, leg, force });
   console.log(`Sports Sunday keeper (${leg}): ${start.go ? "up" : "not needed"} (${start.reason}).`);
   if (!start.go) return;
@@ -70,8 +91,10 @@ async function main() {
     if (next == null) { console.log("Sports Sunday keeper: the day's checks are done."); return; }
     if (shouldHandOver({ startedMs, nextMs: next })) {
       if (dryRun) { console.log(`Next check ${hhmm(next)} UTC is past this run's ${SPORTS_SUNDAY.maxRunMinutes} minutes; dry run, no hand-over.`); return; }
+      const handOver = handOverAtMs({ nowMs: now, startedMs, nextMs: next });
+      if (handOver > now) { console.log(`Next check ${hhmm(next)} UTC; waiting until ${hhmm(handOver)} UTC to hand over.`); await sleepUntil(handOver); }
       try {
-        await gh(`/repos/${repo}/actions/workflows/sports-sunday.yml/dispatches`, { method: "POST", body: JSON.stringify({ ref, inputs: { leg: "continue", force: force ? "1" : "0" } }) });
+        await startKeeper({ leg: "continue", force: force ? "1" : "0" });
         console.log(`Sports Sunday keeper: handed over to a fresh run for the ${hhmm(next)} UTC check onward.`);
       } catch (err) {
         console.log(`::warning::Sports Sunday keeper: hand-over failed (${err.message}); later checks rely on the crons and cron-job.org.`);
@@ -79,7 +102,7 @@ async function main() {
       return;
     }
     if (dryRun) { console.log(`Next check ${hhmm(next)} UTC; dry run, not waiting.`); return; }
-    if (next > now) { console.log(`Waiting for the ${hhmm(next)} UTC check.`); await sleep(next - now); }
+    if (next > now) { console.log(`Waiting for the ${hhmm(next)} UTC check.`); await sleepUntil(next); }
     console.log(`Check at ${hhmm(Date.now())} UTC:`);
     runOnTimeCheck();
     lastDone = next;

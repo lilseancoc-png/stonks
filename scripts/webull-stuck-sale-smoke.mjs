@@ -191,3 +191,10 @@ await ok("the switch reaches the mirror and turns off", () => {
   assert.equal(ownerSettingDef("WEBULL_SALE_HOLD").default, true);
 });
 console.log(`webull stuck sale smoke passed (${n} checks)`);
+
+// Review marks that clear by themselves (2026-12-30).
+{
+  const { spawnSync } = await import("node:child_process");
+  const r = spawnSync(process.execPath, [new URL("./webull-review-clear-smoke.mjs", import.meta.url).pathname], { stdio: "inherit" });
+  assert.equal(r.status, 0, "webull-review-clear-smoke failed");
+}

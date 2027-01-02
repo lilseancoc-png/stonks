@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { ENGINES, CORE_WEEKLY, engineSwitches, engineSpecs } from "../lib/engines/config.mjs";
 import { emptyRecord, emptyState, stepBook } from "../lib/engines/book.mjs";
-import { quoteContract, openSharesOf } from "../lib/engines/contracts.mjs";
+import { quoteContract, openSharesOf, heldUsd } from "../lib/engines/contracts.mjs";
 import { monthEnds, addCheckReads } from "../lib/engines/features.mjs";
 import { nextCheck, weeklyOn } from "../lib/engines/core.mjs";
 import { navPlan, navSpecs, navLimitWhy } from "../lib/engines/nav-sizing.mjs";
@@ -256,6 +256,78 @@ ok("Trend: the size follows the volatility read at each quarter's own check, up 
   assert.equal(es.core.parts[1].sized.SPY.act, "keep");
 });
 
+// ---- Prices that come late or not at all (the 2027-01-02 repairs, by part) ----
+const HOURS = ["15:00", "16:00", "18:30"], atHour = (day, k) => `${day}T${HOURS[k]}:00.000Z`;
+// The same views with a name's newest closes not there yet.
+const short = (views, sym, px, today, upTo) => { const t = DAYS.slice(0, DAYS.indexOf(upTo) + 1), c = t.map((d, i) => px(d, i)), P = { S: { t, c }, n: t.length }, v = { ...views[sym], f: { c: c.at(-1), atr: 2 }, mo: monthEnds(P, P.n - 1, today, 14) };
+  Object.defineProperty(v, "closes", { value: (k) => c.slice(-k), enumerable: false }); return { ...views, [sym]: addCheckReads(v, P, P.n - 1, today) }; };
+const without = (views, sym) => { const { [sym]: gone, ...rest } = views; assert.ok(gone); return rest; };
+const lotsOf = (b, k) => b.record.open.filter((t) => t.slices?.[k] > 0), logOf = (es, k, month) => es.coreLog.filter((c) => c.part === k && c.month === month);
+
+ok("Momentum: a weekly check on a run without QQQ waits, and trades once QQQ is there", () => {
+  const b = jan4(), es = b.state.engines.momentum, no = () => without(mom("2027-01-11", S12), "QQQ"); assert.ok(es.core.reads.qqqAbove);
+  assert.deepEqual(moves(run(b, "2027-01-11", { views: no(), at: atHour("2027-01-11", 0) })), [0, 0, 0]);
+  assert.equal(es.core.parts[1].asOf, "2026-12-31"); assert.ok(es.core.parts.every((p) => !p.hold.includes("S12")));
+  assert.deepEqual(moves(run(b, "2027-01-11", { at: atHour("2027-01-11", 1) }, S12)), [1, 0, 1]); assert.equal(es.core.parts[1].asOf, "2027-01-08"); assert.ok(es.core.parts[1].hold.includes("S12"));
+  // Not there for days: still no stock is bought on a reading without it, the same as the whole engine at a month-end.
+  const c = jan4(); for (const d of ["2027-01-11", "2027-01-12", "2027-01-13"]) assert.deepEqual(moves(run(c, d, { views: without(mom(d, S12), "QQQ") })), [0, 0, 0], d);
+  assert.deepEqual(moves(run(c, "2027-01-14", {}, S12)), [1, 0, 1]);
+});
+
+const qqqPx = (d) => (d >= "2026-01-06" && d <= "2026-01-12" ? 300 : d < "2026-07-01" ? 475 : 500), spyPx = (d) => (d < "2026-07-01" ? 500 : 600);
+ok("a part does not trade on a fund's old close: it waits that day, and reads again when the close comes", () => {
+  const b = book(), es = () => b.state.engines.trend; runT(b, "2027-01-04");
+  const late = (day) => short(funds(day), "QQQ", qqqPx, day, "2027-01-07");
+  assert.deepEqual(moves(runT(b, "2027-01-11", { views: late("2027-01-11"), at: atHour("2027-01-11", 0) })), [0, 0, 0]);
+  assert.deepEqual(es().core.parts[1].wait, { on: "2027-01-11", for: ["QQQ"] }); assert.equal(es().core.parts[1].asOf, "2026-12-31"); assert.equal(es().core.wait, undefined);
+  const page = buildEnginesView({ record: b.record, state: b.state, ctx: {}, builtAtIso: atHour("2027-01-11", 0), specs: on, today: "2027-01-11" }).engines.find((x) => x.id === "trend").holdings.parts; assert.deepEqual(page.map((p) => p.wait), [undefined, ["QQQ"], undefined, undefined]);
+  assert.deepEqual(moves(runT(b, "2027-01-11", { at: atHour("2027-01-11", 1) })), [1, 0, 1]); assert.equal(es().core.parts[1].wait, undefined); assert.equal(es().core.parts[1].reads.late, undefined);
+  // It never came that day: the next day the reading is taken as it is, and corrected in place when the close is there.
+  const c = book(); runT(c, "2027-01-04"); const ec = c.state.engines.trend;
+  for (const k of [0, 1, 2]) assert.deepEqual(moves(runT(c, "2027-01-11", { views: late("2027-01-11"), at: atHour("2027-01-11", k) })), [0, 0, 0]);
+  runT(c, "2027-01-12", { views: late("2027-01-12") }); assert.equal(ec.core.parts[1].asOf, "2027-01-08"); assert.deepEqual(ec.core.parts[1].reads.late, ["QQQ"]); assert.equal(ec.core.parts[1].wait, undefined);
+  runT(c, "2027-01-13"); assert.equal(ec.core.parts[1].reads.late, undefined); assert.equal(ec.core.parts[1].since, "2027-01-12"); assert.equal(logOf(ec, 1, "2027-01").length, 1, "one check, one line");
+  assert.deepEqual(ec.core.parts.map((p) => p.hold), [["SPY"], ["QQQ"], ["SPY"], ["SPY"]]); assert.deepEqual(moves(runT(c, "2027-01-14")), [0, 0, 0]);
+});
+
+ok("a fund with no history at all: the part waits a day, never longer, and one that never had it does not wait again", () => {
+  // SPY and QQQ behind T-bills, so the safe fund is asked for.
+  const weak = (day) => ({ SPY: viewOf("SPY", (d) => (d < "2026-07-01" ? 600 : d < "2027-01-05" ? 660 : 590), day), QQQ: viewOf("QQQ", (d) => (d < "2026-07-01" ? 500 : 490), day), TLT: viewOf("TLT", (d) => (d < "2026-07-01" ? 80 : 100), day) });
+  const go = (b, day, o = {}) => run(b, day, { engines: ["trend"], views: weak(day), ...o }), b = book(); go(b, "2027-01-04"); assert.deepEqual(b.state.engines.trend.core.hold, ["SPY"]);
+  assert.deepEqual(moves(go(b, "2027-01-11", { views: without(weak("2027-01-11"), "TLT") })), [0, 0, 0]); assert.deepEqual(b.state.engines.trend.core.parts[1].wait.for, ["TLT"]); assert.equal(Math.round(held(b, "SPY")), Math.floor(TLOT / 660));
+  const two = go(b, "2027-01-12", { views: without(weak("2027-01-12"), "TLT") }); assert.deepEqual(moves(two), [0, 0, 1]); assert.deepEqual(b.state.engines.trend.core.parts[1].hold, []); assert.deepEqual(b.state.engines.trend.core.parts[1].reads.missing, ["TLT"]);
+  assert.deepEqual(moves(go(b, "2027-01-13")), [1, 0, 0]); assert.deepEqual(b.state.engines.trend.core.parts[1].hold, ["TLT"]); assert.match(b.record.open.find((t) => t.symbol === "TLT").tradeId, /-P2$/);
+  const c = book(); go(c, "2027-01-04"); go(c, "2027-01-11", { views: without(weak("2027-01-11"), "TLT") }); go(c, "2027-01-12", { views: without(weak("2027-01-12"), "TLT") });
+  go(c, "2027-02-08", { views: without(weak("2027-02-08"), "TLT") }); assert.equal(c.state.engines.trend.core.parts[1].asOf, "2027-02-05", "missing last time too: no wait");
+});
+
+ok("SPY's own month-end close is late: the month-end part waits, and a check is never logged twice", () => {
+  const b = book(); for (const d of ["2027-01-04", "2027-01-11", "2027-01-19", "2027-01-26"]) runT(b, d, {}, {}, NEVER); const es = b.state.engines.trend, late = (day) => short(funds(day, {}, NEVER), "SPY", spyPx, day, "2027-01-28");
+  runT(b, "2027-02-01", { views: late("2027-02-01"), at: atHour("2027-02-01", 0) }); assert.deepEqual(es.core.parts[0].wait, { on: "2027-02-01", for: ["SPY"] }); assert.equal(es.core.parts[0].asOf, "2026-12-31");
+  const c = structuredClone(b), ec = c.state.engines.trend;
+  runT(b, "2027-02-01", { at: atHour("2027-02-01", 1) }, {}, NEVER); assert.equal(es.core.parts[0].asOf, "2027-01-29"); assert.equal(es.core.parts[0].since, "2027-02-01");
+  runT(c, "2027-02-02", { views: late("2027-02-02") }); assert.equal(ec.core.parts[0].asOf, "2027-01-28"); runT(c, "2027-02-03", {}, {}, NEVER); assert.equal(ec.core.parts[0].asOf, "2027-01-29"); assert.equal(ec.core.parts[0].since, "2027-02-02");
+  for (const e of [es, ec]) assert.equal(logOf(e, 0, "2027-01").length, 1);
+  // At another part's check the last close is simply not there yet: nothing to read, nothing logged, and the next run has it.
+  runT(c, "2027-02-08", { views: short(funds("2027-02-08", {}, NEVER), "SPY", spyPx, "2027-02-08", "2027-02-04"), at: atHour("2027-02-08", 0) }); assert.equal(ec.core.parts[1].asOf, "2027-01-08"); assert.notEqual(ec.core.parts[1].readOn, "2027-02-08");
+  runT(c, "2027-02-08", { at: atHour("2027-02-08", 1) }, {}, NEVER); assert.equal(ec.core.parts[1].asOf, "2027-02-05"); assert.equal(ec.core.parts[1].readOn, "2027-02-08");
+});
+
+ok("a lot carries the day's stamp for Webull's next try only once every part that holds shares of it was read that day", () => {
+  const b = jan4(), old = () => b.record.open.filter((t) => t.entryDate.startsWith("2027-01-04")), stamps = (list) => [...new Set(list.map((t) => t.targetOn))];
+  const noQ = (day) => without(mom(day, S12), "QQQ");
+  run(b, "2027-01-05", {}, S12); assert.deepEqual(stamps(old()), ["2027-01-05"], "before the parts: as the whole engine");
+  // January 11, before part 2 is read: its quarter may be about to go, so no old lot is stamped. The read stamps them, without the quarter that left.
+  run(b, "2027-01-11", { views: noQ("2027-01-11"), at: atHour("2027-01-11", 0) }); assert.deepEqual(stamps(old()), ["2027-01-05"]);
+  run(b, "2027-01-11", { at: atHour("2027-01-11", 1) }, S12); assert.deepEqual(stamps(old()), ["2027-01-11"]); const p2 = b.record.open.find((t) => t.symbol === "S12"); assert.equal(p2.targetOn, undefined, "bought this run");
+  // January 19, before part 3 is read: part 2's own lot is stamped, the lots part 3 has shares of are not.
+  run(b, "2027-01-19", { views: noQ("2027-01-19"), at: atHour("2027-01-19", 0) }); assert.equal(p2.targetOn, "2027-01-19"); assert.deepEqual(stamps(old()), ["2027-01-11"]); assert.equal(lotsOf(b, 2).includes(p2), false);
+  run(b, "2027-01-19", { at: atHour("2027-01-19", 1) }, S12); assert.deepEqual(stamps(old()), ["2027-01-19"]);
+  // No SPY closes: nothing is confirmed. Switched off: the whole engine's own stamp again.
+  run(b, "2027-01-20", { views: { ...mom("2027-01-20", S12), SPY: { ...mom("2027-01-20", S12).SPY, mo: [] } } }); assert.deepEqual(stamps(old()), ["2027-01-19"]);
+  run(b, "2027-01-21", { specs: off }, S12); assert.deepEqual(stamps(old().filter((t) => b.record.open.includes(t))), ["2027-01-21"]); assert.equal(b.state.engines.momentum.core.wait, undefined);
+});
+
 ok("on the fixed lots (no account value): the parts still rotate, nothing is resized", () => {
   const over = { specs: flat(base), navPlan: null }, b = jan4(over), out = run(b, "2027-01-11", { ...over }, { ...S12, spots: { S03: 160 } }), lot = base.momentum.lotUsd;
   assert.deepEqual(moves(out), [1, 0, 1]); assert.equal(out.opened[0].contract.shares, Math.floor(lot / 4 / 100)); assert.equal(held(b, "S03"), Math.floor(lot / 100));
@@ -264,7 +336,10 @@ ok("on the fixed lots (no account value): the parts still rotate, nothing is res
 ok("the account's stock cap counts what a lot in parts still has", () => {
   const b = jan4(); run(b, "2027-01-11", {}, S12); const t = b.record.open.find((x) => x.symbol === "S09"), C = { ...plan, caps: { ...plan.caps, stockUsd: Math.round(FULL * 100 * 0.9) } };
   const why = (x) => navLimitWhy(C, [x], on, { symbol: "S12", core: true, legs: [{ contract: { structure: "shares", shares: 100, mid: 100, usd: 10000 }, risk: 0 }] });
-  assert.equal(why(t), null); const { slices, ...whole } = t; assert.match(why(whole), /engine stock/);
+  assert.equal(why(t), null); const { scale, ...whole } = t; assert.match(why(whole), /engine stock/);
+  // One rule for a lot in parts, a lot cut back to its size and both: the shares still open, at what they cost.
+  for (const x of [t, { ...t, slices: undefined }, { ...t, scale: { ...t.scale, qty: t.scale.qty + 7 } }]) assert.ok(Math.abs(heldUsd(x) - openSharesOf(x) * x.contract.mid) < 0.01);
+  assert.ok(heldUsd(t) < heldUsd(whole));
 });
 
 ok("the page's data: each part, its next check and the slots of the fullest part", () => {

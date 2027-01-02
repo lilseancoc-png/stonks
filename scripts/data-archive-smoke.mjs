@@ -138,7 +138,7 @@ eq(st.totals, { objects: 2, bytes: 30, missing: 2, onMacOnly: 0, onMacBytes: 0 }
   const res = await runDataArchive({ store, dataDir: dir, owner: "bake", nowIso: "2026-12-03T21:15:00Z", log: quiet });
   eq(res.filter((r) => r.state === "failed"), [], "no step failed");
   const backup = unpackArchive(objs.get(archiveKey("backups", "2026-12-03")));
-  eq([backup.files["picks-accuracy.json"], backup.files["_stonks/sports/v1/journal/entries.json"]], [{ closed: [1, 2, 3] }, { events: [1] }], "the backup holds the local file and the raw record as they were");
+  eq([backup.files["picks-accuracy.json"], backup.files["_stonks/sports/v1/journal/entries.json"]], [{ closed: [1, 2, 3] }, undefined], "the stock backup excludes legacy Sports entries");
   eq(backup.files["webull-closes.json"], { rows: [7] }, "the Webull closes log is read from the store root");
   ok(objs.has(archiveKey("chains", "2026-12-03")) && objs.has(archiveKey("flow", "2026-12-04")), "chains after the close; every flow day in the log");
   const again = await runDataArchive({ store, dataDir: dir, owner: "unusual", nowIso: "2026-12-03T22:00:00Z", log: quiet });

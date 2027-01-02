@@ -181,3 +181,7 @@ const near = (a, b, eps = 1e-9) => Number.isFinite(a) && Number.isFinite(b) && M
 
 console.log(`features-next-smoke: ${passes} passed, ${failures} failed`);
 if (failures) process.exit(1);
+
+// Capital raises and the one-entry-per-deal list had a test but no CI step
+// (2026-12-29); this file has one.
+await import("./capital-raises-smoke.mjs");

@@ -40,7 +40,7 @@ ok(!o1.bets.some((b) => b.book === 'prizepicks'), 'PrizePicks at 24.5 is not far
 const m = b1.consensus_measures;
 ok(m.used === 'median' && m.leave_one_out && m.median === b1.consensus && near(m.mean, b1.consensus_mean, 0.001) && m.mean > 24 && m.weighted.landing === null && /300\+ graded lines/.test(m.weighted.reason), 'every measure shown: median used, the mean, no weights yet');
 ok(m.same_line === null, 'no other book posts 20.5');
-ok(o1.diag.checked === 9 && o1.diag.outliers === 1, 'diag counts');
+ok(o1.diag.checked === 7 && o1.diag.outliers === 1, 'diag counts: Pinnacle and Unibet count in the consensus but are never the book of a bet');
 // Our model on the other side: no bet.
 const against = outlierPlayerBets({ sport: 'nba', s: { ...curry, md: [[T(1), 19, 19.5]] }, stat: 'points', model: null, now: NOW });
 ok(!against.bets.length && against.diag.model_against === 1, 'model below the off line: no bet');
@@ -177,15 +177,17 @@ ok(E.find((e) => e.kind === 'player' && e.result === 'win').profit > 0.9 && !E.s
 ok(new Set(E.map((e) => e.id)).size === 5 && E.every((e) => e.id.endsWith('|bovada')), 'ids carry the kind and the book');
 const ob = graded.record.summary.outlier_book;
 ok(ob.picks === 5 && ob.by_kind.player && ob.by_book.bovada && ob.edge === 'none' && /^Outlier-book bets: no proven edge/.test(ob.verdict), 'the outlier record apart, no verdict from 5');
-// The verdict reads the money (2026-12-13): 30+ decided with the whole 95%
-// return range above zero; a book bet at its own price, a pick'em pick at
+// The verdict reads the money (2026-12-13): the whole 95% return range above
+// zero, ahead from 30 decided and proven from 300 (2026-12-29); a book bet at its own price, a pick'em pick at
 // 1/0.577, an assumed price left out.
 const RECBET = (n, result, extra) => Array.from({ length: n }, (_, i) => ({ id: result + JSON.stringify(extra) + i, date: DATE, copy: 'last', list: 'outlier_book', kind: 'player', tier: 'better_than_fair', result, ...extra }));
 const at = (dec) => ({ book: 'bovada', need: Math.round(10000 / dec) / 10000 });
 const won = (dec) => ({ ...at(dec), profit: Math.round((dec - 1) * 10000) / 10000 });
 const fake = { entries: [...RECBET(32, 'win', won(1.9091)), ...RECBET(8, 'loss', { ...at(1.9091), profit: -1 })] };
 const fakeOb = recordSummary(fake).outlier_book;
-ok(fakeOb.edge === 'proven' && /^Outlier-book bets: proven so far, 40 graded returned \+/.test(fakeOb.verdict) && fakeOb.return_check.decided === 40, 'proven: 32-8 at -110 returns well above zero');
+ok(fakeOb.edge === 'ahead' && /^Outlier-book bets: ahead so far, not proven; 40 graded returned \+.*a verdict needs 300\+\.$/.test(fakeOb.verdict) && fakeOb.return_check.decided === 40 && fakeOb.return_check.min === 300, 'ahead, not proven: 32-8 at -110 returns well above zero over 40 bets');
+const longOb = recordSummary({ entries: [...RECBET(240, 'win', won(1.9091)), ...RECBET(60, 'loss', { ...at(1.9091), profit: -1 })] }).outlier_book;
+ok(longOb.edge === 'proven' && /^Outlier-book bets: proven; 300 graded returned \+/.test(longOb.verdict) && !/Luck/.test(longOb.verdict), 'proven: 240-60 at -110');
 ok(recordSummary({ entries: [...RECBET(22, 'win', won(1.9091)), ...RECBET(18, 'loss', { ...at(1.9091), profit: -1 })] }).outlier_book.edge === 'none', 'not proven: 22-18 at -110, the return range spans zero');
 // The reported bug: 80 wins at 1.20 (+$16) and 20 losses at +500 (-$20) lose
 // 4%; the old average-need rule read it "proven" (need 70.0% < low 71.1%).
@@ -195,7 +197,7 @@ ok(!('return_per_dollar' in skew) && !('priced' in skew), 'one return per $1 on 
 for (const lossDec of [1.2, 2, 4, 5, 10]) ok(recordSummary({ entries: [...RECBET(80, 'win', won(1.2)), ...RECBET(20, 'loss', { ...at(lossDec), profit: -1 })] }).outlier_book.edge === 'none', 'no proven at -4% with losses at ' + lossDec);
 // Pick'em picks have no price: counted at a 2-pick Power play's 1/0.577.
 const pk = recordSummary({ entries: [...RECBET(32, 'win', { book: 'dabble', need: 0.577 }), ...RECBET(8, 'loss', { book: 'dabble', need: 0.577 })] }).outlier_book;
-ok(pk.edge === 'proven' && pk.return_check.pickem === 40 && Math.abs(pk.return_check.return_per_dollar - (32 * (1 / 0.577 - 1) - 8) / 40) < 0.001, 'pick\'em picks counted at 1/0.577 a pick');
+ok(pk.edge === 'ahead' && pk.return_check.pickem === 40 && Math.abs(pk.return_check.return_per_dollar - (32 * (1 / 0.577 - 1) - 8) / 40) < 0.001, 'pick\'em picks counted at 1/0.577 a pick');
 ok(recordSummary({ entries: [...RECBET(22, 'win', { book: 'prizepicks', need: 0.577 }), ...RECBET(18, 'loss', { book: 'prizepicks', need: 0.577 })] }).outlier_book.edge === 'none', 'pick\'em 55% (below 57.7%) is not proven');
 // An assumed price (-110, no profit stored) has no return: left out, said.
 const asm = recordSummary({ entries: RECBET(40, 'win', { book: 'draftkings', need: 0.5238 }) }).outlier_book;
@@ -216,7 +218,7 @@ ok(OUTLIER_BET.units === 1.5 && OUTLIER_BET.share === 0.12 && OUTLIER_BET.minOth
 ok(/attachOutlierBooks\(/.test(read('../lib/sports/http.mjs')) && /defineProperty\(result, 'model'/.test(read('../lib/sports/props.mjs')), 'the props board tags its picks');
 ok(/"outlier_book"\]/.test(read('../lib/mcp/sports-books-tools.mjs')) && /outlierPlayerBets/.test(read('../lib/mcp/sports-more-tools.mjs')), 'MCP: best-bets list and board tag');
 const settings = read('../lib/owner-settings.mjs');
-ok(/key: "SPORTS_OUTLIER_BOOK", scope: "site"/.test(settings) && /SPORTS_OUTLIER_BOOK: "0"/.test(settings) && /"SPORTS_OUTLIER_BOOK"/.test(read('../api/auth/[action].js')) && /'SPORTS_OUTLIER_BOOK'/.test(read('./refresh-sports-props.mjs')), 'Owner Settings site switch, read by the scan');
+ok(/key: "SPORTS_OUTLIER_BOOK", scope: "site"/.test(settings) && /SPORTS_OUTLIER_BOOK: "0"/.test(settings) && /"SPORTS_OUTLIER_BOOK"/.test(read('../sports/api/auth/[action].js')) && /'SPORTS_OUTLIER_BOOK'/.test(read('./refresh-sports-props.mjs')), 'Owner Settings site switch, read by the scan');
 ok(/'outlier_book'/.test(read('../scripts/render/sports-client.mjs')) && /outlierTagHtml/.test(read('../scripts/render/sports-client.mjs')), 'the page lists them and tags the board');
 ok(!/outlier_book/.test(read('../lib/sports/ai-notes-collect.mjs').match(/BEST_LIMITS = [^\n]+/)[0]), 'no AI paragraph for this list ($0 AI)');
 ok(/outlier-book/i.test(read('../docs/sports/README.md')) && /outlier_book/.test(read('../docs/mcp.md')), 'docs');

@@ -283,6 +283,13 @@ ok(sg[0].same_game_repriced, 'a same-game synthetic parlay is flagged (the book 
 const CP = comparePayouts({ picks: [1, 2], chanceAll: 0.3, chanceIndep: 0.28, typed: [{ label: 'PrizePicks', operator: 'prizepicks', format: 'power', top: 3 }, { label: 'Underdog', operator: 'underdog', format: 'power', top: 3.5 }], synthetic: sg.map((s) => ({ ...s, name: 'DK' })) });
 eq(CP.venues[0].label, 'DK (single prices multiplied)', 'the highest share sorts first');
 eq(CP.best.label, 'Underdog', 'but the best venue skips a same-game repriced row');
+{
+  // Ranked on the return per $1 (2026-12-31): a flex entry's smaller payouts count.
+  const F = comparePayouts({ picks: [1, 2, 3], chanceAll: 0.2, typed: [{ label: 'Power', operator: 'prizepicks', format: 'power', top: 4.5 }, { label: 'Flex', operator: 'underdog', format: 'flex', top: 3, roi: -0.02 }, { label: 'Flex, no table', operator: 'betr', format: 'flex', top: 3 }] });
+  eq([F.venues.map((v) => v.label), F.best.label, F.best.return_per_dollar], [['Flex', 'Power', 'Flex, no table'], 'Flex', -0.02], 'the venue that pays back most is first and best');
+  const nv = syntheticParlays([{ side: 'over', threshold: 1.5, game_id: 'g1', books: [{ book: 'novig', line: 1.5, over_price: 100 }] }]);
+  ok(nv[0].decimal < 1.98 && nv[0].decimal > 1.95 && nv[0].prices[0] === 100, 'an exchange’s price counts after its fee, shown as the app shows it');
+}
 eq([CP.fair_top_payout, CP.if_unrelated], [3.33, 0.28], 'fair top payout and the unrelated chance');
 ok(['underdog', 'polymarket'].every((o) => OPERATORS.includes(o)), 'Underdog and Polymarket are venues');
 // From stored lines: the books' consensus chance at each pick's line.
@@ -298,7 +305,7 @@ ok(bookGridOn({}) && underdogOn({}) && payoutCompareOn({}) && bookStudyOn({}) &&
 ok(!bookGridOn({ SPORTS_BOOK_GRID: '0' }) && !underdogOn({ SPORTS_UNDERDOG: '0' }) && !payoutCompareOn({ SPORTS_PAYOUT_COMPARE: '0' }) && !bookStudyOn({ SPORTS_BOOK_STUDY: '0' }) && bookRecalOn({ SPORTS_BOOK_RECAL: '1' }), '0 turns each off; 1 turns recalibration on');
 const keys = ['SPORTS_BOOK_GRID', 'SPORTS_UNDERDOG', 'SPORTS_PAYOUT_COMPARE', 'SPORTS_BOOK_STUDY'];
 ok(keys.every((k) => OWNER_SETTINGS.some((s) => s.key === k && s.scope === 'site')), 'each is an Owner Settings site switch');
-const api = readFileSync(new URL('../api/auth/[action].js', import.meta.url), 'utf8');
+const api = readFileSync(new URL('../sports/api/auth/[action].js', import.meta.url), 'utf8');
 ok(keys.every((k) => new RegExp(`SITE_SWITCH_KEYS = \\[[^\\]]*"${k}"`).test(api)), 'and reaches the request (SITE_SWITCH_KEYS)');
 ok(/SITE_KEYS = \[[^\]]*'SPORTS_UNDERDOG'/.test(readFileSync(new URL('./refresh-sports-props.mjs', import.meta.url), 'utf8')), 'the props scan reads SPORTS_UNDERDOG');
 ok(/SITE_KEYS = \[[^\]]*'SPORTS_BOOK_STUDY'/.test(readFileSync(new URL('./sports-ingest.mjs', import.meta.url), 'utf8')), 'the data job reads SPORTS_BOOK_STUDY');
