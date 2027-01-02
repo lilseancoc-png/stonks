@@ -33,7 +33,7 @@ const legKey = (l) => `${l.symbol}|${l.option_expire_date}|${l.option_type}|${Nu
 // The pretend Webull. `list` / `detail` / `history` = false makes that read fail.
 function world({ on = true } = {}) {
   const orders = new Map(), sent = [], cancelled = [], reads = { openOrders: 0, detail: 0, hand: 0 };
-  const w = { orders, sent, cancelled, reads, ledger: null, record: OT.emptyOwnerRecord("2026-12-14T15:00:00Z"), list: true, detail: true, history: true, now: null, refuseAll: null, pages: 1, hideOwner: false };
+  const w = { orders, sent, cancelled, reads, ledger: null, record: OT.emptyOwnerRecord("2026-12-14T15:00:00Z"), list: true, detail: true, history: true, now: null, refuseAll: null, pages: 1, hideOwner: false, last: "0.02", lost: null };
   const working = (o) => ["SUBMITTED", "PARTIAL_FILLED"].includes(o.status);
   const mine = (id) => id.startsWith("hand-");
   // How many of a holding an order moves (+ bought, - sold), by contract or symbol.
@@ -51,9 +51,10 @@ function world({ on = true } = {}) {
     previewOrder: async () => ({ estimated_transaction_fee: "0.50" }),
     positions: async () => [...holdings()].filter(([, q]) => q).map(([k, q]) => {
       const [symbol, e, type, strike] = k.split("|");
-      return e ? { instrument_type: "OPTION", position_id: `P|${k}`, option_strategy: "SINGLE", symbol, quantity: q, legs: [{ leg_id: `L|${k}`, symbol, option_expire_date: e, option_type: type, strike_price: strike, quantity: q }] } : { instrument_type: "EQUITY", symbol, quantity: String(q) };
+      return e ? { instrument_type: "OPTION", position_id: `P|${k}`, option_strategy: "SINGLE", symbol, quantity: q, last_price: w.last, legs: [{ leg_id: `L|${k}`, symbol, option_expire_date: e, option_type: type, strike_price: strike, quantity: q }] } : { instrument_type: "EQUITY", symbol, quantity: String(q) };
     }),
     placeOrder: async (_, [b]) => {
+      if (w.lost) throw Object.assign(new Error("no answer"), { status: w.lost });
       assert.ok(!mine(b.client_order_id)); sent.push({ s: b.symbol || b.legs[0].symbol, side: b.side, type: b.order_type, qty: Number(b.quantity), at: w.now });
       if (w.refuseAll && b.side === "SELL") throw Object.assign(new Error(w.refuseAll), { status: 417, code: "TEST_REFUSED" });
       for (const [k, q] of moves(b, Number(b.quantity))) if (q < 0 && b.side === "SELL" && (holdings().get(k) || 0) - setAside(k) < -q)
@@ -93,7 +94,7 @@ function world({ on = true } = {}) {
         quoteFn: async (t) => { const m = t.engineExitPrice || t.engineEntryPrice; return { bid: m - 0.05, ask: m + 0.05, spot: m }; }, ...extra });
       assert.equal(JSON.stringify([...orders].filter(([id]) => mine(id))), before, "no Owner order was touched");
       w.ledger = JSON.parse(JSON.stringify(r.ledger));
-      const found = reader?.updates() || []; if (found.length) w.record = OT.applyOrderUpdates(w.record, found, iso);
+      const found = reader?.updates() || []; w.record = OT.noteOwnerExpiries(w.record, r.marks, nowMs); if (found.length) w.record = OT.applyOrderUpdates(w.record, found, iso);
       if (reads && !r.summary.skipped) w.record = (await OT.followOldOrders({ client: reads.client, accountId: ACCOUNT, record: w.record, ledger: w.ledger, nowMs, list: false, spare: reads.left, clock: () => 0 })).record;
       w.record = JSON.parse(JSON.stringify(w.record));
       return r.summary;
@@ -515,6 +516,101 @@ await ok("the scan and the reads of old orders share one time budget; a lost lea
   const record = { version: 1, startedIso: T0, lastScan: null, orders: { a: { coid: "a", symbol: "SSS", instrument: "EQUITY", side: "SELL", status: "SUBMITTED", qty: 5, filledQty: 0, legs: [], placedIso: T0, lastSeenIso: T0 } } };
   const s = await OT.scanOwnerOrders({ client: slow, accountId: ACCOUNT, record, nowMs: Date.parse(D3("15:12")), clock: () => t, follow: { client: slow, spare: () => true } }); assert.equal(s.ok, true); assert.equal(s.record.orders.a.askedIso, undefined);
   await assert.rejects(OT.followOldOrders({ client: slow, accountId: ACCOUNT, record, nowMs: Date.parse(D3("15:12")), check: () => { throw Object.assign(new Error("lease"), { code: "LEASE_EXPIRED" }); } }), { code: "LEASE_EXPIRED" });
+});
+
+// --- Five things that stopped the engines' buys or kept a loss off the page (2026-12-29) ---
+// `expire`: Webull drops the contracts of one expiry, as it does after the day.
+const expire = (w, ymd) => { const all = w.client.positions; w.client.positions = async () => (await all()).filter((p) => !(p.instrument_type === "OPTION" && p.legs[0].option_expire_date === ymd)); };
+const later = (id, iso) => opt("macro", `L${id}`, 2, { entryDate: iso, contract: { ...FLO.contract, expiry: Date.UTC(2027, 5, 18) / 1000 } });
+const AFTER = ["2027-01-19T15:12:00Z", "2027-01-19T15:15:00Z", "2027-01-19T15:18:00Z"];
+
+await ok("an option the Owner holds to its expiry closes in My trades at Webull's last price, and the engines' account value drops by the same loss", async () => {
+  for (const [last, how] of [["0.02", "cents"], ["0", "worthless"]]) {
+    const w = await shared({ order: 0 }); w.last = last; await w.run(D("15:12"), [], [sold(FLO)]); w.fillMirror(D("15:13")); await w.run(D("15:15"), [], [sold(FLO)]);
+    await w.run("2027-01-15T15:12:00Z", [], [sold(FLO)]); assert.equal(view(w).open.length, 1, "still open on its last day");
+    expire(w, EXP_YMD); await w.run(AFTER[0], [], [sold(FLO)]);
+    const v = view(w), pnl = 90 * 100 * (Number(last) - 4.9); assert.equal(v.open.length, 0, how); assert.equal(v.closed.length, 1); assert.equal(v.closed[0].atExpiry, true); assert.ok(Math.abs(v.closed[0].pnlUsd - pnl) < 0.01, `${v.closed[0].pnlUsd} ${pnl}`);
+    assert.equal(v.closed[0].closedIso.slice(0, 10), EXP_YMD); const parts = OT.ownerPnlParts(w.record); assert.equal(parts.open.length, 0); assert.ok(Math.abs(OT.ownerPnlAtMarks(parts, { options: {}, equities: {} }).pnlUsd - pnl) < 0.01);
+  }
+  // No price from its last day: nothing is guessed, it stays open and marked expired.
+  const w = await shared({ order: 0 }); await w.run(D("15:12"), [], [sold(FLO)]); w.fillMirror(D("15:13")); await w.run(D("15:15"), [], [sold(FLO)]); expire(w, EXP_YMD); await w.run(AFTER[0], [], [sold(FLO)]); assert.equal(view(w).open.length, 1); assert.equal(view(w).closed.length, 0);
+});
+
+await ok("an engine option that expires unsold settles though the engines hold shares of the same stock, and new buys go on", async () => {
+  for (const shares of [false, true]) {
+    const w = world(), stock = shr("trend", "AAA", 40), open = shares ? [FLO, stock] : [FLO];
+    await w.run("2026-12-15T15:12:00Z", open); w.fillMirror("2026-12-15T15:12:05Z"); await w.run("2026-12-15T15:15:00Z", open); assert.equal(w.of(FLO).openQty, 4);
+    w.refuseAll = "refused"; await w.run("2027-01-15T15:12:00Z", open); w.refuseAll = null; expire(w, EXP_YMD); let n;
+    for (const iso of AFTER) { n = later(iso.slice(14, 16), iso); await w.run(iso, [...open, n]); }
+    assert.equal(w.of(FLO).state, "settled", `with shares ${shares}`); assert.equal(w.ledger.reconciliation.status, "matched"); assert.equal(w.buys(n.symbol), 1);
+    if (shares) assert.equal(w.of(stock).openQty, 40);
+  }
+  // Shares that turn up beside it (an exercise) still wait for a person.
+  const w = world(); await w.run("2026-12-15T15:12:00Z", [FLO]); w.fillMirror("2026-12-15T15:12:05Z"); await w.run("2026-12-15T15:15:00Z", [FLO]); w.refuseAll = "refused"; await w.run("2027-01-15T15:12:00Z", [FLO]); w.refuseAll = null; expire(w, EXP_YMD);
+  const held = w.client.positions; w.client.positions = async () => [...await held(), { instrument_type: "EQUITY", symbol: "AAA", quantity: "400" }]; for (const iso of AFTER) await w.run(iso, [FLO]); assert.notEqual(w.of(FLO).state, "settled"); assert.equal(w.ledger.reconciliation.status, "attention");
+});
+
+await ok("an engine picks a contract the Owner holds: only that buy is skipped", async () => {
+  const w = world(); await w.run("2026-12-15T15:00:00Z", []); w.fillOf(w.handOpt("buy", "BUY", 17, { placed: "2026-12-15T15:02:00Z" }), "2026-12-15T15:02:30Z", null, "4.9"); await w.run("2026-12-15T15:05:00Z", []);
+  const other = opt("macro", "BBB", 2); for (const m of ["12", "15"]) { const s = await w.run(`2026-12-15T15:${m}:00Z`, [FLO, other]); assert.equal(s.alerts, 0); assert.equal(w.ledger.reconciliation.status, "matched"); }
+  assert.equal(w.of(FLO).state, "missed"); assert.match(w.of(FLO).note, /the Owner holds by hand/); assert.equal(w.buys("AAA"), 0); assert.equal(w.buys("BBB"), 1);
+});
+
+await ok("the Owner buys the same contract while the engine's buy works, and Webull shows one row for both: each keeps its own, orders go on", async () => {
+  const w = world(); await w.run("2026-12-15T15:12:00Z", [FLO]); w.fillOf(w.handOpt("buy", "BUY", 17, { placed: "2026-12-15T15:13:00Z" }), "2026-12-15T15:13:30Z", null, "4.9"); w.fillMirror("2026-12-15T15:14:00Z");
+  const other = opt("macro", "BBB", 2, { entryDate: "2026-12-15T15:14:00Z" }); for (const m of ["15", "18"]) await w.run(`2026-12-15T15:${m}:00Z`, [FLO, other]);
+  assert.equal(w.ledger.reconciliation.status, "matched", JSON.stringify(w.ledger.reconciliation)); assert.equal(w.of(FLO).openQty, 4); assert.equal(view(w).open[0].qty, 17); assert.equal(w.buys("BBB"), 1);
+  await w.run(D("15:12"), [other], [sold(FLO)]); assert.equal(w.sent.at(-1).side, "SELL"); assert.equal(w.sent.at(-1).qty, 4); w.fillMirror(D("15:13")); await w.run(D("15:15"), [other], [sold(FLO)]); assert.equal(w.of(FLO).state, "closed"); assert.equal(view(w).open[0].qty, 17);
+  // One contract more than the two added up belongs to nobody known: all orders wait, as before.
+  const x = world(); await x.run("2026-12-15T15:12:00Z", [FLO]); x.fillOf(x.handOpt("buy", "BUY", 17, { placed: "2026-12-15T15:13:00Z" }), "2026-12-15T15:13:30Z", null, "4.9"); x.fillMirror("2026-12-15T15:14:00Z");
+  const rows = x.client.positions; x.client.positions = async () => (await rows()).map((p) => ({ ...p, quantity: p.quantity + 1, legs: p.legs.map((l) => ({ ...l, quantity: l.quantity + 1 })) })); await x.run("2026-12-15T15:15:00Z", [FLO, other]); assert.notEqual(x.ledger.reconciliation.status, "matched"); assert.equal(x.buys("BBB"), 0);
+});
+
+await ok("a buy Webull never answered and never got: sent again the same day, closed out as missed the next, and other buys go on", async () => {
+  const late = opt("flow", "AAA", 4, { entryDate: "2026-12-15T20:28:00Z" }), at = (h) => `2026-12-15T${h}:00Z`, go = async (w, iso, o = [late], c = []) => { const n = later(iso.slice(8, 10) + iso.slice(14, 16), iso); await w.run(iso, [...o, ...(w.extra ||= []), n], c); w.extra.push(n); return n; };
+  let w = world(); w.lost = 503; await go(w, at("20:30")); assert.equal(w.of(late).entryAttempts[0].status, "UNKNOWN"); w.lost = null; await go(w, at("20:32")); assert.equal(w.buys("AAA"), 1, "the same day it goes out again");
+  // Nothing more that day.
+  w = world(); w.lost = 503; await go(w, at("20:30")); w.lost = null; await go(w, D("15:12")); let t = w.of(late); assert.equal(t.state, "missed"); assert.match(t.note, /never reached Webull/); assert.equal(!!t.needsReview, false); assert.equal(w.buys("AAA"), 0);
+  let n = await go(w, D("15:14")); assert.equal(w.buys(n.symbol), 1); assert.equal(w.ledger.reconciliation.status, "matched");
+  // A ledger saved with the old review clears the same way.
+  w = world(); w.lost = 503; await go(w, at("20:30")); w.lost = null; Object.assign(w.of(late), { needsReview: true, reviewCode: null, note: "Unacknowledged entry outside its eligible session or after a close signal; verify its client order ID in Webull." }); await go(w, D("15:12")); assert.equal(w.of(late).state, "missed"); assert.equal(!!w.of(late).needsReview, false);
+  // The engine sold in the meantime: never sent, closed out after ten minutes.
+  w = world(); w.lost = 503; await go(w, at("20:30")); w.lost = null; await go(w, at("20:33"), [], [sold(late, at("20:32"))]); assert.equal(w.of(late).state, "entering"); await go(w, at("20:41"), [], [sold(late, at("20:32"))]); assert.equal(w.of(late).state, "missed"); assert.equal(w.buys("AAA"), 0);
+  // Webull's order read is down: it waits.
+  w = world(); w.lost = 503; await go(w, at("20:30")); w.lost = null; const read = w.client.orderDetail; w.client.orderDetail = async () => { throw Object.assign(new Error("busy"), { status: 503 }); }; await go(w, D("15:12")); assert.equal(w.of(late).state, "entering"); w.client.orderDetail = read; await go(w, D("15:15")); assert.equal(w.of(late).state, "missed");
+  // Webull once took it in and now does not know it: a person looks, as before.
+  w = world(); await go(w, at("20:30")); w.of(late).entryAttempts[0].status = "UNKNOWN"; w.orders.clear(); await go(w, D("15:12")); assert.equal(w.of(late).needsReview, true);
+});
+
+await ok("a refused order whose own read failed does not hold the account's buys", async () => {
+  const w = world(), other = opt("macro", "BBB", 2, { entryDate: "2026-12-15T15:15:00Z" }), read = w.client.orderDetail; let n = 0; w.lost = 503; await w.run("2026-12-15T15:12:00Z", [FLO]);
+  w.lost = 417; w.client.orderDetail = async (...a) => { if (++n === 2) throw Object.assign(new Error("busy"), { status: 503 }); return read(...a); }; await w.run("2026-12-15T15:14:00Z", [FLO]); w.lost = null; w.client.orderDetail = read;
+  for (const m of ["17", "20", "23"]) { await w.run(`2026-12-15T15:${m}:00Z`, [FLO, other]); w.fillMirror(`2026-12-15T15:${m}:30Z`); } assert.equal(w.of(FLO).state, "open"); assert.equal(w.buys("BBB"), 1); assert.equal(w.ledger.reconciliation.status, "matched");
+  // One saved that way before the repair: read again, then let go.
+  const x = world(); x.lost = 417; await x.run("2026-12-15T15:12:00Z", [FLO]); const a = x.of(FLO).entryAttempts[0]; assert.equal(a.status, "REJECTED"); a.lookupFailed = true; x.lost = null; for (const m of ["15", "18"]) await x.run(`2026-12-15T15:${m}:00Z`, [FLO, other]); assert.equal(!!x.of(FLO).entryAttempts[0].lookupFailed, false); assert.equal(x.buys("BBB"), 1);
+});
+
+await ok("twenty resting stops use up the call limit's room: a lost buy, a refused one and a retried core buy still get their turn in the first run", async () => {
+  const at = (h) => `2026-12-15T${h}:00Z`, late = opt("flow", "AAA", 4, { entryDate: at("16:00") }), core = shr("momentum", "MOMX", 20, { entryDate: at("16:00") });
+  const busy = async (last) => {
+    const w = world(), many = Array.from({ length: 20 }, (_, i) => shr("reversion", "S" + String.fromCharCode(65 + i), 10, { stopLevel: 80, lastSpot: 100, entrySpot: 100 }));
+    for (let m = 12; m < 45; m += 3) { await w.run(at(`15:${m}`), many); w.fillMirror(at(`15:${m}`)); }
+    assert.equal([...w.orders.values()].filter((o) => o.status === "SUBMITTED" && o.body.order_type === "STOP_LOSS").length, 20); w.all = [...many, last]; return w;
+  };
+  // No answer to the buy, and Webull never got it: closed out at the next session's first run, other buys go on.
+  let w = await busy(late); w.lost = 503; await w.run(at("16:00"), w.all); w.lost = null; assert.equal(w.of(late).entryAttempts[0].status, "UNKNOWN");
+  let s = await w.run(D("15:12"), w.all); assert.ok(s.readsDeferred >= 1, "the room is used up"); assert.equal(w.of(late).state, "missed"); assert.equal(s.alerts, 0);
+  const n = later("NEW", D("15:14")); await w.run(D("15:14"), [...w.all, n]); assert.equal(w.buys(n.symbol), 1);
+  // Refused, and the read of the refusal failed: read again first, then sent again and filled.
+  w = await busy(late); w.lost = 417; await w.run(at("16:00"), w.all); w.lost = null; assert.equal(w.of(late).entryAttempts[0].status, "REJECTED"); w.of(late).entryAttempts[0].lookupFailed = true;
+  s = await w.run(at("16:30"), w.all); assert.ok(s.readsDeferred >= 1); assert.equal(s.alerts, 0); w.fillMirror(at("16:30")); await w.run(at("16:32"), w.all); assert.equal(w.of(late).state, "open");
+  // A core buy that missed: tried again the next day in that day's first run, and its fill is seen.
+  w = await busy(core); await w.run(at("16:00"), w.all); for (const o of w.orders.values()) if (o.body.symbol === "MOMX") o.status = "EXPIRED"; for (const iso of [...["21:30", "22:30", "23:30"].map(at), ...["01:30", "03:30", "05:30", "07:30"].map(D)]) await w.run(iso, w.all); assert.equal(w.of(core).state, "missed", "read in the night's passes");
+  w.all = [...w.all.slice(0, -1), { ...core, targetOn: "2026-12-16" }]; s = await w.run(D("16:10"), w.all); assert.ok(s.readsDeferred >= 1); assert.equal(w.buys("MOMX"), 2); w.fillMirror(D("16:10")); await w.run(D("16:12"), w.all); assert.equal(w.of(core).openQty, 20); assert.equal(w.ledger.reconciliation.status, "matched");
+});
+
+await ok("the server saves the last price of an expiring hand option in the Owner's own record", () => {
+  const api = readFileSync(new URL("../api/auth/[action].js", import.meta.url), "utf8"); assert.match(api, /noteOwnerExpiries\(known, marks, Date\.now\(\)\)/);
 });
 
 await ok("the server follows old orders with the same switch, before the run and after it", () => {

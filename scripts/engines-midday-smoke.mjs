@@ -340,7 +340,7 @@ ok("each switch gets one dated line in the change log when it goes on or off, an
   const ce = go("14:30", { ENGINES_CLOSE_ENTRY: "1" }); assert.equal(ce.length, 1); assert.equal(ce[0].engine, "reversion"); assert.match(ce[0].text, /16:10 ET/);
   const ceOff = go("15:30"); assert.equal(ceOff.length, 1); assert.match(ceOff[0].text, /morning after again/);
   const never = { record: emptyRecord(), state: emptyState() };
-  runEngines({ loaded: never, builtAtIso: at(DAY, "10:00"), chains: { BBB: { spot, chains: {} } }, tickers: ["BBB"], barsOf: () => [], env: { ENGINES_OPTION_MIDDAY: "0", ENGINES_RUNIN_REREAD: "0" } });
+  runEngines({ loaded: never, builtAtIso: at(DAY, "10:00"), chains: { BBB: { spot, chains: {} } }, tickers: ["BBB"], barsOf: () => [], env: { ENGINES_OPTION_MIDDAY: "0", ENGINES_RUNIN_REREAD: "0", ENGINES_HELD_HALF: "0", ENGINES_SKIPPED_MOVES: "0" } });
   assert.equal(never.state.changesLog.filter((c) => c.kind === "timing").length, 0, "switched off from the start: nothing to say");
 });
 

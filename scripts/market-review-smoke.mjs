@@ -114,6 +114,26 @@ check('the last price before a close still counts while the market is shut, neve
  table=T;assert.equal(early.sourceUsable(half,Date.parse('2026-12-24T21:15:00Z')),true);
  assert.match(renderAppJs(),/var marketAnalysis = \(function marketAnalysisFactory[\s\S]*?\}\)\(function \(\) \{ return \{ holidays: MARKET_HOLIDAYS, halfDays: MARKET_HALF_DAYS \}; \}\);/);
 });
+check('an official daily reading keeps its vote after a long weekend',()=>{
+ const oas=(asOf,extra={})=>({oas:3,oasChg5d:0,asOf,...extra});
+ const T=closureTables();const page=vm.runInNewContext(`(${marketAnalysisFactory.toString()})(function(){return T;})`,{T,Date,Intl,Math,JSON});
+ const ok=(leg,now)=>{const a=marketAnalysis.sourceUsable(leg,Date.parse(now)),b=page.sourceUsable(leg,Date.parse(now));assert.equal(a,b,'server and page agree');return a;};
+ // FRED posts a day behind: on Monday, January 4, 2027 the newest row is
+ // Thursday, December 31, and Friday was a holiday.
+ for(const now of ['2027-01-04T15:00:00Z','2027-01-04T16:00:00Z','2027-01-04T20:30:00Z','2027-01-05T15:00:00Z'])assert.equal(ok(oas('2026-12-31'),now),true,now);
+ assert.equal(ok(oas('2026-12-31'),'2027-01-06T15:00:00Z'),false,'two whole sessions behind');
+ assert.equal(ok(oas('2026-12-30'),'2027-01-04T15:00:00Z'),true,'one whole session behind');
+ assert.equal(ok(oas('2026-12-29'),'2027-01-04T15:00:00Z'),false);
+ // The other three-day weekends, and the session after Thanksgiving week.
+ assert.equal(ok(oas('2027-01-15'),'2027-01-19T16:00:00Z'),true);assert.equal(ok(oas('2027-01-14'),'2027-01-19T16:00:00Z'),true);assert.equal(ok(oas('2027-01-13'),'2027-01-19T16:00:00Z'),false);
+ assert.equal(ok(oas('2026-12-24'),'2026-12-28T16:00:00Z'),true);
+ // A dead series, a future date, a broken date.
+ assert.equal(ok(oas('2026-11-02'),'2027-01-04T15:00:00Z'),false);assert.equal(ok(oas('2027-01-09'),'2027-01-04T15:00:00Z'),false);assert.equal(ok(oas('2026-13-45'),'2027-01-04T15:00:00Z'),false);
+ // A quote with a time or a market state keeps the 96-hour limit.
+ assert.equal(ok(oas('2026-12-31T05:00:00Z'),'2027-01-05T15:00:00Z'),false);assert.equal(ok(oas('2026-12-31',{marketState:'CLOSED'}),'2027-01-05T15:00:00Z'),false);
+ // No calendar table: nothing breaks, and the weekend alone still counts.
+ const bare=marketAnalysisFactory(()=>null);assert.equal(bare.sourceUsable(oas('2027-01-15'),Date.parse('2027-01-19T16:00:00Z')),true);
+});
 check('missing core evidence cannot generate scenario forecasts',()=>{
  const r=buildScenarioEngine({macroRegime:computeMacroRegime({})});assert.equal(r.unavailable,true);assert.equal(r.transition.probabilities,null);assert.equal(r.scenarios.length,0);
 });

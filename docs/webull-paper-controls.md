@@ -403,6 +403,30 @@ and, where appropriate, replayed with that same identifier and contents. It is
 never replaced under a new identifier because of a timeout. An acknowledged
 order that later disappears requires review. Unverified orders pause new entries.
 
+The client's 15-second time limit covers the whole answer, its text included
+(2027-01-02; before that it ended when the headers arrived, so an answer that
+stalled halfway could hold the run until Vercel's own 60-second limit). A cut
+or stalled answer counts exactly like one that never came: code `NETWORK`, no
+HTTP status, and for an order an unknown outcome, never "not sent". Test:
+`node scripts/webull-stalled-answer-smoke.mjs` (also run by
+`npm run test:webull-mirror`).
+
+Two dead ends that held every buy until someone cleared them by hand close by
+themselves since 2027-01-02:
+
+- **An entry Webull never took in** (`neverArrived`). It ends as missed only
+  when Webull never acknowledged it, says again in this run that it has no order
+  with that ID, ten minutes or more have passed since it was last sent, its time
+  to buy is over, and the holdings show nothing beyond confirmed fills. One that
+  Webull once accepted still needs review.
+- **A refused order whose own read had failed** (`refusedUnread`). It is read
+  again at the next run instead of staying unverified.
+
+Both need a read at Webull first, and so does every other order whose outcome is
+not known. The opening pass reads those orders before all others: with twenty
+resting stops the call limit's room was gone first, and the lost order waited
+for run after run while every buy was held.
+
 The endpoint acquires an account-wide R2 lease with conditional ETag writes
 before reading the ledger, then checkpoints before broker mutations and after
 state transitions. Overlapping build/manual calls cannot both mutate the
@@ -444,7 +468,9 @@ occur before the cutoff; the holdings comparison detects resulting discrepancies
 Expired positions remain `settlement-pending`. A position disappearing outside
 tracked fills also enters this review state, covering manual closes. Two broker snapshots at least a
 minute apart must show all owned legs flat, no live tracked orders, and unchanged
-stock holdings before the mirror records `settled`. That proves observed flat
+stock holdings before the mirror records `settled`. Shares that the engines
+hold in the same stock count as expected holdings there (2027-01-02: they kept
+an expired option from ever settling, which paused every buy). That proves observed flat
 exposure; it does **not** fabricate execution prices, settlement cash, or realized
 P&L. Such trades remain outside closed-fill performance statistics.
 
@@ -465,10 +491,11 @@ reconciliation alerts stop ordinary follow-ups. There is no all-day polling.
 Since 2026-11-16 the window runs in its own workflow,
 `.github/workflows/webull-mirror.yml` (queue `stonks-webull-mirror`): the
 build's "Mirror published Top Picks to Webull paper" step only dispatches it
-(`gh workflow run webull-mirror.yml -f follow_ups=4`) after verified
-publication. Run inside the build, the window held the shared
-`stonks-data-commit` queue (the 15:30 ET build waited 8.5 minutes on
-2026-11-16) and started the end-of-day window 5 minutes late. The same
+(`node scripts/start-workflow.mjs webull-mirror.yml follow_ups=4`, which asks
+again when GitHub fails to answer) after verified publication. Run inside the
+build, the window held the shared `stonks-data-commit` queue (the 15:30 ET
+build waited 8.5 minutes on 2026-11-16) and started the end-of-day window 5
+minutes late. The same
 workflow is the manual recovery path (`follow_ups` 0, 2 or 4). The server
 still enforces exchange hours, holidays, and early closes before placing
 orders.

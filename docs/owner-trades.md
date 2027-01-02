@@ -93,7 +93,13 @@ mirror only to explain holdings:
   symbol's trades wait. It never sets the reconciliation status to
   "attention", so every other engine trade carries on.
 - An engine never opens a trade with a leg the Owner holds or has a working
-  order on ("shares a contract with a position the Owner holds by hand").
+  order on ("shares a contract with a position the Owner holds by hand"). Only
+  that trade's Webull copy is skipped. Until 2027-01-02 an engine that picked a
+  contract held by hand also paused every other engine's buys for the day.
+- When the Owner and an engine bought the same contract at the same time, Webull
+  may show both as one row. It is read only when everything on the contract is a
+  plain long and the row is exactly the two sizes added up
+  (`sharedContractBindings`, 2027-01-02); anything else still pauses for review.
   Shares of the same stock may sit beside an engine's shares; each side is
   counted on its own.
 - The engines sell or close only their own quantity.
@@ -223,6 +229,15 @@ cash in minus cash out. Order IDs never leave the server.
 None of this is read by `lib/engines/`, Top Picks, the track record, the
 scorecards, backtests or Book risk's engine totals. `scripts/owner-trades-smoke.mjs` checks
 which files may import `lib/owner-trades.mjs` or touch the raw key.
+
+**An option held to its expiry (2027-01-02, `noteOwnerExpiries`).** Webull drops
+an expired contract without an order, so the trade stayed open on My trades,
+its loss was missing, and the engines' account value carried it. From the
+expiry day on the record keeps the last price Webull showed for each leg
+(`expired`). Once that day is over and the contract is gone, the trade closes
+at that price with an "expired" chip. An exercised option closes the same way.
+With no price seen on the expiry day nothing is guessed: the trade stays open,
+marked expired.
 
 ## Kill switch
 
