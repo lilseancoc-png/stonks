@@ -74,6 +74,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - **The check before each option buy learns from skipped trades** (Owner's yes; switch: Owner Settings `ENGINES_SKIPPED_MOVES`). They were meant to count, but were stored without the stock's prices. One skipped trade a stock counts at a time, from now on.
 - **The credit spread keeps its vote after a three-day weekend** (Owner's yes). The market read dropped it as too old on the first session back, seven times in 2026. Top Picks and the engines both read it, so it can change which trades open on such a day; new Top Picks trades carry a dated Track Record divider.
 - The Fundamentals rank compares earnings with the same quarter a year ago by date, so a missing quarter no longer shifts the comparison. The engines' data checks leave out a 3-month VIX that stopped updating and check the high-yield spread's age and range.
+- **The day's first Sports scan now knows last night's results** ($0, no AI call, no new price request): the results refresh and the first props scan started in the same second, at 9:00 AM ET on weekdays and 9:37 AM at weekends, so the first board was saved before the night's games were stored (5 NBA games on January 2) and only the next scan put it right. In winter the refresh now starts at 8:30 AM ET on weekdays and 8:37 AM at weekends, and again with the first scan in case the box scores were not out yet. Weekend evenings get theirs at 5:37 PM ET instead of whenever GitHub's timer comes. (#1224)
 
 ## 2027-01-01
 
