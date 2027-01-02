@@ -38,7 +38,7 @@ function input(over = {}) {
   const vix = bars(20).map((b) => ({ t: b.t, v: b.c }));
   const vix3m = bars(22).map((b) => ({ t: b.t, v: b.c }));
   const daily = (v) => bars(1).map((b) => ({ t: b.t, v }));
-  const fred = { DGS10: daily(4.2), DGS2: daily(3.9), T10Y2Y: daily(0.3), DFF: daily(3.6), NFCI: daily(-0.4), DTWEXBGS: daily(120), CPIAUCSL: [{ t: "2026-10-01", v: 320 }], UNRATE: [{ t: "2026-10-01", v: 4.3 }], USREC: [{ t: "2026-10-01", v: 0 }] };
+  const fred = { DGS10: daily(4.2), DGS2: daily(3.9), T10Y2Y: daily(0.3), DFF: daily(3.6), BAMLH0A0HYM2: daily(3.1), NFCI: daily(-0.4), DTWEXBGS: daily(120), CPIAUCSL: [{ t: "2026-10-01", v: 320 }], UNRATE: [{ t: "2026-10-01", v: 4.3 }], USREC: [{ t: "2026-10-01", v: 0 }] };
   const base = {
     tickers: TICKERS, isEtf: (s) => ETFS.includes(s), chains, barsOf: (s) => barMap[s],
     earningsStore: { tickers: Object.fromEntries(STOCKS.map((s) => [s, { events: [{ date: "2026-08-01" }] }])) },
@@ -223,6 +223,33 @@ test("VIX: impossible close drops every VIX read; a wild live quote drops only t
   assert.equal(feed(c2, "vix").state, "warn");
   const g2 = guardEngineInputs(inp2, c2);
   assert.equal(g2.liveVol, null); assert.equal(g2.vix, inp2.vix);
+});
+
+test("VIX: an old 3-month series is left out, the VIX and today's quote stay", () => {
+  // The last 3-month close is weeks old while the VIX keeps moving: read
+  // together they would look like an inverted curve.
+  const inp = input();
+  inp.vix3m = inp.vix3m.filter((p) => p.t < "2026-11-10");
+  const c = run(inp), f = feed(c, "vix");
+  assert.equal(f.state, "warn"); assert.equal(f.stale3m, true); assert.ok(f.why.some((w) => /3-month VIX close is from/.test(w)));
+  const g = guardEngineInputs(inp, c);
+  assert.equal(g.vix3m, null); assert.equal(g.vix, inp.vix); assert.equal(g.liveVol, inp.liveVol);
+  // Report mode shows it and changes nothing.
+  assert.equal(guardEngineInputs(inp, run(inp, "report")).vix3m, inp.vix3m);
+  // Both faults at once: both are left out.
+  const two = { ...inp, liveVol: { date: TODAY, vix: 95, vix3m: 22 } }, g2 = guardEngineInputs(two, run(two));
+  assert.equal(g2.vix3m, null); assert.equal(g2.liveVol, null); assert.equal(g2.vix, two.vix);
+  // A normal series is not touched, and a few closed days are not old.
+  const ok = input(); assert.equal(feed(run(ok), "vix").stale3m, undefined); assert.equal(guardEngineInputs(ok, run(ok)).vix3m, ok.vix3m);
+});
+
+test("FRED: the high-yield spread Macro's HYG trial reads is checked like the rest", () => {
+  const inp = input();
+  inp.fred = { ...inp.fred, BAMLH0A0HYM2: [...inp.fred.BAMLH0A0HYM2.slice(0, -1), { t: PRIOR, v: 310 }] };
+  const c = run(inp), g = guardEngineInputs(inp, c);
+  assert.equal(feed(c, "fred").series.BAMLH0A0HYM2, "fail"); assert.deepEqual(g.fred.BAMLH0A0HYM2, []); assert.equal(g.fred.DGS10, inp.fred.DGS10);
+  const old = input(); old.fred = { ...old.fred, BAMLH0A0HYM2: [{ t: "2026-11-02", v: 3.1 }] };
+  assert.equal(feed(run(old), "fred").series.BAMLH0A0HYM2, "warn");
 });
 
 test("FRED: an impossible value drops that series only; stale is shown, never dropped", () => {

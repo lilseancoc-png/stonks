@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { endOfDayWindow, scheduledClosingWindow } from "../lib/webull-execution-policy.mjs";
+import "./workflow-start-smoke.mjs";
 
 function workflow(name) {
   return readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8");
@@ -166,7 +167,10 @@ assert.match(mirrorStep, /needs\.route\.outputs\.refresh_top_picks == 'true'/);
 assert.match(mirrorStep, /continue-on-error: true/);
 // Dispatched, not run inline: the bounded follow-up window (up to ~8 minutes)
 // must not hold the shared data-commit queue or delay the end-of-day dispatch.
-assert.match(mirrorStep, /gh workflow run webull-mirror\.yml --ref "\$\{GITHUB_REF_NAME:-main\}" -f follow_ups=4/);
+// Asked again when GitHub fails to answer (2026-12-31, workflow-start-smoke).
+assert.equal(daily.split("node scripts/start-workflow.mjs webull-mirror.yml follow_ups=4").length, 3, "both mirror steps ask again");
+assert.doesNotMatch(daily, /gh workflow run webull-mirror/);
+assert.match(mirrorStep, /node scripts\/start-workflow\.mjs webull-mirror\.yml follow_ups=4/);
 assert.doesNotMatch(mirrorStep, /node scripts\/webull-mirror-trigger\.mjs/);
 assert.doesNotMatch(daily, /webull-health:|webull_outcome/);
 assert.ok(daily.indexOf("run: node scripts/sync-data.mjs push --owner=bake") < daily.indexOf("- name: Mirror published Top Picks"));

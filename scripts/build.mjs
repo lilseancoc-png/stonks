@@ -30,7 +30,7 @@ import { buildRatesLongHistory, RATES_LONG_KEY, RATES_LONG_SEED } from "../lib/r
 // The daily GitHub Actions workflow refreshes everything each market-day
 // morning and evening.
 import { writeFile, readFile, mkdir, rm, readdir, appendFile, rename } from "node:fs/promises";
-import { marketAnalysis } from "../lib/market-analysis.mjs";
+import { marketAnalysis, MARKET_READ_VERSION } from "../lib/market-analysis.mjs";
 import { topPicksMarket, topPicksMarketSources } from "../lib/top-picks-market.mjs";
 import { callRelief, callReliefEnabled, reliefAssessment, reliefApplies, CALL_RELIEF_VERSION } from "../lib/top-picks-call-relief.mjs";
 import { PPI_RULE_VERSION, ppiWaitOn, isPpiReport, nearestMacroEvent, ppiOldRead } from "../lib/ppi-wait.mjs";
@@ -32783,6 +32783,9 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
       // Free cash flow read after stock pay (lib/stock-pay.mjs, since
       // 2026-12-22): Track Record divider. Unset with FCF_AFTER_STOCK_PAY=0.
       ...(stockPayEnabled() ? { stockPayVersion: STOCK_PAY_VERSION } : {}),
+      // The market read's credit vote after a long weekend (since 2027-01-02):
+      // Track Record divider. A repair, so it has no switch.
+      marketReadVersion: MARKET_READ_VERSION,
       // The Owner's market mode when the trade opened (since 2026-11-07).
       ...(picksPayload?.rosterMeta?.marketMode?.mode ? { marketMode: picksPayload.rosterMeta.marketMode.mode } : {}),
       // Owner controls that touched this trade (risk dial, watch, catalyst).

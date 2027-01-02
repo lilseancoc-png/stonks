@@ -72,6 +72,14 @@ beat holding the S&P 500 in the 1972-2026 and 2006-2026 research
   cannot reshuffle the book. A holding closes only as `rotate` ("swapped at
   the monthly check") when the next check drops it (`thesisCheck`). No stops,
   no targets, no time limit, no learning, no cooldown.
+- **When the month's last close is late (2027-01-02).** The target used to be
+  read once a month from whatever closes the first run had, so a run that got
+  the bars late fixed the whole month on the day before the last. It is read
+  again in the same month when a later month-end close has come (`asOf`) or
+  when a fund that had none, or an older one than SPY's, has caught up
+  (`reads.missing`, `reads.late`); never with older closes. With no QQQ
+  history, the Momentum basket keeps the target it has instead of skipping its
+  sector switch and buying ten stocks for the month.
 - **Trend follower (TRD).** Compares SPY's and QQQ's 12-month returns and
   holds the stronger if it beat T-bills; otherwise TLT if TLT beat T-bills;
   otherwise nothing. T-bills = the average fed funds rate over the 12 months
@@ -1699,6 +1707,8 @@ w = expected / 4, clamped to 0.1x-2x.
 | `ENGINES_CLOSE_ENTRY` | Owner Settings → Data & desks | Added 2026-12-22. Unset / off = Reversion's channel-low paper trial buys the next morning. `1` / on = it buys its shares at the 16:10 ET run on that day's finished bar; needs `ENGINES_EXTENDED=entries` |
 | `ENGINES_RUNIN_REREAD` | Owner Settings → Data & desks | Added 2026-12-30. Unset / on = an open run-in trade's sale day follows its report date at every run. `0` / off = the day set when it was bought. See "Run-ins follow the report date" below |
 | `ENGINES_RUNIN_DEAR_SHARES` | Owner Settings → Data & desks | Added 2026-12-30 (rules step 37 on Earnings). Unset / on = the earnings run-in buys the shares alone when options are very rich. `0` / off = it buys nothing then. See "Run-ins with very rich options" below |
+| `ENGINES_HELD_HALF` | Owner Settings → Data & desks | Added 2027-01-02. Unset / on = shares left over after their option closed count as holding the stock. `0` / off = they never do. See "Repairs from the December 28 audit" below |
+| `ENGINES_SKIPPED_MOVES` | Owner Settings → Data & desks | Added 2027-01-02. Unset / on = the entry EV gate's forecast also counts how the stocks of skipped trades moved. `0` / off = real closes and the history test only. See "Entry EV gate" below |
 | `ENGINES_CLOCK` | GitHub repo variable | Added 2026-12-07. Unset = the slot chain runs (`engines-clock.yml`: the 12:00 / 14:30 builds and the extended-hours passes). `off` = no slot is dispatched; the regular cron-job.org builds are unaffected |
 | `TRADE_POP` | Owner Settings → Research | Unset / on = every new engine trade (and every Top Picks trade) gets a stated chance of profit at entry and its outcome at the close, shown on Open picks with a Why and graded in the Chance of profit check (`docs/trade-pop.md`). Off = no new stamps. Changes no trade |
 | Owner controls | Strategy engines page → Controls; kill switch Owner Settings → Account limits → `OWNER_CONTROLS` | Stop new trades, Avoid (optionally closing open trades as `owner-avoid`), Watch closely, Flag a catalyst and the Risk dial, from the next Top Picks run. Off = nothing saved applies. See "Owner controls" below |
@@ -2433,8 +2443,8 @@ November 2026, two days before share orders reached the paper account, so it
 was never bought there. While it is still held, the mirror buys it once in a
 regular session at the engine's mark now (`coreCatchUpOk`,
 `applyCoreCatchUp`, `CORE_CATCH_UP = ["trend"]`); the ledger trade keeps
-`catchUp: { recordEntryPrice, recordEntryIso }` and a "Bought late" label. A
-missed catch-up stays missed. Since 2026-12-22 the same switch also catches up
+`catchUp: { recordEntryPrice, recordEntryIso }` and a "Bought late" label.
+Since 2026-12-22 the same switch also catches up
 a holding of any core engine (Trend follower, Momentum basket, Multi-asset
 rotation) bought while no mirror run came for its whole entry session, as in
 the site pause that began on 17 December 2026 (`coreMissedWhileDown`,
@@ -2442,6 +2452,20 @@ the site pause that began on 17 December 2026 (`coreMissedWhileDown`,
 account would otherwise sit out the month. It is bought once, at the mark on
 the first regular-session run back; signal trades from that stretch are never
 bought and stay on their engine's record (see "Webull settles the record").
+Since 2027-01-02 a core buy that ended missed on a day the mirror did run is
+tried again too (`coreRetryOk`, `catchUp.why: "missed"`): once a day, in a
+later regular session, at the engine's mark then, while the engine still holds
+the lot, up to `CORE_RETRY_MAX` (10) times (`catchUp.tries`). It waits for that
+day's engine run: the engine stamps each lot it keeps with the day it read its
+target (`targetOn`), and without today's stamp nothing is bought. So on the
+first session of a month a holding the new month's target drops is never bought
+back first. Before, a price
+that ran from the limit or orders paused all day on the first session of a
+month left the account out of that holding for the month, while the engine's
+record kept it. The earlier orders stay on the trade marked `earlier` and count
+toward no limit of the new try. Not tried again: after a "not enough cash" or
+cash-floor hold, with an order in doubt or a check open, once anything filled,
+or a trade the Owner controls or an account limit turned away.
 One combined SPY order for Trend and the
 Multi-asset rotation was not built: Webull already holds the shares as one
 SPY position, separate stock orders cost the same, and one order would mix
@@ -2755,6 +2779,17 @@ signal engine and Downside puts), Owner Settings `ENGINES_EV_GATE` (on):
   decay, not the setup's own edge. Today that is Reversion's washout bounce
   (+8.2% over 898 trades), whose winning calls a plain -1% gate would have
   blocked (+$1,608 live).
+- **What the forecast learns from (2027-01-02, `ENGINES_SKIPPED_MOVES`, on).**
+  The forecast move is meant to pool earlier live closes and skipped (shadow)
+  trades of the same engine, setup and side, but a closed shadow trade was
+  stored without its stock prices, so it never counted, and a setup with few
+  closed trades, such as Downside's puts, was judged from those alone. Closed
+  shadow trades keep both prices now, and count from then on (rows stored
+  earlier have none and stay out). An idea
+  the gate refuses run after run is one shadow trade per stock, not a new one
+  each run, so one stock can't be counted many times. Trades held back by a
+  news, event or credit gate on a standing engine stay out: they are there to
+  measure that gate. Off: real closes and the history test only.
 - No estimate (no chain, no IV) = no gate. Every new option trade carries
   `evGate` (its EV, the bar, the twin's EV, and why it was exempt). The
   history test has no entry estimate and runs without the gate.
@@ -2964,7 +2999,13 @@ picks the next one that fits the current session (a build slot only in the
 regular session, a price pass only in pre, post or night), `scripts/engines-clock.mjs`
 waits for it (150 minutes at most), dispatches `daily.yml` with
 `engine_slot=true` or `webull-mirror.yml` with two follow-ups, and then
-dispatches `engines-clock.yml` again for the slot after that.
+dispatches `engines-clock.yml` again for the slot after that. When GitHub
+answers a start with a 5xx error or not at all (the 6:30 AM ET price pass of
+December 31, 2026 was lost to one HTTP 500), `lib/workflow-start.mjs` waits 15
+and then 45 seconds, looks whether the run started anyway, and asks again only
+if it did not: three asks at most. An engine build is asked for again only when
+both of GitHub's lists answer and show none, so a second one is not started by a guess. The Daily
+build starts the Webull mirror the same way (`scripts/start-workflow.mjs`).
 `.github/workflows/engines-clock.yml` runs in its own concurrency group with
 `cancel-in-progress: true`, so a new run takes over a sleeping one and a
 doubled or dead chain heals itself; every Daily build re-seeds it, and a
@@ -3162,6 +3203,54 @@ little worse (0.09% against 0.47% each, both sides together), so the picks stay
 as they are (owner, 2026-12-29) and only the text now says so.
 
 No AI, no new request. Test: `node scripts/engines-runin-smoke.mjs`.
+
+## Repairs from the December 28 audit (2027-01-02)
+
+The audit of December 28, 2026 read every engine against its own rules. These
+are places where the code did not do what its text says. None is a rules step:
+no entry, size, stop or target rule changes. The two that change most, the
+left-over shares and the skipped trades, each have a switch and one dated line
+in the engines' change logs.
+
+- **Shares left over from a call-and-shares pair (`ENGINES_HELD_HALF`, on).** A
+  call signal opens an option and a shares twin, and each closes on its own
+  exits. The twin was left out of every "do we hold this stock" check, because
+  it rides beside its option. Once the option had closed, the engine read the
+  stock as not held and could buy it a second time. Now a twin rides only while
+  its option is open (`ridesAlong` in `contracts.mjs`); after that its engine
+  already holds the name, and the conviction read, the opposite-side tags and
+  the rank table count it. It still takes no slot. Off: as before.
+- **Dollars after a part sale (`heldUsd`).** A trade that sold part of itself
+  (a core rebalance, a scale-out) kept its first size in every account limit,
+  the theme cap and the per-engine account caps, which held room back. They
+  read what is still held now.
+- **Another engine's opposite trade.** The half size for a trade against a side
+  held on the stock (`ENGINES_OPPOSITE_HALF`, "Strategy review pack") was also
+  given for a trade of the same engine, such as its paper trial. It is about
+  another engine or a Top Pick, as its text says.
+- **The same quarter a year ago (`fundCore`).** The Fundamentals rank compared
+  EPS with the report four places back in the list. With a quarter missing from
+  the store that is a different quarter. It is found by date now, 364 days back
+  give or take half a quarter, and with none there the comparison is left out.
+  On the December 28 data this moved five stocks, none into or out of the ends
+  the engine buys from or the third it holds in.
+- **Old readings (`lib/data-checks.mjs`).** A 3-month VIX series that stopped
+  updating kept its last value beside a moving VIX and could read as an
+  inverted curve: closes past the VIX limit are left out, with a warning. The
+  high-yield spread (`BAMLH0A0HYM2`, Macro's HYG trial) now has a range and an
+  age limit like the other FRED series.
+- **Skipped trades in the entry check** (owner, 2026-12-29: "Repair both"):
+  "Entry EV gate" below.
+
+The monthly reads and the Webull buys of the core engines were repaired the
+same day ("Core engines: Trend follower and Momentum basket", and
+`WEBULL_CORE_CATCHUP` in "Strategy review pack").
+One repair of the same day does reach Top Picks: the market read keeps the
+credit spread's vote after a three-day weekend (docs/top-picks.md, `recentDaily`),
+and Top Picks and the engines read the same tape. New Top Picks trades carry a
+dated Track Record divider for it. No Top Pick reads anything else here.
+$0 AI, no new request. Test:
+`node scripts/engines-repairs-smoke.mjs` (run by engines-smoke).
 
 ## Webull settles the record (2026-12-11)
 

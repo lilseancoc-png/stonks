@@ -69,7 +69,9 @@ and same fills, with a forecast:
     (`shares.bySetup`, or `trials.bySetup` for a paper trial; real stock
     prices, counted as at most 200 trades) pooled with the stock moves of
     earlier live and shadow closes of the same engine, setup and side, then
-    shrunk toward zero by n / (n + 20). The history test's option average
+    shrunk toward zero by n / (n + 20). Shadow closes count from 2027-01-02 on
+    (`ENGINES_SKIPPED_MOVES`; before, they were stored without the stock's
+    prices), one per stock at a time; gate shadows (`gateHold`) never do. The history test's option average
     rides along as a reference only (`fc.ref`), because its prices came from a
     model. Nothing known: zero.
 - **Path volatility** (`eg.vol`, `pathVolOf`): the stock's own realized

@@ -16,6 +16,9 @@ import { buildTopPicks, buildMacroCalendarAhead, computeEntryTiming, computeIvCo
 import { PPI_RULE_VERSION, isPpiReport, nearestMacroEvent, ppiOldRead, ppiWaitOn } from '../lib/ppi-wait.mjs';
 import { buildPicksRunRecord } from '../lib/picks-run-archive.mjs';
 import { applyOwnerControlsRequest, activeControls } from '../lib/owner-controls.mjs';
+import { MARKET_READ_VERSION } from '../lib/market-analysis.mjs';
+import { compactClosedForArchive } from '../lib/track-record-fills.mjs';
+import { renderAppJs } from './render/app-js.mjs';
 
 let checks = 0;
 const check = async (name, fn) => { await fn(); checks++; console.log('PASS ' + name); };
@@ -300,6 +303,11 @@ try {
     assert.equal(first.open[0].entryTimingVersion, 5);
     // The option-structure rule is stamped only while singles are the default.
     assert.equal(first.open[0].structurePolicyVersion, PICKS_SINGLES_DEFAULT ? '2026-11-singles-default' : undefined);
+    // The credit vote after a long weekend: stamped on every trade, kept in the
+    // archive, and named by a divider on the Track Record.
+    assert.equal(first.open[0].marketReadVersion, MARKET_READ_VERSION);
+    assert.equal(compactClosedForArchive(first.open[0]).marketReadVersion, MARKET_READ_VERSION);
+    assert.equal(renderAppJs().split(`marketread: { '${MARKET_READ_VERSION}': { note:'`).length, 2);
   });
   await check('record: every trade carries the producer price rule, and one opened before the report what the old rule said', async () => {
     assert.equal(first.open[0].ppiRuleVersion, PPI_RULE_VERSION);

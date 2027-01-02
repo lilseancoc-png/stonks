@@ -783,4 +783,6 @@ console.log(`\n${pass}/${pass + fail} checks passed.`);
 // Quantities, partial fills and share orders (2026-11-19) run in the same npm
 // script without a package.json change; they set process.exitCode on a failure.
 await import("./webull-shares-smoke.mjs");
+// An answer from Webull that stops halfway (2027-01-02).
+await import("./webull-stalled-answer-smoke.mjs");
 if (fail) process.exit(1);

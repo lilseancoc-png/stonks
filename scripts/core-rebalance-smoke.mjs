@@ -187,6 +187,86 @@ ok("switching it does not re-read the month's target, and a redone read keeps th
   assert.equal(es.core.sized.SPY.act, "add"); assert.equal(held(record, "trend"), 2000);
 });
 
+// The month's last close can reach the feeds late (2027-01-02 repair).
+const lastDay = (views, day, syms = Object.keys(views)) => { for (const s of syms) views[s].mo.at(-1).d = day; return views; };
+const janLog = (state, id) => state.engines[id].coreLog.filter((x) => x.month === "2026-12");
+
+ok("a month read before its last close came is read again once it has, and never goes back to older closes", () => {
+  const { state, record } = oldTrend();
+  // January 4, 10:00: the newest close is still December 30's and SPY leads. By 11:00 December 31's is in and QQQ leads.
+  const old = () => lastDay(trendViews("2026-12", 500), "2026-12-30");
+  const full = () => lastDay({ ...trendViews("2026-12", 500), QQQ: view("QQQ", ramp(300, 600), "2026-12", { spot: 500 }) }, "2026-12-31");
+  run(state, record, old(), "2027-01-04T15:00:00.000Z");
+  assert.deepEqual([state.engines.trend.core.asOf, state.engines.trend.core.hold], ["2026-12-30", ["SPY"]]);
+  let out = run(state, record, full(), JAN4);
+  assert.deepEqual([state.engines.trend.core.asOf, state.engines.trend.core.hold], ["2026-12-31", ["QQQ"]]);
+  assert.ok(out.closed.length && out.closed.every((t) => t.symbol === "SPY" && t.status === "rotate")); assert.deepEqual(out.opened.map((t) => t.symbol), ["QQQ"]);
+  assert.equal(janLog(state, "trend").length, 1, "the month's log line is rewritten, not repeated"); assert.deepEqual(janLog(state, "trend")[0].out, ["SPY"]);
+  for (const [v, iso] of [[full(), "2027-01-04T17:00:00.000Z"], [old(), "2027-01-04T18:30:00.000Z"]]) { out = run(state, record, v, iso); assert.equal(out.opened.length + out.closed.length, 0, iso); assert.deepEqual(state.engines.trend.core.hold, ["QQQ"], iso); }
+});
+
+ok("a kept lot is stamped with the day its target was read, which Webull waits for before it tries a missed buy again", () => {
+  const { state, record } = oldTrend(), lot = () => record.open.find((t) => t.symbol === "SPY");
+  assert.equal(lot().targetOn, undefined, "bought at this run, stamped from the next one");
+  run(state, record, trendViews("2026-11", 510), "2026-12-23T16:00:00.000Z"); assert.equal(lot().targetOn, "2026-12-23");
+  // January 4: SPY's history does not come, so nothing is read and December's stamp stays.
+  const { SPY, ...none } = trendViews("2026-12", 500); assert.ok(SPY);
+  run(state, record, none, "2027-01-04T15:00:00.000Z"); assert.equal(state.engines.trend.core.month, "2026-11"); assert.equal(lot().targetOn, "2026-12-23");
+  // A run that prices the lot but cannot read the target (no T-bill rate) does not stamp it either.
+  run(state, record, trendViews("2026-12", 500), "2027-01-04T15:30:00.000Z", { ctx: { date: "2027-01-04", byId: {}, macro: {}, regime: { cell: "up-calm" }, macroState: "neutral" } });
+  assert.equal(state.engines.trend.core.month, "2026-11"); assert.equal(lot().targetOn, "2026-12-23");
+  run(state, record, trendViews("2026-12", 500), JAN4); assert.equal(state.engines.trend.core.month, "2026-12"); assert.equal(lot().targetOn, "2027-01-04");
+  // Dropped by the new month's target: closed at that run, with no stamp for the day.
+  const b = oldTrend(); run(b.state, b.record, trendViews("2026-11", 510), "2026-12-23T16:00:00.000Z");
+  const out = run(b.state, b.record, { ...trendViews("2026-12", 500), QQQ: view("QQQ", ramp(300, 600), "2026-12", { spot: 500 }) }, JAN4);
+  assert.deepEqual(out.closed.map((t) => [t.symbol, t.status, t.targetOn]), [["SPY", "rotate", "2026-12-23"]]);
+});
+
+ok("a fund whose last close is older than SPY's is named, and read again when it comes", () => {
+  const { state, record } = oldTrend();
+  const v = lastDay(trendViews("2026-12", 500), "2026-12-31"); lastDay(v, "2026-12-30", ["QQQ"]);
+  run(state, record, v, "2027-01-04T15:00:00.000Z");
+  assert.deepEqual(state.engines.trend.core.reads.late, ["QQQ"]); assert.deepEqual(state.engines.trend.core.hold, ["SPY"]);
+  // A run that sees only December 30 for both funds is older, not fuller.
+  run(state, record, lastDay(trendViews("2026-12", 500), "2026-12-30"), "2027-01-04T15:30:00.000Z"); assert.equal(state.engines.trend.core.asOf, "2026-12-31");
+  run(state, record, lastDay({ ...trendViews("2026-12", 500), QQQ: view("QQQ", ramp(300, 600), "2026-12", { spot: 500 }) }, "2026-12-31"), JAN4);
+  assert.equal(state.engines.trend.core.reads.late, undefined); assert.deepEqual(state.engines.trend.core.hold, ["QQQ"]);
+  // Everything on time: nothing is named, so nothing is read again.
+  run(state, record, lastDay(trendViews("2027-01", 500), "2027-01-29"), "2027-02-01T16:00:00.000Z");
+  assert.ok(!("late" in state.engines.trend.core.reads) && !("missing" in state.engines.trend.core.reads));
+});
+
+ok("Momentum waits for QQQ when a run has no history for it, instead of buying ten stocks for the month", () => {
+  const state = emptyState(), record = emptyRecord(), M = { engines: ["momentum"] };
+  const q = (last, a, b) => ({ ...momViews(last, {}, { S20: last === "2026-11" ? 20 : 200 }), QQQ: view("QQQ", ramp(a, b), last), ...Object.fromEntries(sized.momentum.sectorFunds.map((f, i) => [f, view(f, ramp(50, 60 + i), last, { spot: 100 })])) });
+  run(state, record, q("2026-11", 300, 400), "2026-12-01T16:00:00.000Z", M);
+  const before = [...state.engines.momentum.core.hold]; assert.equal(before.length, 10); assert.ok(state.engines.momentum.core.reads.qqqAbove);
+  // January 4: QQQ's history did not come. Nothing is bought or sold, and December's basket stays.
+  const { QQQ, ...none } = q("2026-12", 400, 300); assert.ok(QQQ);
+  let out = run(state, record, none, "2027-01-04T15:00:00.000Z", M);
+  assert.equal(out.opened.length + out.closed.length, 0); assert.deepEqual(state.engines.momentum.core.hold, before); assert.equal(state.engines.momentum.core.month, "2026-11");
+  // An hour later it is there, and QQQ is under its average: the three sector funds, not the stocks.
+  out = run(state, record, q("2026-12", 400, 300), JAN4, M);
+  assert.equal(state.engines.momentum.core.month, "2026-12"); assert.deepEqual(state.engines.momentum.core.hold.map((s) => state.engines.momentum.core.setups[s]), ["sectors", "sectors", "sectors"]);
+  assert.equal(out.closed.length, 10); assert.equal(out.opened.length, 3);
+  // The switch off needs no QQQ: the basket is read without it.
+  const s2 = emptyState(), r2 = emptyRecord(), off = { ...sized, momentum: { ...sized.momentum, sectorSwitch: false } };
+  run(s2, r2, q("2026-11", 300, 400), "2026-12-01T16:00:00.000Z", { ...M, specs: off }); run(s2, r2, none, JAN4, { ...M, specs: off });
+  assert.equal(s2.engines.momentum.core.month, "2026-12"); assert.ok(s2.engines.momentum.core.hold.includes("S20"));
+});
+
+ok("Treasuries with no history are named, and bought when a later run has them", () => {
+  const state = emptyState(), record = emptyRecord(), M = { engines: ["trend", "momentum"] };
+  const down = () => ({ ...momViews("2026-12"), SPY: view("SPY", ramp(600, 480), "2026-12"), QQQ: view("QQQ", ramp(400, 300), "2026-12"), TLT: view("TLT", ramp(90, 110), "2026-12") });
+  const { TLT, ...none } = down(); assert.ok(TLT);
+  run(state, record, none, "2027-01-04T15:00:00.000Z", M);
+  for (const id of M.engines) { assert.deepEqual(state.engines[id].core.hold, [], id); assert.deepEqual(state.engines[id].core.reads.missing, ["TLT"], id); }
+  assert.equal(record.open.length, 0);
+  run(state, record, down(), JAN4, M);
+  for (const id of M.engines) { assert.deepEqual(state.engines[id].core.hold, ["TLT"], id); assert.equal(state.engines[id].core.reads.missing, undefined, id); assert.equal(janLog(state, id).length, 1, id); }
+  assert.ok(record.open.some((t) => t.engine === "momentum" && t.symbol === "TLT"));
+});
+
 ok("the comparison with SPY keeps the small-lot weeks and the big-lot weeks apart", () => {
   const sh = (k, mid) => ({ structure: "shares", shares: k, mid }), es = { bench: { date: "2026-11-17", spy: 500 } };
   const t1 = { engine: "trend", symbol: "SPY", tradeId: "a", entryDate: "2026-11-17T16:00:00Z", contract: sh(100, 500), optionPnlPct: 0 };
