@@ -65,7 +65,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Fixed
 
-- **The day's first Sports scan now knows last night's results** ($0, no AI call, no new price request): the results refresh and the first props scan started in the same second, at 9:00 AM ET on weekdays and 9:37 AM at weekends, so the first board was saved before the night's games were stored (5 NBA games on January 2) and only the next scan put it right. In winter the refresh now starts 30 to 60 minutes earlier, and on weekend evenings at 5:37 PM ET instead of whenever GitHub's timer comes.
+- **The day's first Sports scan now knows last night's results** ($0, no AI call, no new price request): the results refresh and the first props scan started in the same second, at 9:00 AM ET on weekdays and 9:37 AM at weekends, so the first board was saved before the night's games were stored (5 NBA games on January 2) and only the next scan put it right. In winter the refresh now starts at 8:30 AM ET on weekdays and 8:37 AM at weekends, and again with the first scan in case the box scores were not out yet. Weekend evenings get theirs at 5:37 PM ET instead of whenever GitHub's timer comes. (#1224)
 
 ## 2027-01-01
 

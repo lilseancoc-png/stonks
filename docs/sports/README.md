@@ -705,8 +705,10 @@ workflows are, would make the closing captures land on time. Since
 cron-job.org) run `scripts/sports-on-time.mjs`: it reads each sports
 workflow's newest runs and dispatches the props scan or the research capture
 when its hour is in the plan and nothing started in the last 40 minutes, and
-the data refresh when its 13:20 or 22:30 UTC slot (5 minutes' grace since 2027-01-02, 20 before) has no
-run yet (`lib/sports-on-time.mjs`). That covers 13:30 to 00:00 UTC on
+the data refresh when its 13:20, 13:50 or 22:30 UTC slot has no run yet
+(`lib/sports-on-time.mjs`; since 2027-01-02 a slot counts after 5 minutes, 20
+before, and 13:50 is a second morning try for box scores that were not out at
+the first). That covers 13:30 to 00:00 UTC on
 weekdays; evenings and weekends still rely on the crons. Since 2026-12-22
 Saturdays and Sundays have a keeper of their own
 (`.github/workflows/sports-sunday.yml`, `lib/sports-sunday.mjs`): GitHub
