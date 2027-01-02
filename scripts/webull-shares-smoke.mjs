@@ -1144,6 +1144,51 @@ await ok("core rebalance: a top-up is its own buy, and each month's part sale of
   assert.deepEqual(sells().slice(2).sort((x, y) => x - y), [30, 283]);
   assert.equal(l.trades[a.tradeId].state, "closed"); assert.equal(l.trades[b.tradeId].state, "closed"); assert.ok(noShort(wb));
 });
+await ok("weekly parts: a lot bought late, after a part of it was already sold, is bought at what is left and sells only later parts", async () => {
+  const wb = fakeWebull(), H = 60 * MIN, before = { version: 2, goLiveIso: "2026-11-01T14:00:00.000Z", sharesGoLiveIso: "2026-11-01T14:00:00.000Z", lastRunIso: "2026-11-12T20:30:00.000Z", accountId: "PAPER1", trades: {}, runs: [] };
+  // 400 shares bought at $150; a quarter sold at $180 while the site was down, the rest is at $135 now.
+  const part = (qty, n, at, pxNow) => ({ why: "resize", at, date: at.slice(0, 10), kind: "shares", of: 400, qty, frac: qty / 400, last: 100, n, pnlPct: 20, px: pxNow, parts: [] });
+  const lot = shr("momentum", "XLE", 400, { entryDate: "2026-11-13T16:00:00.000Z", optionPnlPct: -2.5, restPnlPct: -10, scale: part(100, 1, "2026-11-16T16:00:00.000Z", 180) });
+  const go = async (e, built, ledger, ms) => (await run({ client: wb, accountId: "PAPER1", acc: mergeEngineTrades(accOf([], [], built), engOf([e], [], built), ledger, { shares: true }), ledger, nowMs: ms, sizing: live() })).ledger;
+  const sells = () => wb.placed.filter((o) => o.side === "SELL").map((o) => Number(o.quantity));
+  let l = await go(lot, BUILT, before, T0);
+  assert.deepEqual(wb.placed.map((o) => [o.side, Number(o.quantity)]), [["BUY", 300]]);
+  assert.equal(l.trades[lot.tradeId].engineEntryPrice, 135, "what the shares are worth now, not the blend with the part sold"); assert.equal(l.trades[lot.tradeId].catchUp.soldBefore, 100);
+  wb.fillOpen(); l = await go(lot, BUILT, l, T0 + 3 * MIN); l = await go(lot, BUILT, l, T0 + H);
+  assert.equal(l.trades[lot.tradeId].openQty, 300); assert.deepEqual(sells(), [], "the part sold before was never bought here");
+  const B2 = "2026-11-20T16:02:00.000Z", next = { ...lot, scale: part(200, 2, "2026-11-20T16:00:00.000Z", 135) };
+  l = await go(next, B2, l, T0 + 24 * H); wb.fillOpen(); l = await go(next, B2, l, T0 + 24 * H + 3 * MIN); l = await go(next, B2, l, T0 + 25 * H);
+  assert.deepEqual(sells(), [100]); assert.equal(l.trades[lot.tradeId].openQty, 200); assert.equal(l.trades[lot.tradeId].trim.done, true); assert.ok(noShort(wb));
+});
+await ok("weekly parts: a missed buy is tried again by lot, on that lot's own count, and only for the shares still held", async () => {
+  const H = 60 * MIN, FRI = T0 + 24 * H, id0 = shr("momentum", "XLE", 1).tradeId, lotOf = (k, n, o = {}) => shr("momentum", "XLE", n, { tradeId: `${id0}-P${k}`, ...o }), one = lotOf(1, 30), two = lotOf(2, 50);
+  const go = async (wb, rows, ledger, ms) => { const at = new Date(ms).toISOString(), held = rows.map((e) => ({ targetOn: at.slice(0, 10), ...e })); return (await run({ client: wb, accountId: "PAPER1", acc: mergeEngineTrades(accOf([], [], at), engOf(held, [], at), ledger, { shares: true }), ledger, nowMs: ms, sizing: live() })).ledger; };
+  const qtys = (wb, from = 0) => wb.placed.slice(from).map((o) => [o.side, Number(o.quantity)]);
+  // Thursday: part 2's buy fills, part 1's never does.
+  const thursday = async (first = one) => {
+    const wb = fakeWebull(); let l = await go(wb, [first, two], null, T0);
+    for (const m of [0, 3, 6, 9]) { const open = [...wb.orders].find(([, o]) => o.status === "SUBMITTED" && Number(o.body.quantity) === 50); if (open) wb.fill(open[0], STOCK); l = await go(wb, [first, two], l, T0 + m * MIN + MIN); }
+    for (const o of wb.orders.values()) if (o.status === "SUBMITTED") o.status = "EXPIRED"; l = await go(wb, [first, two], l, T0 + 5.5 * H);
+    assert.equal(l.trades[first.tradeId].state, "missed"); assert.equal(l.trades[two.tradeId].openQty, 50); return { wb, l, sent: wb.placed.length };
+  };
+  let { wb, l, sent } = await thursday(); l = await go(wb, [one, two], l, FRI);
+  assert.deepEqual(qtys(wb, sent), [["BUY", 30]], "only the part that missed"); assert.equal(l.trades[one.tradeId].catchUp.tries, 1); assert.equal(l.trades[two.tradeId].catchUp, undefined);
+  wb.fillOpen(); for (const m of [3, 6, 60]) l = await go(wb, [one, two], l, FRI + m * MIN);
+  assert.deepEqual([one, two].map((e) => l.trades[e.tradeId].openQty), [30, 50]); assert.equal(wb.placed.length, sent + 1); assert.equal(l.reconciliation.status, "matched", JSON.stringify(l.reconciliation.alerts));
+  // The tries of one part are used up: the other part still has its own.
+  ({ wb, l, sent } = await thursday()); l.trades[one.tradeId].catchUp = { tries: 10 };
+  const three = lotOf(3, 40); l.trades[three.tradeId] = { ...structuredClone(l.trades[one.tradeId]), tradeId: three.tradeId, catchUp: undefined, entryAttempts: [], requestedQty: 40, recordQty: 40 };
+  l = await go(wb, [one, two, three], l, FRI); assert.deepEqual(qtys(wb, sent), [["BUY", 40]]); assert.equal(l.trades[three.tradeId].catchUp.tries, 1); assert.equal(l.trades[one.tradeId].catchUp.tries, 10);
+  // A lot without today's stamp (a part holding it was not read yet) waits.
+  ({ wb, l, sent } = await thursday()); l = await go(wb, [{ ...one, targetOn: "2026-11-19" }, two], l, FRI); assert.equal(wb.placed.length, sent);
+  // A lot all four parts shared missed, and one part has sold its quarter since: three quarters are bought, and the next quarter sold is one sale.
+  const whole = shr("momentum", "XLE", 400, { tradeId: id0 }), cut = (qty, n, ms) => ({ ...whole, optionPnlPct: -2.5, restPnlPct: -10, scale: { why: "resize", at: new Date(ms).toISOString(), date: new Date(ms).toISOString().slice(0, 10), kind: "shares", of: 400, qty, frac: qty / 400, last: 100, n, pnlPct: 20, px: n > 1 ? 135 : 180, parts: [] } });
+  ({ wb, l, sent } = await thursday(whole)); const a = cut(100, 1, FRI - MIN); l = await go(wb, [a, two], l, FRI);
+  assert.deepEqual(qtys(wb, sent), [["BUY", 300]], "never the part already sold"); assert.equal(l.trades[id0].engineEntryPrice, 135); assert.equal(l.trades[id0].catchUp.why, "missed"); assert.equal(l.trades[id0].catchUp.soldBefore, 100);
+  wb.fillOpen(); for (const m of [3, 60]) l = await go(wb, [a, two], l, FRI + m * MIN); assert.equal(l.trades[id0].openQty, 300); assert.ok(!wb.placed.some((o) => o.side === "SELL"));
+  const MON = FRI + 72 * H, b = cut(200, 2, MON - MIN); l = await go(wb, [b, two], l, MON); wb.fillOpen(); for (const m of [3, 60]) l = await go(wb, [b, two], l, MON + m * MIN);
+  assert.deepEqual(wb.placed.filter((o) => o.side === "SELL").map((o) => Number(o.quantity)), [100]); assert.equal(l.trades[id0].openQty, 200); assert.ok(noShort(wb));
+});
 await ok("core rebalance: a first lot still unfilled at Webull when its top-up comes keeps its own order, its own fill and its own exit", async () => {
   // The first lot was bought while the site was down, so it reaches Webull as a
   // late catch-up; its January top-up comes on the next build, before it fills.

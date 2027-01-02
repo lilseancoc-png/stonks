@@ -89,7 +89,7 @@ cardSteps.at(-1).card = { measure: 'average result a trade against the old rule'
 cardSteps.at(-2).card = { missing: true };
 { const fe = view.engines.find((e) => e.id === 'fundamentals'); fe.learning = { ...(fe.learning || {}), measureOnly: true, would: { since: '2026-12-02', bar: 64, paused: null, muted: ['Top of the rank'], cells: [], log: [{ date: '2026-12-02', text: 'Measure only, not applied: raised the bar to 64' }] } }; }
 const acc = { builtAtIso: view.runIso, open: [fx.flagship], closed: [] };
-let owner = true, haveFile = true;
+let owner = true, haveFile = true, weeklyView = null;
 const mirrorAsks = [];
 // The whole paper account (scope=all, read by Open picks): the Top Picks
 // trade filled, every engine row, and one engine trade the record has closed
@@ -101,7 +101,7 @@ const allMirror = { ...fx.mirror, scope: 'all', trades: [flagshipWb, ...fx.mirro
 const server = await startSiteServer({
   owner: () => owner,
   data: (key) => {
-    if (key === ENGINES_VIEW_KEY) return haveFile ? view : null;
+    if (key === ENGINES_VIEW_KEY) return haveFile ? weeklyView || view : null;
     if (key === ENGINES_RECORD_KEY) return haveFile ? fx.record : null;
     if (key === 'picks-accuracy.json') return acc;
     if (key === 'picks-open.json') return { builtAtIso: view.runIso, open: [fx.flagship] };
@@ -615,6 +615,42 @@ try {
     await oldAll.page.locator('#eng-all-cmp').waitFor({ timeout: 15000 });
     check(/tab=engines/.test(oldAll.page.url()) && !/engine=/.test(oldAll.page.url()), 'the old All engines link lands on the page');
     await oldAll.context.close();
+  }
+
+  // ---- The core engines in weekly parts (2027-01-11) --------------------------
+  // The fixture's walk ends in November 2026, before the parts begin, so the
+  // Trend follower and Momentum get hand-made ones as of January 26, 2027.
+  // Checked only once the shipped app.js has them, as above.
+  const shippedHasParts = (await readFile(new URL('../app.js', import.meta.url), 'utf8')).includes('The four quarters');
+  if (!shippedHasParts) console.log('NOTE shipped app.js trails its renderer (core engines in weekly parts); the next build regenerates it');
+  else {
+    weeklyView = structuredClone(view);
+    const asOf = ['2026-12-31', '2027-01-08', '2027-01-15', '2027-01-25'], since = ['2027-01-04', '2027-01-11', '2027-01-19', '2027-01-26'];
+    const next = [['2027-01-29', '2027-02-01'], ['2027-02-05', '2027-02-08'], ['2027-02-12', '2027-02-16'], ['2027-02-23', '2027-02-24']];
+    const slicesText = {};
+    for (const id of ['trend', 'momentum']) {
+      const e = weeklyView.engines.find((x) => x.id === id), t = e.open[0], h = e.holdings, q = Math.floor(t.contract.shares / 4), first = h.hold[0];
+      assert.ok(t && first && h.log.length, id + ': the fixture has a holding to put in parts');
+      t.slices = [t.contract.shares - 2 * q, 0, q, q]; slicesText[id] = t.slices.map((x) => x.toLocaleString('en-US')).join(' / ');
+      e.weekly = { from: '2027-01-11', days: [0, 5, 10, 15], on: true };
+      h.parts = e.weekly.days.map((day, k) => ({ day, asOf: asOf[k], hold: k === 1 ? ['XLE'] : h.hold, sized: k === 2 ? { [first]: { act: 'add', shares: 12, heldUsd: 150000, lotUsd: 212500 } } : {}, next: { check: next[k][0], trade: next[k][1] }, ...(k === 3 ? { wait: ['QQQ'] } : {}) }));
+      h.log = [...asOf.keys()].reverse().map((k) => ({ ...h.log[0], part: k, asOf: asOf[k], since: since[k], hold: h.parts[k].hold, in: k === 1 ? ['XLE'] : [], out: k === 1 ? [first] : [] }));
+    }
+    for (const [width, height, theme] of [[1440, 1000, 'light'], [390, 844, 'dark']]) for (const id of ['trend', 'momentum']) {
+      const s = await openTab(browser, server.base, { width, height, theme, tab: 'engines', extra: '&engine=' + id }), at = id + ' in weekly parts at ' + width;
+      await s.page.locator('#eng-core-parts').waitFor({ timeout: 15000 });
+      const parts = await s.page.locator('#eng-core-parts').innerText();
+      check((await s.page.locator('#eng-core-parts tbody tr').count()) === 4 && /The four quarters/.test(parts), at + ': one row a quarter');
+      check(/15 sessions after month-end/.test(parts) && /XLE/.test(parts) && /topped up to \$212,500/.test(parts) && /Feb 24, 2027/.test(parts), at + ': what each quarter holds, its size change and its next trade');
+      check((parts.match(/waiting for QQQ prices/g) || []).length === 1, at + ': the quarter that waits for prices says so');
+      check((await s.page.locator('#eng-open').textContent()).includes('shares by quarter: ' + slicesText[id]), at + ': a lot says whose shares it holds');
+      check((await s.page.locator('#eng-core-log tbody tr').count()) === 4 && /quarter 2/.test(await s.page.locator('#eng-core-log').innerText()), at + ': one check a quarter in the log');
+      check(/Next quarter/i.test(await paneText(s)) && /In four quarters\./.test(await s.page.locator('.eng-rules').first().innerText()), at + ': the next quarter and the rule');
+      await clean(s, at);
+      await s.page.screenshot({ path: resolve(output, id + '-weekly-' + width + '.png'), fullPage: true });
+      await s.context.close();
+    }
+    weeklyView = null;
   }
 
   // ---- Open picks: every open trade in the Webull paper account ---------------

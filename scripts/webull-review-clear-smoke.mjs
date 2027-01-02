@@ -292,6 +292,21 @@ await ok("an unmarked trade costs no extra read and is left alone", async () => 
   assert.deepEqual(await count(ON), await count(OFF));
 });
 
+await ok("weekly parts: two lots of one stock, one marked: it clears when Webull holds what both still have, and only then", async () => {
+  const lot = (k, n, o = {}) => { const e = shares("AAA", at("15:00")); return { ...e, engine: "momentum", tag: "MOM", tradeId: `MOM:AAA-S-01/05/27-10:00-P${k}`, contract: { ...e.contract, shares: n, usd: n * 5 }, ...o }; };
+  const one = lot(1, 120), two = lot(2, 80), only = (n) => (o, a) => (Number(a.total_quantity) === n ? COUNT() : {});
+  const start = async () => { const w = broker(); await w.run(at("15:02"), [one, two]); w.fill(at("15:02", "05")); w.odd = only(120); await w.run(at("15:05"), [one, two]); w.odd = null; assert.equal(w.of(one).needsReview, true); assert.ok(!w.of(two).needsReview); return w; };
+  let w = await start(); await w.run(at("15:07"), [one, two]); still(w.of(one), "one look"); await w.run(at("15:09"), [one, two]);
+  assert.ok(!w.of(one).needsReview); assert.deepEqual([one, two].map((e) => w.of(e).openQty), [120, 80]); assert.equal(w.buys("AAA"), 2);
+  // Webull holds the marked lot's own count, but not both lots together: it stays.
+  w = await start(); w.held = (rows) => rows.map((r) => ({ ...r, quantity: "120" })); for (const hm of ["15:07", "15:09", "15:30"]) { await w.run(at(hm), [one, two]); still(w.of(one), hm); }
+  // Part 2's lot has sold a quarter since: what is open counts, not what was bought.
+  w = broker(); await w.run(at("15:02"), [one, two]); w.fill(at("15:02", "05")); await w.run(at("15:03"), [one, two]);
+  const cut = { ...two, scale: { why: "resize", at: at("15:04"), date: "2027-01-05", kind: "shares", of: 80, qty: 20, frac: 0.25, last: 20, n: 1, pnlPct: 0, px: 5, parts: [] } };
+  await w.run(at("15:05"), [one, cut]); w.fill(at("15:05", "30")); await w.run(at("15:08"), [one, cut]); assert.equal(w.of(two).openQty, 60);
+  Object.assign(w.of(one).entryAttempts.at(-1), { feeActual: null, lastEvidenceCheckIso: null }); w.odd = only(120); await w.run(at("15:11"), [one, cut]); w.odd = null; still(w.of(one), "marked later"); w.of(one).entryAttempts.at(-1).lastEvidenceCheckIso = null;
+  for (const hm of ["15:13", "15:15", "15:17"]) await w.run(at(hm), [one, cut]); assert.ok(!w.of(one).needsReview, w.of(one).note); assert.deepEqual([one, two].map((e) => w.of(e).openQty), [120, 60]);
+});
 await ok("after the mark clears the trade is sold like any other", async () => {
   const { w, pick, t } = await marked(); await w.run(at("15:07"), [pick]); await w.run(at("15:09"), [pick]);
   await w.run(at("15:30"), [], [{ ...pick, exitDate: at("15:29"), status: "stopped", exitMid: 4.95, optionPnlPct: -1 }]);
